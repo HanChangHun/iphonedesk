@@ -17,6 +17,7 @@ import psutil
 if not sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
+from iphonedesk.device.link import VIDEO_QUEUE_SIZE
 from iphonedesk.engine import Engine
 from support import PORTABLE, VERSION
 
@@ -62,10 +63,9 @@ async def exercise(duration, rate):
     e = Engine()
     e.enabled = True
     e.viewport = ((885, 1925), 0)
-    e.stop = asyncio.Event()
     e.loop = asyncio.get_running_loop()
     recoveries = []
-    queue = asyncio.Queue(maxsize=96)
+    queue = asyncio.Queue(maxsize=VIDEO_QUEUE_SIZE)
     peer = SimpleNamespace(
         _device_disconnected=asyncio.Event(),
         _device_silent=False,

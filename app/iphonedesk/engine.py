@@ -17,14 +17,12 @@ from iphonedesk.commands.control import Commands
 from iphonedesk.connection import ConnectionAttempt
 from iphonedesk.device import wireless
 from iphonedesk.device.clipboard import Receiver
-from iphonedesk.device.link import VIDEO_QUEUE_SIZE, Mirror, NotReady
-from iphonedesk.device.picture import DetailRefresh, Render
+from iphonedesk.device.link import Mirror, NotReady
 from iphonedesk.inputs import INPUT_TTL, InputQueue
+from iphonedesk.video import Playback
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."
-REFRESH_LEAD = 0.6
-MIN_REFRESH_INTERVAL = 1.0
 
 
 def status_for(e, transport="usb"):
@@ -42,65 +40,6 @@ def status_for(e, transport="usb"):
     if isinstance(e, TimeoutError):
         return "응답이 없습니다. iPhone 잠금과 USB 연결을 확인해 주세요."
     return "USB 연결을 확인해 주세요. (" + type(e).__name__ + ")"
-
-
-def decode_batch(queue, packet):
-    """Drop malformed packets and start at the newest independent frame."""
-    packets = [packet]
-    while not queue.empty() and len(packets) < VIDEO_QUEUE_SIZE:
-        packets.append(queue.get_nowait())
-    packets = [
-        p
-        for p in packets
-        if isinstance(p, (bytes, bytearray, memoryview)) and len(p) > 5 and p[4] in (0, 1, 2)
-    ]
-    if not packets:
-        return []
-    key = max((i for i, p in enumerate(packets) if p[4] in (0, 2)), default=0)
-    return packets[key:]
-
-
-class IdleFrame:
-    """Keep a quiet stream alive. Require a matching sender count for stale-frame input."""
-
-    def __init__(self, mirror):
-        self.s, self.q = mirror.s, mirror.q
-        self.decoded = None
-
-    def snapshot(self):
-        stream = self.s
-        count = getattr(stream, "_rtp_packets_received", 0)
-        if not count or getattr(stream, "_rtp_cur_frame_pkts", 0):
-            return None
-        cover = getattr(stream, "cover", None)
-        return count, getattr(cover, "revision", None), stream._display_size, stream._display_rotation
-
-    def quiet(self):
-        # Even without Sender Reports, no new media is a valid reason to
-        # keep viewing the last picture while the transport is still healthy.
-        sub = self.s._subscribers.get(self.q)
-        return bool(
-            self.decoded
-            and sub
-            and not sub.needs_key
-            and self.q.empty()
-            and self.s._rtp_packets_received == self.decoded[0]
-        )
-
-    def confirmed(self, now):
-        report = getattr(self.s, "reports", None)
-        return bool(
-            report
-            and report.count
-            and 0 <= now - report.seen <= INPUT_TTL
-            and self.quiet()
-            and self.snapshot() == self.decoded
-            and report.count == self.decoded[0]
-            and not self.s._device_disconnected.is_set()
-            and not self.s._device_silent
-            and self.s._active_recv_task is not None
-            and not self.s._active_recv_task.done()
-        )
 
 
 class Engine(QObject):
@@ -212,142 +151,92 @@ class Engine(QObject):
                 self.loop.call_soon_threadsafe(queue.enqueue, action, args, time.monotonic())
 
     def can_control(self, gen, stamp=None, *, background=False):
+        if (
+            not self.current(gen)
+            or not self.running
+            or self.view_only
+            or (self.minimized and not background)
+            or (stamp is not None and stamp <= self.input_cutoff)
+        ):
+            return False
+        idle = self.idle_frame
+        if idle is not None and not idle.receiving():
+            return False
+        now = time.monotonic()
         return (
-            self.current(gen)
-            and self.running
-            and not self.view_only
-            and (background or not self.minimized)
-            and (stamp is None or stamp > self.input_cutoff)
-            and (
-                not self.frame_time
-                or time.monotonic() - self.frame_time <= INPUT_TTL
-                or (self.idle_frame is not None and self.idle_frame.confirmed(time.monotonic()))
-            )
+            not self.frame_time
+            or now - self.frame_time <= INPUT_TTL
+            or (idle is not None and idle.confirmed(now))
         )
 
-    def _check_stream(self, m, first, now, last_healthy):
-        if self.running and now - last_healthy > 7:
-            raise NotReady("새 화면을 받지 못해 공유를 종료했습니다. 다시 연결해 주세요.")
-        if (
-            m.s._device_disconnected.is_set()
-            or m.s._device_silent
-            or m.s._active_recv_task is None
-            or self.loop.time() - max(m.s._last_packet_t, m.s._stream_started_t) > 4
-        ):
-            raise NotReady("iPhone 연결이 끊겼습니다.")
-        if m.s._active_recv_task.done():
-            raise NotReady("영상 스트림이 중단되었습니다.")
-        if self.running and time.monotonic() - last_healthy > 3.5 and m.s._subscribers[m.q].needs_key:
-            raise NotReady("영상 수신이 중단되었습니다. 다시 연결해 주세요.")
-        if not self.running and time.monotonic() - first > 8:
-            raise NotReady("화면을 기다리고 있습니다. iPhone 잠금을 풀어 주세요.")
-
-    def _schedule_refresh(self, m, idle, detail, now, last_ok, last_refresh):
-        """Return the receive timeout and the time of the latest keyframe request."""
-        wait = 0.6
-        if self.running:
-            viewing = not self.minimized or (self.control is not None and self.control.enabled)
-            # If the sender confirms a still picture, avoid sending a
-            # keyframe request every second while the user is reading.
-            if idle.confirmed(now):
-                due = max(last_ok, last_refresh) + 10.0
-            else:
-                delay = 2.0 if self.view_only or not viewing else INPUT_TTL - REFRESH_LEAD
-                due = max(last_ok + delay, last_refresh + MIN_REFRESH_INTERVAL)
-            if now >= due:
-                m.s._request_recovery_idr(reason="desktop-wait")
-                detail.requested()
-                last_refresh = now
-            else:
-                wait = min(wait, due - now)
-                # One scheduler handles refinement and liveness. Loss recovery
-                # takes priority and its request also counts toward the cooldown.
-                if (
-                    viewing
-                    and m.q.empty()
-                    and not m.s._subscribers[m.q].needs_key
-                    and not getattr(m.s, "_rtp_cur_frame_pkts", 0)
-                ):
-                    delay = detail.delay(now, max(last_refresh, getattr(m.s, "_last_refresh_t", 0)))
-                    if delay == 0:
-                        m.s._request_recovery_idr(reason="desktop-detail")
-                        detail.requested()
-                        last_refresh = now
-                    elif delay is not None:
-                        wait = min(wait, delay)
-        return wait, last_refresh
-
     async def pump(self, m, gen, version):
-        render = Render()
-        detail = DetailRefresh()
-        first = time.monotonic()
-        last_ok = last_healthy = first
-        idle = self.idle_frame = IdleFrame(m)
-        last_refresh = first - MIN_REFRESH_INTERVAL
-        while gen == self.generation:
-            now = time.monotonic()
-            if self.running and idle.quiet():
-                last_healthy = now
-            self._check_stream(m, first, now, last_healthy)
-            wait, last_refresh = self._schedule_refresh(m, idle, detail, now, last_ok, last_refresh)
+        if not self.current(gen):
+            return
+        video = Playback(m, time.monotonic())
+        self.idle_frame = video.idle
+        while self.current(gen):
+            viewing = not self.minimized or (self.control is not None and self.control.enabled)
+            wait = video.poll(
+                time.monotonic(),
+                self.loop.time(),
+                running=self.running,
+                viewing=viewing,
+                view_only=self.view_only,
+            )
             try:
                 packet = await asyncio.wait_for(m.q.get(), wait)
             except TimeoutError:
                 continue
-            packets = decode_batch(m.q, packet)
-            if not packets:
-                continue
-            # Capture counters before yielding to the decoder. Later packets
-            # must never be attributed to the picture currently being drawn.
-            snapshot = idle.snapshot()
+            if not self.current(gen):
+                return
             revision = m.cover.revision if self.control is not None else None
-            idle.decoded = None
-            render.viewport = self.viewport
             try:
-                frame = await self.loop.run_in_executor(
-                    self.pool, render.draw, packets, m.s._display_size, m.s._display_rotation
-                )
+                frame = await video.decode(packet, self.viewport, self.loop, self.pool)
             except (av.error.FFmpegError, ValueError):
-                m.s._subscribers[m.q].mark_needs_key(self.loop.time())
-                if now - last_refresh >= MIN_REFRESH_INTERVAL:
-                    m.s._request_recovery_idr(reason="desktop-decoder")
-                    last_refresh = now
-                render = Render()
-                detail = DetailRefresh()
+                if self.current(gen):
+                    video.decoder_failed(time.monotonic(), self.loop.time())
                 continue
-            if frame is not None and gen == self.generation and not self.closing:
-                last_ok = last_healthy = self.frame_time = time.monotonic()
-                idle.decoded = snapshot
-                detail.picture(last_ok, moving=render.moving, reduced=render.reduced, key=packets[-1][4] != 1)
-                if self.control is not None:
-                    self.control.observe(frame, render.moving, revision)
-                self.frames.append(frame)
-                self.received += 1
-                if not self.running:
-                    self.running = True
-                    transport = "Wi-Fi" if self.transport == "wifi" else "USB"
-                    self.say("live", transport + "  ·  iOS " + version, gen)
+            if frame is not None:
+                self._publish_frame(gen, version, video, frame, revision)
 
-    async def awake(self, rsd):
-        while True:
+    def _publish_frame(self, gen, version, video, frame, revision):
+        # Publish atomically with respect to change(), which clears the last frame.
+        with self._selection_lock:
+            if not self.current(gen):
+                return
+            self.frame_time = time.monotonic()
+            video.delivered(self.frame_time)
+            if self.control is not None:
+                self.control.observe(frame, video.render.moving, revision)
+            self.frames.append(frame)
+            self.received += 1
+            if self.running:
+                return
+            self.running = True
+            transport = "Wi-Fi" if self.transport == "wifi" else "USB"
+        self.say("live", transport + "  ·  iOS " + version, gen)
+
+    async def awake(self, rsd, gen):
+        while self.current(gen):
             try:
-                async with (
-                    PowerAssertionService(rsd) as svc,
-                    svc.create_power_assertion(
+                async with PowerAssertionService(rsd) as service:
+                    if not self.current(gen):
+                        return
+                    async with service.create_power_assertion(
                         "PreventUserIdleSystemSleep", "iPhone Desk", 35, "Screen mirroring"
-                    ),
-                ):
-                    await asyncio.sleep(27)
+                    ):
+                        await asyncio.sleep(27)
             except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError):
                 await asyncio.sleep(15)
 
     async def stream(self, rsd, gen, version):
-        if not self.current(gen):
-            return
+        with self._selection_lock:
+            if not self.current(gen):
+                return
+            target, view_only = self.target, self.view_only
         m = Mirror(rsd)
         m.session_valid = lambda: self.current(gen)
-        m.view_only = self.view_only
-        target = self.target
+        m.view_only = view_only
         if target:
             m.on_open = lambda: self.share_pending.emit(target, True)
         self.frame_time = 0.0
@@ -356,15 +245,14 @@ class Engine(QObject):
         try:
             self.say(
                 "loading",
-                "보기 전용으로 연결하는 중입니다."
-                if self.view_only
-                else "화면과 터치 입력을 연결하는 중입니다.",
+                "보기 전용으로 연결하는 중입니다." if view_only else "화면과 터치 입력을 연결하는 중입니다.",
                 gen,
             )
             await asyncio.wait_for(m.start(), 16)
             if not self.current(gen):
                 return
-            tasks = [asyncio.create_task(self.pump(m, gen, version)), asyncio.create_task(self.awake(rsd))]
+            tasks.append(asyncio.create_task(self.pump(m, gen, version)))
+            tasks.append(asyncio.create_task(self.awake(rsd, gen)))
             if not m.view_only:
                 self.inputs = InputQueue(self, m, gen)
                 self.control = Commands(self, m, gen)
@@ -378,38 +266,40 @@ class Engine(QObject):
             for t in done:
                 await t
         finally:
-            self.running = False
-            if self.control is not None:
-                self.control.close()
-                self.control = None
-            self.receive_token = self.receiver = None
             if monitor is not None:
                 tasks.append(monitor)
-            self.idle_frame = None
-            self.frames.clear()
-            self.inputs = None
-            self.say("off", "연결을 종료하는 중입니다.", gen)
-            for task in tasks:
-                task.cancel()
+            await self._stop_stream(m, gen, target, tasks)
 
-            async def finish():
-                await asyncio.gather(*tasks, return_exceptions=True)
-                released = await m.close()
-                if released is False and not self.closing:
-                    with self._selection_lock:
-                        if self.current(gen) or (not self.enabled and target == self.target):
-                            self.reason = STOP_UNCONFIRMED
-                elif released and target and m.owned:
-                    self.share_pending.emit(target, False)
+    async def _stop_stream(self, mirror, gen, target, tasks):
+        self.running = False
+        if self.control is not None:
+            self.control.close()
+            self.control = None
+        self.receive_token = self.receiver = None
+        self.idle_frame = self.inputs = None
+        self.frames.clear()
+        self.say("off", "연결을 종료하는 중입니다.", gen)
+        for task in tasks:
+            task.cancel()
 
-            # A stop arriving while a failing stream is already unwinding must
-            # not interrupt the ownership check or orphan its input devices.
-            cleanup = asyncio.create_task(finish())
-            try:
-                await asyncio.shield(cleanup)
-            except asyncio.CancelledError:
-                await cleanup
-                raise
+        async def finish():
+            await asyncio.gather(*tasks, return_exceptions=True)
+            released = await mirror.close()
+            if released is False and not self.closing:
+                with self._selection_lock:
+                    if self.current(gen) or (not self.enabled and target == self.target):
+                        self.reason = STOP_UNCONFIRMED
+            elif released and target and mirror.owned:
+                self.share_pending.emit(target, False)
+
+        # A stop arriving while a failing stream is already unwinding must
+        # not interrupt the ownership check or orphan its input devices.
+        cleanup = asyncio.create_task(finish())
+        try:
+            await asyncio.shield(cleanup)
+        except asyncio.CancelledError:
+            await cleanup
+            raise
 
     def request_scan(self):
         if self.enabled or self.closing or not self.loop or self.loop.is_closed():

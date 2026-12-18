@@ -37,6 +37,7 @@ APP_MODULES = (
     "iphonedesk.ui.window",
     "iphonedesk.update_key",
     "iphonedesk.updates",
+    "iphonedesk.video",
 )
 
 

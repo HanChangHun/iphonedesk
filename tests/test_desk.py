@@ -55,6 +55,7 @@ class CoreTests(unittest.TestCase):
             "iphonedesk/device/wireless.py",
             "iphonedesk/engine.py",
             "iphonedesk/inputs.py",
+            "iphonedesk/video.py",
             "iphonedesk/ui/keyboard.py",
             "iphonedesk/ui/picker.py",
             "iphonedesk/ui/screen.py",

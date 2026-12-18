@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import av
 
-from iphonedesk import engine
+from iphonedesk import engine, video
 from iphonedesk.device import link, wireless
 from iphonedesk.device.link import NotReady
 from iphonedesk.device.picture import Render
@@ -28,16 +28,16 @@ class VideoBatchTests(unittest.TestCase):
         delta = b"\0\0\0\0\1delta"
         for packet in (None, b"", b"\0\0\0\0\1", delta, key, b"\0\0\0\0\3invalid", delta):
             queue.put_nowait(packet)
-        self.assertEqual(engine.decode_batch(queue, b"\0\0\0\0\0old"), [key, delta])
+        self.assertEqual(video.decode_batch(queue, b"\0\0\0\0\0old"), [key, delta])
         self.assertTrue(queue.empty())
-        self.assertEqual(engine.decode_batch(queue, b"bad"), [])
+        self.assertEqual(video.decode_batch(queue, b"bad"), [])
 
     def test_decode_does_not_drain_an_unbounded_producer(self):
         queue = asyncio.Queue()
         delta = b"\0\0\0\0\1delta"
         for _ in range(link.VIDEO_QUEUE_SIZE):
             queue.put_nowait(delta)
-        self.assertEqual(engine.decode_batch(queue, delta), [delta] * link.VIDEO_QUEUE_SIZE)
+        self.assertEqual(video.decode_batch(queue, delta), [delta] * link.VIDEO_QUEUE_SIZE)
         self.assertEqual(queue.qsize(), 1)
 
 
@@ -60,6 +60,89 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             _display_rotation=0,
         )
         return e, NS(s=s, q=q)
+
+    async def test_late_power_service_does_not_keep_an_old_phone_awake(self):
+        e, _ = self.prepare()
+        service = Mock()
+        context = AsyncMock()
+
+        async def open_service():
+            e.change(False)
+            return service
+
+        context.__aenter__.side_effect = open_service
+        with patch("iphonedesk.engine.PowerAssertionService", return_value=context):
+            await asyncio.wait_for(e.awake(None, e.generation), 1)
+        context.__aexit__.assert_awaited_once()
+        service.create_power_assertion.assert_not_called()
+
+    async def test_first_frame_decoded_after_switch_cannot_make_the_new_phone_live(self):
+        e, m = self.prepare()
+        m.q.put_nowait(b"\0\0\0\0\2k")
+        statuses = []
+        e.status.connect(lambda *args: statuses.append(args))
+
+        async def switch(*args):
+            e.change(True, "wifi", "next")
+            return video_frame()
+
+        e.loop = NS(time=e.loop.time, run_in_executor=switch)
+        await e.pump(m, e.generation, "27")
+        self.assertEqual(e.target, "next")
+        self.assertFalse(e.frames or e.running or e.received or statuses)
+
+    async def test_packet_after_stop_never_reaches_the_decoder(self):
+        e, m = self.prepare()
+
+        async def late():
+            e.change(False)
+            return b"\0\0\0\0\2k"
+
+        m.q.get = late
+        with patch.object(Render, "draw", return_value=video_frame()) as render:
+            await e.pump(m, e.generation, "27")
+        render.assert_not_called()
+        self.assertFalse(e.frames or e.running or e.received)
+
+    async def test_decode_failure_after_switch_does_not_request_recovery(self):
+        e, m = self.prepare()
+        m.q.put_nowait(b"\0\0\0\0\2k")
+
+        async def fail(*args):
+            e.change(True, "wifi", "next")
+            raise ValueError("Old stream")
+
+        e.loop = NS(time=e.loop.time, run_in_executor=fail)
+        await e.pump(m, e.generation, "27")
+        m.s._request_recovery_idr.assert_not_called()
+        m.s._subscribers[m.q].mark_needs_key.assert_not_called()
+        self.assertFalse(e.frames or e.running or e.received)
+
+    async def test_fresh_frame_never_allows_input_after_a_transport_failure(self):
+        from selfcheck import SAMPLE
+
+        e, m = self.prepare()
+
+        async def packets():
+            yield b"\0\0\0\0\2" + SAMPLE
+            gen = e.generation
+            self.assertTrue(e.can_control(gen))
+            m.s._device_silent = True
+            self.assertFalse(e.can_control(gen))
+            m.s._device_silent = False
+            m.s._device_disconnected.set()
+            self.assertFalse(e.can_control(gen))
+            m.s._device_disconnected.clear()
+            m.s._subscribers[m.q].needs_key = True
+            self.assertFalse(e.can_control(gen))
+            m.s._subscribers[m.q].needs_key = False
+            m.s._active_recv_task.done = lambda: True
+            self.assertFalse(e.can_control(gen))
+            e.change(False)
+            yield b""
+
+        m.q.get = packets().__anext__
+        await e.pump(m, e.generation, "27")
 
     async def test_quiet_screen_refreshes_before_first_input_expires(self):
         from selfcheck import SAMPLE
@@ -464,7 +547,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         m = NS(owned=True, close=close)
         m.start = AsyncMock(side_effect=lambda: m.on_open())
         e.pump = AsyncMock()
-        e.awake = asyncio.Event().wait
+        e.awake = AsyncMock(side_effect=lambda *args: None)
         with patch("iphonedesk.engine.Mirror", return_value=m):
             session_task = asyncio.create_task(e.stream(None, e.generation, "27.2"))
             await asyncio.wait_for(started.wait(), 1)

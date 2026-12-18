@@ -258,7 +258,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.e.enabled = self.e.running = True
         self.e.loop = asyncio.get_running_loop()
         self.e.frame_time = time.monotonic()
-        self.e.idle_frame = NS(confirmed=lambda _: True)
+        self.e.idle_frame = NS(receiving=lambda: True, confirmed=lambda _: True)
         self.m = FakePhone()
         self.c = self.e.control = Commands(self.e, self.m, self.e.generation)
         self.c.observe(frame(), False, self.m.cover.revision)

@@ -36,6 +36,7 @@
 !/app/iphonedesk/inputs.py
 !/app/iphonedesk/update_key.py
 !/app/iphonedesk/updates.py
+!/app/iphonedesk/video.py
 
 !/app/iphonedesk/commands/
 /app/iphonedesk/commands/*

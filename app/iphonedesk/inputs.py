@@ -130,7 +130,7 @@ class InputQueue:
                 message += "  ·  붙여넣기 키 전송"
         self.result(action, True, message)
 
-    async def _send(self, action, args, stamp, late):
+    async def _touch(self, action, args, stamp, late):
         m = self.mirror
         if action == "down":
             await m.touch(*args)
@@ -147,6 +147,11 @@ class InputQueue:
                 await m.touch(*args)
             await asyncio.sleep(max(0, 0.055 + self.down_at - time.monotonic()))
             await m.touch(m.point, False)
+
+    async def _send(self, action, args, stamp, late):
+        m = self.mirror
+        if action in ("down", "move", "up", "release"):
+            await self._touch(action, args, stamp, late)
         elif action == "key":
             await m.key(*args)
         elif action == "notifications" or (action in ("home", "switcher") and m.cover.visible):
