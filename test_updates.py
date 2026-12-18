@@ -198,6 +198,24 @@ class ReleaseTests(unittest.TestCase):
                 (home / "current.txt").write_bytes(content)
                 self.assertEqual(u.installed(), ok)
 
+    def test_overdue_check_only_starts_when_idle(self):
+        for busy, ready, closing, should_start in (
+            (True, "", False, False),
+            (False, self.new, False, False),
+            (False, "", True, False),
+            (False, "", False, True),
+        ):
+            with self.subTest(busy=busy, ready=ready, closing=closing):
+                obj = Mock(enabled=True, busy=busy, ready=ready)
+                obj.window.closing = closing
+                obj.window.settings.value.return_value = 50
+                with patch.object(u.time, "time", return_value=2 * u.DAILY + 50):
+                    u.Updates.due(obj)
+                if should_start:
+                    obj.start.assert_called_once_with()
+                else:
+                    obj.start.assert_not_called()
+
     def test_manual_policy_pause_and_daily_check(self):
         obj = Mock(busy=False, enabled=True, ready="", requested=False, generation=0)
         obj.window.closing = False
