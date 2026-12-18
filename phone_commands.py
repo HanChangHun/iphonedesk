@@ -4,6 +4,7 @@ import asyncio
 import base64
 import concurrent.futures
 import secrets
+import threading
 import time
 from dataclasses import dataclass
 
@@ -21,6 +22,10 @@ STALE = "Screen changed or view expired. Read the screen again before acting."
 BUSY = "Another input is in progress. Check the phone and take a new view."
 INTERRUPTED = "Input interrupted. Check the phone before trying again."
 VIEW_SECONDS = 45.0
+PAIR_SECONDS = 60.0
+IDLE_SECONDS = 300.0
+READ_ONLY = "Screen access only. A new approval in iPhone Desk is required to control the phone."
+UNAUTHORIZED = "Client not approved. Request status and compare the code in iPhone Desk."
 KEYS = {"backspace": 42, "return": 40, "space": 44, "tab": 43}
 
 
@@ -42,6 +47,18 @@ def image_data(frame):
     if not buffer.open(QIODevice.OpenModeFlag.WriteOnly) or not image.save(buffer, "PNG"):
         raise ValueError
     return image.width(), image.height(), base64.b64encode(bytes(buffer.data())).decode("ascii")
+
+
+@dataclass(frozen=True, slots=True)
+class Pairing:
+    peer: local_pipe.Peer
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
+class Grant:
+    peer: local_pipe.Peer
+    control: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +97,12 @@ class Input:
 class Commands:
     def __init__(self, engine, mirror, generation):
         self.engine, self.mirror, self.generation = engine, mirror, generation
+        self.guard = threading.RLock()
+        self.gate = None
+        self.pairing = None
         self.permission = None
+        self.deadline = 0.0
+        self.activity = ("", 0.0)
         self.listener = None
         self.latest = None
         self.revision = None
@@ -90,36 +112,62 @@ class Commands:
 
     @property
     def enabled(self):
-        listener = self.listener
-        return self.permission is not None and listener is not None and not listener.stop.is_set()
+        # The GUI timer is only for prompt teardown and display. Every request,
+        # queued input and gesture checks its own deadline even when minimized.
+        with self.guard:
+            if self.listener is None:
+                return False
+            if self.listener.stop.is_set() or time.monotonic() >= self.deadline or not self.live():
+                self.disable()
+                return False
+            return True
 
     def enable(self):
         """Invoked only by the user's click in the live control window."""
-        if self.enabled:
-            return True
-        if not self.live():
-            return False
-        token = object()
-        try:
-            listener = local_pipe.Listener(lambda body: self.dispatch(token, body))
-            self.permission = token
-            self.listener = listener
+        with self.guard:
+            if self.enabled:
+                return True
             if not self.live():
-                self.disable()
-                listener.pipe.Close()
                 return False
-            listener.start()
-        except Exception:  # noqa: BLE001 - an IPC failure must leave sharing usable
-            self.disable()
-            return False
-        return True
+            gate = object()
+            try:
+                listener = local_pipe.Listener(lambda peer, body: self.dispatch(gate, peer, body))
+                self.gate = gate
+                self.listener = listener
+                self.deadline = time.monotonic() + PAIR_SECONDS
+                if not self.live():
+                    self.disable()
+                    listener.pipe.Close()
+                    return False
+                listener.start()
+            except Exception:  # noqa: BLE001 - an IPC failure must leave sharing usable
+                self.disable()
+                return False
+            return True
+
+    def approve(self, pairing, *, control):
+        """Approve only the exact request the user inspected, once, in this share."""
+        with self.guard:
+            if (
+                not self.enabled
+                or pairing is None
+                or pairing is not self.pairing
+                or type(control) is not bool
+            ):
+                return False
+            self.permission = Grant(pairing.peer, control)
+            self.pairing = None
+            self.deadline = time.monotonic() + IDLE_SECONDS
+            return True
 
     def disable(self):
-        self.permission = None
-        self.view = None
-        listener, self.listener = self.listener, None
-        if listener is not None:
-            listener.close()
+        with self.guard:
+            self.gate = self.pairing = self.permission = self.view = None
+            self.deadline = 0.0
+            self.activity = ("", 0.0)
+            listener, self.listener = self.listener, None
+            if listener is not None:
+                listener.close()
 
     def close(self):
         self.disable()
@@ -139,7 +187,18 @@ class Commands:
         )
 
     def permitted(self, token):
-        return token is not None and token is self.permission and self.enabled and self.live()
+        with self.guard:
+            return token is not None and token is self.permission and self.enabled
+
+    def record(self, token, op):
+        with self.guard:
+            if not self.permitted(token):
+                return False
+            now = time.monotonic()
+            self.activity = (op, now + 2.0)
+            if op != "screen" and token.control:
+                self.deadline = now + IDLE_SECONDS
+            return True
 
     def ready(self, token):
         m, e = self.mirror, self.engine
@@ -171,14 +230,33 @@ class Commands:
         self.latest = frame
         self.revision = revision
 
-    def dispatch(self, token, body):
+    def dispatch(self, gate, peer, body):
         """Windows pipe thread. Hand off once and never replay a timed-out input."""
-        if not self.permitted(token):
-            return fail(BLOCKED)
         try:
-            validate(body)
+            op, _ = validate(body)
         except ValueError:
             return fail("Invalid command or arguments.")
+        with self.guard:
+            if gate is not self.gate or not self.enabled:
+                return fail(BLOCKED)
+            token = self.permission
+            if token is None:
+                if op != "status":
+                    return fail(UNAUTHORIZED)
+                if self.pairing is None:
+                    self.pairing = Pairing(peer, f"{secrets.randbelow(1000000):06d}")
+                    self.deadline = time.monotonic() + PAIR_SECONDS
+                if peer != self.pairing.peer:
+                    return fail("Another client is waiting. Turn off local commands to start over.")
+                return {
+                    "ok": True,
+                    "access": False,
+                    "ready": False,
+                    "code": self.pairing.code,
+                    "message": "Show the code to the user. Wait for them to compare it and approve access in Input settings.",
+                }
+            if token.peer != peer:
+                return fail(UNAUTHORIZED)
         coro = self.handle(token, body)
         try:
             pending = asyncio.run_coroutine_threadsafe(coro, self.engine.loop)
@@ -200,7 +278,16 @@ class Commands:
             return fail(BLOCKED)
         e = self.engine
         if op == "status":
-            return {"ok": True, "access": True, "ready": self.ready(token), "minimized": e.minimized}
+            return {
+                "ok": True,
+                "access": True,
+                "ready": self.ready(token),
+                "minimized": e.minimized,
+                "control": token.control,
+                "expires_in": max(0, int(self.deadline - time.monotonic())),
+            }
+        if op != "screen" and not token.control:
+            return fail(READ_ONLY)
         if op == "screen":
             await asyncio.sleep(max(0, self.settle_until - time.monotonic()))
         if not self.ready(token):
@@ -227,24 +314,23 @@ class Commands:
                     break
             else:
                 return fail(STALE)
-            view = View(
-                secrets.token_hex(16),
-                epoch,
-                revision,
-                frame[3],
-                width,
-                height,
-                time.monotonic() + VIEW_SECONDS,
-            )
-            self.view = view
-            return {
-                "ok": True,
-                "view": view.token,
-                "width": width,
-                "height": height,
-                "expires_in": int(VIEW_SECONDS),
-                "png": png,
-            }
+            with self.guard:
+                if not self.record(token, op):
+                    return fail(BLOCKED)
+                reply = {"ok": True, "width": width, "height": height, "png": png, "control": token.control}
+                if token.control:
+                    now = time.monotonic()
+                    self.view = View(
+                        secrets.token_hex(16),
+                        epoch,
+                        revision,
+                        frame[3],
+                        width,
+                        height,
+                        min(self.deadline, now + VIEW_SECONDS),
+                    )
+                    reply.update(view=self.view.token, expires_in=int(self.view.expires - now))
+                return reply
         view = self.view
         if not view or not secrets.compare_digest(args["view"], view.token) or not self.current(view):
             return fail(STALE)
@@ -277,6 +363,7 @@ class Commands:
             return (
                 not job.result.done()
                 and self.ready(job.permission)
+                and job.permission.control
                 and view.revision == self.revision
                 and self.latest[3] == view.angle
                 and (switching or m.point is not None or self.current(view))
@@ -294,6 +381,9 @@ class Commands:
                     return
                 switching = job.operation == "button" and job.args["button"] == "switcher"
                 await self.apply(job.operation, job.args, view)
+            if not self.record(job.permission, job.operation):
+                job.cancel()
+                return
             self.settle_until = time.monotonic() + 0.18
             job.finish(
                 {"ok": True, "sent": job.operation, "message": "Read the screen to confirm the result."}

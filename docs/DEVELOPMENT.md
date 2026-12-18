@@ -32,6 +32,8 @@ The [builder](../tools/build_release.py) pins the embedded CPython archive and v
 
 [Update verification](../updates.py) and the [publisher tool](../tools/sign_release.py) are separate. Building the installer requires no private key. Before distributing a fork, use your own project URL and verification key or disable updates. The [setup](../test_setup.py) and [update](../test_updates.py) tests use disposable folders and test keys.
 
+After 1.0.0, keep the four fields in `update.json` and the original key for `update.sig`. The separate `update-proof.json` signs a digest of that exact manifest, issue and expiry times and the release-key generation. Delegation preserves the signature needed by installed clients. See [download verification](../SECURITY.md#verify-the-first-download). Builds and tests must never use publisher key files or offline backups.
+
 ## Portable review build
 
 Use CPython 3.13 for Windows x64 and the 64-bit .NET Framework C# compiler. Choose a new output directory. Only the wheel download needs network access.
@@ -95,7 +97,7 @@ For a manual check, open [iPhoneDesk.cmd](../iPhoneDesk.cmd). Try a tap and a dr
 - [desk.py](../desk.py) draws the Qt interface and handles Windows input.
 - [engine.py](../engine.py) queues commands and decodes the video stream.
 - [picture.py](../picture.py) scales decoded frames to physical pixels, samples luma changes and schedules a detail refresh after motion.
-- [deskctl.py](../deskctl.py) implements CLI and MCP over stdio. [local_pipe.py](../local_pipe.py) limits the pipe to the current Windows logon. [phone_commands.py](../phone_commands.py) checks permission, session, frame and one-use view before dispatching an action on the existing input queue. Tests use randomized pipe names and a fake phone.
+- [deskctl.py](../deskctl.py) implements CLI and MCP over stdio. Within the current Windows logon, [local_pipe.py](../local_pipe.py) verifies a signature over a fresh challenge, process ID, client mode and command body on every request. [phone_commands.py](../phone_commands.py) checks the approved client, grant, five-minute deadline, session, frame and one-use view before queuing an action. Tests use randomized pipe names and a fake phone.
 - [phone_clipboard.py](../phone_clipboard.py) listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
 - [link.py](../link.py) manages the USB connection, display service, input and pasteboard.
 - [wifi_address.py](../wifi_address.py) keeps optional local IPv4 addresses per phone. A unicast DNS-SD query runs alongside multicast discovery. It asks for one service on the selected subnet and checks the reply against the local pairing record. Tests cover missing replies, changed addresses, unrelated responders, cancellation and private settings.

@@ -60,7 +60,9 @@ If the phone is listed without an address, select it and open **⋯ → Manage W
 
 With Calculator open on your iPhone, minimize iPhone Desk and ask local Codex to check a sum. [Local commands and MCP](docs/COMMANDS.md) use the phone’s video and input directly. Your Windows pointer and keyboard stay with the app you are using.
 
-Choose **⋯ → Input settings → Allow local commands · MCP** for each share. Other apps in this Windows sign-in session can also use that access. An image requested by an agent goes to its conversation.
+Choose **⋯ → Input settings → Allow local commands · MCP** for each share. In **v1.0.0**, other apps in this Windows sign-in session can use that access. In **development builds**, [compare the codes and choose access for one tool](docs/COMMANDS.md). An image requested by an agent goes to its conversation.
+
+[Uninstall and revoke access](docs/USAGE.md#uninstall-and-revoke-access)
 
 ## Before you use it
 

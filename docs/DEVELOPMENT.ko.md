@@ -32,6 +32,8 @@ py -3.13 -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
 
 [업데이트 검증](../updates.py)과 [서명 도구](../tools/sign_release.py)는 별개입니다. 설치 파일 빌드에는 서명 키가 필요 없습니다. 포크를 배포한다면 프로젝트 주소와 공개 키를 직접 관리하고, 독자적인 업데이트 체계를 마련하기 전까지 자동 업데이트를 끄세요. [설치 테스트](../test_setup.py)와 [업데이트 테스트](../test_updates.py)는 임시 폴더와 일회용 키를 씁니다.
 
+1.0.0 이후에도 `update.json`에는 버전, 주소, 크기, SHA-256만 기록하고 최초 키로 `update.sig`를 서명합니다. 별도 파일인 `update-proof.json`에 원본 목록의 해시, 발급·만료 시각과 배포 키 세대를 서명합니다. 최초 키가 위임한 배포 키를 쓰더라도 이전 설치판이 신뢰하는 서명은 유지합니다. [다운로드 검증 방법](../SECURITY.md#한국어)을 참고하세요. 빌드와 테스트에는 게시자의 키 파일이나 오프라인 백업을 사용하지 마세요.
+
 ## 포터블 검수판 빌드
 
 Windows x64용 CPython 3.13과 .NET Framework의 64비트 C# 컴파일러가 필요합니다. 새 출력 폴더를 사용하세요. 첫 명령은 패키지 휠을 다운로드하며 이후 빌드와 검사는 오프라인으로 실행할 수 있습니다.
@@ -95,7 +97,7 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 - [desk.py](../desk.py)는 Qt 화면과 Windows 입력을 담당합니다.
 - [engine.py](../engine.py)는 입력 순서를 관리하고 영상을 디코딩합니다.
 - [picture.py](../picture.py)는 모니터 픽셀에 맞춰 영상 크기를 조절하고, 밝기 변화를 비교해 움직임이 멎은 뒤 새 화면을 요청합니다.
-- [deskctl.py](../deskctl.py)는 CLI와 표준 입출력 기반 MCP를 제공합니다. [local_pipe.py](../local_pipe.py)는 현재 Windows 로그인 세션에만 접근을 허용합니다. [phone_commands.py](../phone_commands.py)는 권한, 공유 상태, 영상과 일회용 화면 ID를 확인한 뒤 기존 입력 대기열로 명령을 보냅니다. 검사에는 임의의 파이프 이름과 모의 기기를 사용합니다.
+- [deskctl.py](../deskctl.py)는 CLI와 표준 입출력 기반 MCP를 제공합니다. [local_pipe.py](../local_pipe.py)는 현재 로그인 세션 안에서 새 난수, 프로세스 ID, 클라이언트 종류와 요청 본문에 대한 서명을 매번 확인합니다. [phone_commands.py](../phone_commands.py)는 사용자가 승인한 도구와 권한, 5분 제한, 공유 상태, 영상과 일회용 화면 ID를 검사합니다. 조작은 기존 입력 대기열을 거칩니다. 테스트에는 임의의 파이프 이름과 모의 기기를 사용합니다.
 - [phone_clipboard.py](../phone_clipboard.py)는 자동 복사를 켠 기기의 새 복사 알림만 처리합니다. PC 입력 중 앱이 바꾼 내용은 건너뛰고, Windows 클립보드가 전송 도중 바뀌면 덮어쓰지 않습니다.
 - [link.py](../link.py)는 USB 연결, 화면 공유, 입력과 클립보드 전송을 담당합니다.
 - [wifi_address.py](../wifi_address.py)는 사용자가 지정한 사설 IPv4 주소를 기기별로 저장합니다. 멀티캐스트 자동 검색과 함께 저장한 주소에 DNS-SD 질의를 보내고, 응답을 페어링 기록과 대조합니다. 응답 누락, 주소 변경, 다른 기기의 응답, 검색 취소, 설정 분리를 검사합니다.

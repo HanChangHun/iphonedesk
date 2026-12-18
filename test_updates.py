@@ -3,6 +3,8 @@
 import base64
 import hashlib
 import json
+import os
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,6 +14,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import updates as u
+from tools import sign_release as publisher
 
 
 class ReleaseTests(unittest.TestCase):
@@ -235,3 +238,325 @@ class ReleaseTests(unittest.TestCase):
             u.Updates.complete(obj, self.new, True, True, obj.generation)
             u.Updates.apply_on_exit(obj)
             launch.assert_called_once()
+
+
+class ProofTests(unittest.TestCase):
+    def setUp(self):
+        temp = self.enterContext(TemporaryDirectory())
+        self.cache = Path(temp).resolve() / "updates"
+        self.root = publisher.Identity(Ed25519PrivateKey.generate())
+        self.enterContext(patch.object(u, "PUBLIC_KEY", self.root.public))
+        self.now = int(time.time())
+        self.enterContext(patch.object(u.time, "time", return_value=self.now))
+        self.release()
+
+    def delegate(self, generation):
+        private = Ed25519PrivateKey.generate()
+        key = u.encode(private.public_key().public_bytes_raw())
+        certificate = u.encode(self.root.private.sign(u.delegation(generation, key)))
+        return publisher.Identity(private, generation, certificate)
+
+    def release(self, version="1.0.1", identity=None, binary=b"MZ disposable setup"):
+        self.version = version
+        self.identity = identity or self.root
+        self.url = u.asset(version, u.installer_name(version))
+        self.proof_url = u.asset(version, u.PROOF_FILE)
+        item = u.Download(version, self.url, len(binary), hashlib.sha256(binary).hexdigest())
+        self.data = u.canonical(vars(item))
+        self.urls = {
+            u.LIST: u.canonical([{"tag_name": "v" + version, "draft": False}]),
+            u.asset(version, "update.json"): self.data,
+            u.asset(version, "update.sig"): self.root.private.sign(self.data),
+            self.proof_url: publisher.release_proof(self.data, self.identity),
+            self.url: binary,
+        }
+
+    def get(self, url, limit):
+        result = self.urls[url]
+        self.assertLessEqual(len(result), limit)
+        return result
+
+    def modified(self, **overrides):
+        fields = json.loads(self.urls[self.proof_url])
+        del fields["signature"]
+        fields.update(overrides)
+        fields["signature"] = u.encode(self.identity.private.sign(u.PROOF_DOMAIN + u.canonical(fields)))
+        return u.canonical(fields)
+
+    def test_no_downgrade_to_legacy_for_missing_expired_or_forged_proofs(self):
+        valid = self.urls[self.proof_url]
+        proofs = [
+            b"",
+            b"{}",
+            valid + b"\n",
+            valid[:-2],
+            valid.replace(b'"generation":0', b'"generation":1'),
+            self.modified(generation=True),
+            self.modified(certificate="wrong"),
+            self.modified(manifest="0" * 64),
+            self.modified(issued=False),
+            self.modified(issued=self.now + u.CLOCK_SKEW + 1),
+            self.modified(issued=self.now - 1, expires=self.now),
+            self.modified(expires=self.now + u.PROOF_LIFETIME + 1),
+            self.modified(extra=True),
+        ]
+        for proof in proofs:
+            self.urls[self.proof_url] = proof
+            get = Mock(side_effect=self.get)
+            with self.subTest(proof=proof[:16]), self.assertRaises((ValueError, InvalidSignature)):
+                u.check("1.0.0", self.cache, get)
+            self.assertNotIn(self.url, [call.args[0] for call in get.call_args_list])
+            self.assertFalse(self.cache.exists())
+        del self.urls[self.proof_url]
+        with self.assertRaises(KeyError):
+            u.check("1.0.0", self.cache, self.get)
+
+    def test_expiration_during_download_and_immediately_before_launch(self):
+        def slow_get(url, limit):
+            if url == self.url:
+                u.time.time.return_value = self.now + u.PROOF_LIFETIME
+            return self.get(url, limit)
+
+        with self.assertRaises(ValueError):
+            u.stage(self.version, self.cache, slow_get)
+        self.assertFalse((self.cache / u.STAGED_FILE).exists())
+        u.time.time.return_value = self.now
+        self.assertEqual(u.check("1.0.0", self.cache, self.get), self.version)
+        with patch.object(u.subprocess, "Popen") as start:
+            u.time.time.return_value = self.now + u.PROOF_LIFETIME
+            with self.assertRaises(ValueError):
+                u.launch("1.0.0", self.cache, self.cache.parent)
+            start.assert_not_called()
+        # Expired history still prevents rollback, but does not block a fresh higher release.
+        self.release("1.0.2")
+        self.assertEqual(u.check("1.0.0", self.cache, self.get), "1.0.2")
+
+    def test_pending_proof_required_and_history_authenticated(self):
+        u.stage(self.version, self.cache, self.get)
+        marker = self.cache / "pending.json"
+        saved = marker.read_bytes()
+        entry = json.loads(saved)
+        del entry["proof"]
+        marker.write_bytes(u.canonical(entry))
+        with self.assertRaises(ValueError):
+            u.pending("1.0.0", self.cache)
+        marker.write_bytes(saved)
+        entry = json.loads(saved)
+        entry["signature"] = u.encode(os.urandom(64))
+        (self.cache / "highest.json").write_bytes(u.canonical(entry))
+        with self.assertRaises(InvalidSignature):
+            u.pending("1.0.0", self.cache)
+
+    def test_reject_omitted_older_replaced_or_wrong_generation_releases(self):
+        first = self.delegate(1)
+        self.release("1.0.2", first)
+        u.stage("1.0.2", self.cache, self.get)
+        self.urls[u.LIST] = b"[]"
+        with self.assertRaises(ValueError):
+            u.check("1.0.0", self.cache, self.get)
+        for version, key in (
+            ("1.0.1", first),
+            ("1.0.2", first),
+            ("1.0.3", self.root),
+            ("1.0.3", self.delegate(1)),
+        ):
+            self.release(version, key, binary=b"MZ different")
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                u.stage(version, self.cache, self.get)
+        self.release("1.0.4", self.delegate(3))
+        self.assertEqual(u.check("1.0.2", self.cache, self.get), "1.0.4")
+
+    def test_delegation_requires_the_pinned_signature_and_exact_generation(self):
+        self.release(identity=self.delegate(1))
+        for proof in (
+            self.modified(generation=2),
+            self.modified(key=self.root.public),
+            self.modified(certificate=u.encode(os.urandom(64))),
+            self.modified(key=self.delegate(1).public),
+        ):
+            with self.assertRaises((InvalidSignature, ValueError)):
+                u.verify_proof(proof, self.data)
+        # Even a valid release key cannot replace the original signature required by old clients.
+        self.urls[u.asset(self.version, "update.sig")] = self.identity.private.sign(self.data)
+        with self.assertRaises(InvalidSignature):
+            u.stage(self.version, self.cache, self.get)
+
+
+class PromptTests(unittest.TestCase):
+    def test_never_read_from_redirected_input_or_fall_back_to_visible_input(self):
+        with (
+            patch.object(publisher.sys.stdin, "isatty", return_value=False),
+            patch.object(publisher.getpass, "getpass") as ask,
+        ):
+            with self.assertRaises(RuntimeError):
+                publisher.prompt("Test")
+            ask.assert_not_called()
+        with patch.object(publisher.sys.stdin, "isatty", return_value=True):
+            for values in ([" "], [os.urandom(24).hex(), os.urandom(24).hex()]):
+                with (
+                    patch.object(publisher.getpass, "getpass", side_effect=values),
+                    self.assertRaises(ValueError),
+                ):
+                    publisher.prompt("Test", new=True)
+
+            def visible(_):
+                publisher.warnings.warn("Cannot hide input", publisher.getpass.GetPassWarning)
+                self.fail("Refuse echo before accepting any text")
+
+            with (
+                patch.object(publisher.getpass, "getpass", side_effect=visible),
+                self.assertRaises(publisher.getpass.GetPassWarning),
+            ):
+                publisher.prompt("Test")
+
+
+class PublisherTests(unittest.TestCase):
+    """Only disposable test identities in an isolated directory. Never access publisher data."""
+
+    def setUp(self):
+        self.base = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.local = self.base / "first" / "test.dpapi"
+        self.local.parent.mkdir()
+        self.backup = self.base / "offline.idkey"
+        self.enterContext(patch.object(publisher, "KEY_FILE", self.local))
+        self.enterContext(patch.object(publisher, "ROOT", self.base / "checkout"))
+        self.temporary = Ed25519PrivateKey.generate()
+        self.pin = u.encode(self.temporary.public_key().public_bytes_raw())
+        self.enterContext(patch.object(u, "PUBLIC_KEY", self.pin))
+        self.secret = os.urandom(32)
+        self.enterContext(patch.object(publisher, "prompt", return_value=self.secret))
+        self.enterContext(patch.object(publisher, "SCRYPT_N", 2**10))
+        self.enterContext(patch("builtins.print"))
+        self.original = publisher.win32crypt.CryptProtectData(
+            self.temporary.private_bytes_raw(), publisher.LABEL, None, None, None, 1
+        )
+        self.local.write_bytes(self.original)
+
+    def test_checked_backup_and_recovery_leave_existing_identity_untouched(self):
+        with self.assertRaises(ValueError):
+            publisher.read_local(self.local)
+        publisher.protect(self.backup)
+        blob = self.backup.read_bytes()
+        protected = self.local.read_bytes()
+        self.assertNotIn(self.temporary.private_bytes_raw(), blob)
+        self.assertNotIn(self.temporary.private_bytes_raw().hex().encode(), blob)
+        self.assertEqual(publisher.unwrap(protected), blob)
+        self.assertEqual(publisher.recover(self.backup).public, self.pin)
+        with self.assertRaises(FileExistsError):
+            publisher.recover(self.backup, restore=True)
+        with self.assertRaises(ValueError):
+            publisher.protect(self.base / "duplicate.idkey")
+        self.assertEqual(self.local.read_bytes(), protected)
+        second = self.base / "second" / "test.dpapi"
+        with patch.object(publisher, "KEY_FILE", second):
+            publisher.recover(self.backup, restore=True)
+            restored = publisher.read_local(second)
+            self.assertEqual(restored.public, self.pin)
+            self.temporary.public_key().verify(restored.private.sign(blob), blob)
+            self.assertNotEqual(protected, second.read_bytes())
+
+    def test_bad_password_damage_and_unrelated_key_cannot_restore(self):
+        publisher.protect(self.backup)
+        saved = self.backup.read_bytes()
+        second = self.base / "second" / "test.dpapi"
+        with patch.object(publisher, "KEY_FILE", second):
+            with (
+                patch.object(publisher, "prompt", return_value=os.urandom(32)),
+                self.assertRaises(ValueError),
+            ):
+                publisher.recover(self.backup, restore=True)
+            with patch.object(u, "PUBLIC_KEY", u.encode(os.urandom(32))), self.assertRaises(ValueError):
+                publisher.recover(self.backup, restore=True)
+            for bad in (saved[:5], saved[:-1], saved[:-1] + bytes([saved[-1] ^ 1]), b"\0" * 4097):
+                self.backup.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    publisher.recover(self.backup, restore=True)
+            self.assertFalse(second.exists())
+
+    def test_failed_backup_or_replace_never_alters_original(self):
+        self.backup.write_bytes(b"existing backup")
+        with self.assertRaises(FileExistsError):
+            publisher.protect(self.backup)
+        self.assertEqual(self.backup.read_bytes(), b"existing backup")
+        with patch.object(publisher, "read_backup", return_value=b"damaged"), self.assertRaises(ValueError):
+            publisher.protect(self.base / "bad.idkey")
+        with patch.object(publisher.os, "replace", side_effect=OSError), self.assertRaises(OSError):
+            publisher.protect(self.base / "verified.idkey")
+        self.assertEqual(self.local.read_bytes(), self.original)
+        self.assertEqual(list(self.local.parent.iterdir()), [self.local])
+        self.assertEqual(publisher.recover(self.base / "verified.idkey").public, self.pin)
+
+    def test_refuse_backup_in_checkout_key_folder_or_unintended_file(self):
+        publisher.ROOT.mkdir()
+        for path in (publisher.ROOT / "test.idkey", self.local.with_suffix(".idkey"), self.base / "test.txt"):
+            with self.subTest(path=path.name), self.assertRaises(ValueError):
+                publisher.protect(path)
+            self.assertFalse(path.exists())
+        self.assertEqual(self.local.read_bytes(), self.original)
+        with patch.object(publisher.win32file, "GetDriveType", return_value=publisher.win32file.DRIVE_REMOTE):
+            with self.assertRaises(ValueError):
+                publisher.protect(self.backup)
+        self.assertFalse(self.backup.exists())
+
+    def test_mismatched_original_or_unconfirmed_password_cannot_change_the_local_key(self):
+        with patch.object(u, "PUBLIC_KEY", u.encode(os.urandom(32))), self.assertRaises(ValueError):
+            publisher.protect(self.backup)
+        publisher.prompt.assert_not_called()
+        with patch.object(publisher, "prompt", side_effect=ValueError), self.assertRaises(ValueError):
+            publisher.protect(self.backup)
+        self.assertFalse(self.backup.exists())
+        self.assertEqual(self.local.read_bytes(), self.original)
+
+    def test_rotate_restore_and_sign_for_both_verifiers(self):
+        publisher.protect(self.backup)
+        pinned = self.local.read_bytes()
+        for number in (1, 2):
+            delegated = self.base / f"release-{number}.idkey"
+            publisher.rotate(delegated)
+            self.assertEqual(publisher.recover(delegated).generation, number)
+            self.assertEqual(self.local.read_bytes(), pinned)
+        second = self.base / "new" / "test.dpapi"
+        with patch.object(publisher, "KEY_FILE", second), patch.object(publisher, "VERSION", "1.0.1"):
+            with self.assertRaises(ValueError):
+                publisher.recover(delegated, restore=True)
+            publisher.recover(self.backup, restore=True)
+            publisher.recover(delegated, restore=True)
+            name = u.installer_name(publisher.VERSION)
+            (self.base / name).write_bytes(b"MZ test only")
+            publisher.sign(self.base)
+            with self.assertRaises(FileExistsError):
+                publisher.sign(self.base)
+            manifest = (self.base / "update.json").read_bytes()
+            self.assertEqual(set(json.loads(manifest)), {"version", "url", "size", "sha256"})
+            self.temporary.public_key().verify((self.base / "update.sig").read_bytes(), manifest)
+            proof = u.verify_proof((self.base / u.PROOF_FILE).read_bytes(), manifest)
+            self.assertEqual(proof["generation"], 2)
+            u.stage(
+                publisher.VERSION,
+                self.base / "cache",
+                lambda url, limit: (self.base / url.split("/")[-1]).read_bytes(),
+            )
+            self.assertEqual(u.pending("1.0.0", self.base / "cache")[0], publisher.VERSION)
+
+    def test_offline_verifier_checks_every_release_file_without_using_a_private_key(self):
+        publisher.protect(self.backup)
+        setup = self.base / u.installer_name("1.0.1")
+        setup.write_bytes(b"MZ offline verifier fixture")
+        with patch.object(publisher, "VERSION", "1.0.1"):
+            publisher.sign(self.base)
+        with (
+            patch.object(publisher, "read_local", side_effect=AssertionError),
+            patch.object(u.subprocess, "Popen") as run,
+        ):
+            self.assertEqual(publisher.verify_installer(setup).version, "1.0.1")
+            for name in (setup.name, "update.json", "update.sig", u.PROOF_FILE, "SHA256SUMS.txt"):
+                file = self.base / name
+                data = file.read_bytes()
+                file.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+                with self.subTest(name=name), self.assertRaises((ValueError, InvalidSignature)):
+                    publisher.verify_installer(setup)
+                file.write_bytes(data)
+            (self.base / u.PROOF_FILE).unlink()
+            with self.assertRaises(ValueError):
+                publisher.verify_installer(setup)
+            run.assert_not_called()

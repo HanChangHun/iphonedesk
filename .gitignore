@@ -96,6 +96,7 @@
 *.key
 *.pfx
 *.dpapi
+*.idkey
 *.p12
 *.jks
 *.sig

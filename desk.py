@@ -1080,6 +1080,12 @@ class Window(QWidget):
         self.transferring = False
         self.pc_mode = True
         self.wts = False
+        self.session_change = 0
+        self.command_timer = QTimer(self)
+        self.command_timer.setInterval(250)
+        self.command_timer.timeout.connect(self.update_brand)
+        self.last_pairing = None
+        self.command_flash_after = 0.0
         self.shortcuts = []
         self.settings = QSettings(str(STATE / "window.ini"), QSettings.Format.IniFormat)
         self.ui = Language(self.settings.value("language", "auto"))
@@ -2123,10 +2129,45 @@ class Window(QWidget):
     def update_brand(self):
         control = self.engine.control
         active = self.state == "live" and control is not None and control.enabled
-        if self.state == "live" and self.engine.view_only:
-            self.brand.setText(self.ui("보기 전용"))
+        text = "iPhone Desk"
+        style = ""
+        if active:
+            if not self.command_timer.isActive():
+                self.command_timer.start()
+            pairing, grant = control.pairing, control.permission
+            op, until = control.activity
+            text = "MCP · " + self.ui("대기")
+            style = "color:#ffcf87;"
+            if pairing is not None:
+                text = "MCP " + pairing.code
+                if self.last_pairing is not pairing:
+                    self.toast("입력 설정에서 확인 번호를 대조하고 권한을 선택하세요.")
+                    self.last_pairing = pairing
+            elif grant is not None:
+                text = "MCP · " + self.ui("조작" if grant.control else "열람")
+                style = "color:#d4bcff;" if grant.control else "color:#95e4db;"
+                now = time.monotonic()
+                if op and now < until:
+                    label = {"screen": "화면", "tap": "탭", "swipe": "쓸기", "type": "입력", "button": "버튼"}
+                    text = "MCP · " + self.ui(label[op])
+                    style = "color:#15101c;background:#ffd697;border-radius:4px;padding:1px 3px;"
+                    if self.isMinimized() and now >= self.command_flash_after:
+                        # Draw attention without activating the window or taking keyboard focus.
+                        QApplication.alert(self, 1500)
+                        self.command_flash_after = now + 5.0
         else:
-            self.brand.setText("iPhone · MCP" if active else "iPhone Desk")
+            self.last_pairing = None
+            self.command_flash_after = 0.0
+            if self.command_timer.isActive():
+                self.command_timer.stop()
+                if self.state == "live" and not self.closing:
+                    self.toast("로컬 명령을 껐습니다.")
+        if self.state == "live" and self.engine.view_only:
+            text = self.ui("보기 전용")
+        if self.brand.styleSheet() != style:
+            self.brand.setStyleSheet(style)
+        self.brand.setText(text)
+        self.brand.setAccessibleName(text)
         self.setWindowTitle("iPhone Desk · MCP" if active else "iPhone Desk")
 
     def set_commands(self, enabled):
@@ -2136,16 +2177,19 @@ class Window(QWidget):
         if not enabled:
             control.disable()
             self.update_brand()
-            self.toast("로컬 명령을 껐습니다.")
             return
+        if not self.wts:
+            self.toast("Windows 잠금 상태를 확인할 수 없어 로컬 명령을 시작할 수 없습니다.")
+            return
+        session = self.session_change
         dialog = DeskDialog(
             self,
-            "로컬 명령을 허용할까요?",
+            "로컬 명령 요청을 받을까요?",
             [
-                "같은 Windows 로그인 세션의 프로그램이 이번 공유에서 iPhone 화면을 읽고 터치와 글 입력을 보낼 수 있습니다. 최소화 중에도 작동합니다.",
-                "AI 도구로 화면을 요청하면 해당 대화에 화면이 전달됩니다. 잠금 화면과 알림 센터에서는 명령을 차단합니다.",
+                "1분 안에 사용할 도구에서 iphone_status 또는 deskctl status를 실행하세요.",
+                "도구와 앱에 표시된 확인 번호가 같을 때만 입력 설정에서 권한을 선택하세요. 승인 전에는 화면과 입력이 차단됩니다.",
             ],
-            accept="이번 공유만 허용",
+            accept="요청 받기",
         )
         try:
             result = dialog.exec()
@@ -2154,6 +2198,7 @@ class Window(QWidget):
         if (
             result != QDialog.DialogCode.Accepted
             or self.closing
+            or session != self.session_change
             or self.isMinimized()
             or self.state != "live"
             or self.engine.view_only
@@ -2162,6 +2207,44 @@ class Window(QWidget):
             return
         if not control.enable():
             self.toast("로컬 명령을 시작하지 못했습니다. 다른 iPhone Desk 창이 있는지 확인하세요.")
+        self.update_brand()
+
+    def approve_commands(self, control, pairing, allow_input):
+        if self.engine.control is not control or pairing is not control.pairing or not control.enabled:
+            return
+        detail = (
+            "이 도구가 화면을 읽고 터치와 글 입력을 보낼 수 있습니다. 최소화 중에도 작동합니다."
+            if allow_input
+            else "이 도구는 화면만 읽을 수 있습니다. 터치와 글 입력은 차단됩니다."
+        )
+        dialog = DeskDialog(
+            self,
+            "확인 번호가 일치하나요?",
+            [
+                "직접 요청한 도구에 같은 번호가 표시됐는지 확인하세요. AI 도구로 화면을 읽으면 대화에 이미지가 전달됩니다.",
+                detail,
+                "5분 동안 도구에서 입력을 보내지 않거나 Windows를 잠그면 권한이 해제됩니다.",
+            ],
+            device=f"{pairing.peer.mode.upper()}  ·  {pairing.code}",
+            accept="화면과 조작 허용" if allow_input else "화면만 허용",
+        )
+        try:
+            result = dialog.exec()
+        finally:
+            dialog.deleteLater()
+        if self.engine.control is not control or pairing is not control.pairing:
+            return
+        if (
+            result != QDialog.DialogCode.Accepted
+            or self.closing
+            or self.isMinimized()
+            or self.state != "live"
+            or self.engine.view_only
+            or not self.wts
+        ):
+            control.disable()
+        else:
+            control.approve(pairing, control=allow_input)
         self.update_brand()
 
     def set_receiving(self, enabled):
@@ -2265,6 +2348,12 @@ class Window(QWidget):
             commands.setChecked(bool(control and control.enabled))
             commands.setEnabled(control is not None)
             commands.triggered.connect(self.set_commands)
+            if control and control.enabled and (pairing := control.pairing) is not None:
+                controls.addAction(ui("확인 번호") + "  " + pairing.code).setEnabled(False)
+                controls.addAction(ui("화면만 허용"), lambda: self.approve_commands(control, pairing, False))
+                controls.addAction(
+                    ui("화면과 조작 허용"), lambda: self.approve_commands(control, pairing, True)
+                )
             controls.addSeparator()
             receive = controls.addAction(ui("iPhone → PC 자동 복사"))
             receive.setCheckable(True)
@@ -2315,7 +2404,7 @@ class Window(QWidget):
             [
                 "iPhone 입력란을 클릭하고 PC로 입력하면 하단에 글자가 보입니다. 잠시 멈추면 iPhone 클립보드를 통해 글이 들어갑니다.",
                 "최소화해도 연결은 유지됩니다. 공유를 끝내려면 ⋯ 메뉴에서 화면 공유 종료를 선택하거나 창을 닫으세요.",
-                "입력 설정에서 로컬 명령을 켜면 최소화 중에도 이 PC에서 iPhone을 조작할 수 있습니다. 공유를 종료하면 꺼집니다.",
+                "입력 설정에서 로컬 명령을 켜고 확인 번호를 대조한 뒤 화면 열람이나 조작을 허용하세요. 5분간 입력이 없으면 꺼집니다.",
                 "암호 입력과 결제는 iPhone에서 직접 처리하세요.",
                 "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 기기 허브에는 이 PC가 Mac으로 표시될 수 있습니다.",
                 "화면만 보려면 연결 전에 보기 전용을 선택하세요. 조작하려면 공유를 끝내고 선택을 해제한 뒤 다시 연결하세요.",
@@ -2360,6 +2449,13 @@ class Window(QWidget):
             ctypes.windll.wtsapi32.WTSRegisterSessionNotification(ctypes.c_void_p(int(self.winId())), 0)
         )
 
+    def revoke_session(self):
+        self.session_change += 1
+        control = self.engine.control
+        if control is not None:
+            control.disable()
+        QTimer.singleShot(0, self.deactivate)
+
     def nativeEvent(self, etype, msg):
         event = wintypes.MSG.from_address(int(msg))
         if event.message == 0x84 and not self.isMaximized() and not self.isFullScreen():  # WM_NCHITTEST
@@ -2385,7 +2481,7 @@ class Window(QWidget):
             event.message == 0x218 and event.wParam == 4
         ):
             # Session lock, logoff, console/remote disconnect or system sleep.
-            QTimer.singleShot(0, self.deactivate)
+            self.revoke_session()
         return super().nativeEvent(etype, msg)
 
     def changeEvent(self, event):

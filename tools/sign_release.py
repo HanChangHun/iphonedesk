@@ -1,71 +1,382 @@
-"""Sign the Windows update manifest with the publisher's own DPAPI-protected key."""
+"""Manage encrypted publisher backups and sign Windows releases. Use a trusted, interactive console."""
 
 import argparse
 import base64
+import getpass
 import hashlib
+import hmac
 import json
 import os
 import sys
+import time
+import warnings
+from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
+import pywintypes
 import win32crypt
+import win32file
+from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from support import VERSION
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+from support import VERSION  # noqa: E402 - direct CLI execution needs the checkout on sys.path
 
 KEY_FILE = Path(os.environ["LOCALAPPDATA"]) / "iPhoneDesk Publisher" / "update-key.dpapi"
 LABEL = "iPhone Desk release signing key"
+MAGIC = b"iPhone Desk encrypted key v1\x00"
+SCRYPT_N = 2**17
+MAX_BACKUP = 4096
 
 
-def init():
-    if KEY_FILE.exists() or (ROOT / "update_key.py").exists():
+@dataclass(frozen=True)
+class Identity:
+    private: Ed25519PrivateKey
+    generation: int = 0
+    certificate: str = ""
+
+    @property
+    def public(self):
+        return base64.b64encode(self.private.public_key().public_bytes_raw()).decode("ascii")
+
+    @property
+    def path(self):
+        return KEY_FILE.with_name("release-key.dpapi") if self.generation else KEY_FILE
+
+    def check(self, initial_pin=None):
+        if initial_pin is None:
+            from updates import release_key
+
+            public = release_key(self.generation, self.public, self.certificate)
+        elif self.generation == 0 and not self.certificate and self.public == initial_pin:
+            public = self.private.public_key()
+        else:
+            raise ValueError("Unexpected signing identity")
+        challenge = b"iPhone Desk backup check\x00" + os.urandom(32)
+        public.verify(self.private.sign(challenge), challenge)
+
+
+def prompt(label, *, new=False):
+    if not sys.stdin.isatty():
+        raise RuntimeError("Run the publisher tool in an interactive console.")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        value = getpass.getpass(label + " passphrase: ").encode("utf-8")
+        if new:
+            if len(value.decode("utf-8").strip()) < 14:
+                raise ValueError("Use at least 14 characters. Prefer a long, unique random passphrase.")
+            if not hmac.compare_digest(value, getpass.getpass("Confirm passphrase: ").encode("utf-8")):
+                raise ValueError("Passphrases do not match")
+        return value
+
+
+def cipher(secret, salt):
+    key = Scrypt(salt=salt, length=32, n=SCRYPT_N, r=8, p=1).derive(secret)
+    return AESGCM(key)
+
+
+def seal(identity, secret):
+    salt, nonce = os.urandom(16), os.urandom(12)
+    payload = json.dumps(
+        [identity.private.private_bytes_raw().hex(), identity.generation, identity.certificate]
+    ).encode("ascii")
+    return MAGIC + salt + nonce + cipher(secret, salt).encrypt(nonce, payload, MAGIC)
+
+
+def unseal(blob, secret, initial_pin=None):
+    if not blob.startswith(MAGIC) or not len(MAGIC) + 44 < len(blob) <= MAX_BACKUP:
+        raise ValueError("Expected a protected key. For an original DPAPI key, run --protect first.")
+    data = blob[len(MAGIC) :]
+    try:
+        payload = cipher(secret, data[:16]).decrypt(data[16:28], data[28:], MAGIC)
+    except InvalidTag:
+        raise ValueError("Incorrect passphrase or damaged backup") from None
+    seed, generation, certificate = json.loads(payload)
+    identity = Identity(Ed25519PrivateKey.from_private_bytes(bytes.fromhex(seed)), generation, certificate)
+    identity.check(initial_pin)
+    return identity
+
+
+def backup_path(path):
+    path = path.absolute()
+    if (
+        path.suffix.lower() != ".idkey"
+        or path.resolve() != path
+        or not path.parent.is_dir()
+        or not path.drive
+        or path.drive.startswith("\\")
+        or win32file.GetDriveType(path.anchor) not in (win32file.DRIVE_FIXED, win32file.DRIVE_REMOVABLE)
+        or os.path.isreserved(path)
+        or path.is_relative_to(ROOT)
+        or path.is_relative_to(KEY_FILE.parent)
+        or any((parent / ".git").exists() for parent in path.parents)
+    ):
+        raise ValueError(
+            "Choose a separate local offline backup path outside Git and the key directory (*.idkey)"
+        )
+    return path
+
+
+def read_backup(path):
+    path = backup_path(path)
+    if not path.is_file() or path.stat().st_size > MAX_BACKUP:
+        raise ValueError("Invalid encrypted backup")
+    return path.read_bytes()
+
+
+def write_new(path, data):
+    with path.open("xb") as out:
+        out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def unwrap(protected):
+    description, raw = win32crypt.CryptUnprotectData(protected, None, None, None, 1)
+    if description != LABEL:
+        raise ValueError("Wrong local signing identity")
+    return raw
+
+
+def install(identity, blob, previous=None):
+    """Only an explicit migration or rotation may replace the exact local file we read."""
+    target = identity.path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.resolve() != target:
+        raise ValueError("Unexpected publisher key path")
+    protected = win32crypt.CryptProtectData(blob, LABEL, None, None, None, 1)
+    temp = target.with_name(uuid4().hex + ".dpapi")
+    write_new(temp, protected)
+    try:
+        if unwrap(temp.read_bytes()) != blob:
+            raise ValueError("Local key failed verification")
+        if previous is None:
+            # On Windows rename refuses to replace an existing file.
+            temp.rename(target)
+        else:
+            if target.read_bytes() != previous:
+                raise RuntimeError("Local key changed while it was being verified")
+            os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def provision(identity, path, previous=None, *, initial_pin=None):
+    identity.check(initial_pin)
+    path = backup_path(path)
+    if path.exists():
+        raise FileExistsError("Refusing to overwrite an existing backup")
+    secret = prompt("New backup and signing", new=True)
+    blob = seal(identity, secret)
+    write_new(path, blob)
+    # Re-read the actual backup and prove possession before changing the local key.
+    saved = read_backup(path)
+    recovered = unseal(saved, secret, initial_pin)
+    if saved != blob or (recovered.public, recovered.generation) != (identity.public, identity.generation):
+        raise ValueError("Backup failed verification")
+    install(recovered, saved, previous)
+
+
+def init(path):
+    pin = ROOT / "update_key.py"
+    if KEY_FILE.exists() or pin.exists():
         raise RuntimeError("A signing identity already exists. Never replace it as part of a build.")
-    private = Ed25519PrivateKey.generate()
-    protected = win32crypt.CryptProtectData(private.private_bytes_raw(), LABEL, None, None, None, 1)
-    KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with KEY_FILE.open("xb") as out:
-        out.write(protected)
-    public = base64.b64encode(private.public_key().public_bytes_raw()).decode("ascii")
-    with (ROOT / "update_key.py").open("x", encoding="ascii", newline="\n") as out:
+    identity = Identity(Ed25519PrivateKey.generate())
+    provision(identity, path, initial_pin=identity.public)
+    with pin.open("x", encoding="ascii", newline="\n") as out:
         out.write('"""Ed25519 public verification key. Never put signing material in this checkout."""\n\n')
-        out.write(f'PUBLIC_KEY = "{public}"\n')
-    print("New local signing identity created. Only update_key.py belongs in Git.")
+        out.write(f'PUBLIC_KEY = "{identity.public}"\n')
+
+
+def protect(path):
+    original = KEY_FILE.read_bytes()
+    raw = unwrap(original)
+    if len(raw) != 32:
+        raise ValueError("Expected the original DPAPI signing key. It may already be protected.")
+    provision(Identity(Ed25519PrivateKey.from_private_bytes(raw)), path, original)
+
+
+def recover(path, *, restore=False):
+    blob = read_backup(path)
+    identity = unseal(blob, prompt("Offline backup"))
+    if restore:
+        if identity.path.exists():
+            raise FileExistsError("Restore requires an empty destination. Existing keys are never replaced.")
+        if identity.generation and not KEY_FILE.is_file():
+            raise ValueError("Restore the pinned key first")
+        install(identity, blob)
+    print("Verified signing key generation", identity.generation, "public key", identity.public)
+    return identity
+
+
+def read_local(path, protected=None):
+    raw = unwrap(path.read_bytes() if protected is None else protected)
+    if not raw.startswith(MAGIC):
+        raise ValueError("Run --protect with an offline backup destination before signing.")
+    identity = unseal(raw, prompt("Pinned key" if path == KEY_FILE else "Release key"))
+    if identity.path != path:
+        raise ValueError("Wrong signing key for this slot")
+    return identity
+
+
+def rotate(path):
+    from updates import delegation, encode
+
+    root = read_local(KEY_FILE)
+    active = KEY_FILE.with_name("release-key.dpapi")
+    previous = active.read_bytes() if active.exists() else None
+    generation = 1 if previous is None else read_local(active, previous).generation + 1
+    private = Ed25519PrivateKey.generate()
+    public = encode(private.public_key().public_bytes_raw())
+    grant = root.private.sign(delegation(generation, public))
+    provision(Identity(private, generation, encode(grant)), path, previous)
+    print("Verified release key generation", generation, "public key", public)
+
+
+def release_proof(data, identity):
+    from updates import PROOF_DOMAIN, PROOF_LIFETIME, canonical, encode, verify_proof
+
+    issued = int(time.time())
+    fields = {
+        "generation": identity.generation,
+        "key": identity.public,
+        "certificate": identity.certificate,
+        "manifest": hashlib.sha256(data).hexdigest(),
+        "issued": issued,
+        "expires": issued + PROOF_LIFETIME,
+    }
+    fields["signature"] = encode(identity.private.sign(PROOF_DOMAIN + canonical(fields)))
+    proof = canonical(fields)
+    verify_proof(proof, data)
+    return proof
+
+
+def verify_installer(setup):
+    """Verify a download locally with only the public key. Never execute the installer."""
+    from updates import (
+        LAST_LEGACY,
+        PROOF_FILE,
+        check_binary,
+        installer_name,
+        locked_update,
+        order,
+        regular,
+        verify,
+        verify_proof,
+    )
+
+    version = setup.name.removeprefix("iPhoneDesk-").removesuffix("-Setup-x64.exe")
+    if installer_name(version) != setup.name:
+        raise ValueError("Select the installer with its original release filename")
+
+    def read(name, limit):
+        path = setup.parent / name
+        if not regular(path) or not path.is_file() or not 0 < path.stat().st_size <= limit:
+            raise ValueError("Missing or invalid " + name)
+        with path.open("rb") as source:
+            return source.read(limit + 1)
+
+    data = read("update.json", 4096)
+    record = verify(data, read("update.sig", 64), version)
+    if order(version) > order(LAST_LEGACY) or (setup.parent / PROOF_FILE).exists():
+        verify_proof(read(PROOF_FILE, 2048), data)
+    checksum = f"{record.sha256}  {setup.name}\n".encode("ascii")
+    if read("SHA256SUMS.txt", 512) != checksum:
+        raise ValueError("Checksum file does not match the signed manifest")
+    with locked_update(setup):
+        check_binary(read(setup.name, record.size), record)
+    print(setup.name, record.size, record.sha256, "verified")
+    return record
 
 
 def sign(folder):
-    from updates import Download, asset, installer_name, verify
+    from updates import (
+        MAX_SIZE,
+        PROOF_FILE,
+        Download,
+        asset,
+        canonical,
+        check_binary,
+        installer_name,
+        locked_update,
+        verify,
+    )
 
-    description, raw = win32crypt.CryptUnprotectData(KEY_FILE.read_bytes(), None, None, None, 1)
-    if description != LABEL:
-        raise RuntimeError("Wrong local signing identity")
-    private = Ed25519PrivateKey.from_private_bytes(raw)
     name = installer_name(VERSION)
     setup = folder / name
-    digest = hashlib.sha256(setup.read_bytes()).hexdigest()
-    record = Download(VERSION, asset(VERSION, name), setup.stat().st_size, digest)
-    data = json.dumps(vars(record), sort_keys=True, separators=(",", ":")).encode("ascii")
-    signature = private.sign(data)
-    if verify(data, signature, VERSION) != record:
-        raise RuntimeError("Manifest does not match the embedded public key")
-    for filename, content in (
-        ("update.json", data),
-        ("update.sig", signature),
-        ("SHA256SUMS.txt", f"{digest}  {name}\n".encode("ascii")),
-    ):
-        with (folder / filename).open("xb") as dst:
-            dst.write(content)
-    print(name, record.size, digest, "signature verified")
+    outputs = ("update.json", "update.sig", PROOF_FILE, "SHA256SUMS.txt")
+    if any((folder / filename).exists() for filename in outputs):
+        raise FileExistsError("Use a fresh output directory. Existing release files are never replaced.")
+    with locked_update(setup):
+        if not 0 < setup.stat().st_size <= MAX_SIZE:
+            raise ValueError("Unexpected installer size")
+        executable = setup.read_bytes()
+        digest = hashlib.sha256(executable).hexdigest()
+        record = Download(VERSION, asset(VERSION, name), len(executable), digest)
+        check_binary(executable, record)
+        data = canonical(vars(record))
+        root = read_local(KEY_FILE)
+        # All shipped clients pin the original key and can skip intermediate releases.
+        signature = root.private.sign(data)
+        if verify(data, signature, VERSION) != record:
+            raise RuntimeError("Manifest does not match the embedded public key")
+        active = KEY_FILE.with_name("release-key.dpapi")
+        proof = release_proof(data, read_local(active) if active.exists() else root)
+        hashes = f"{digest}  {name}\n".encode("ascii")
+        for filename, content in zip(outputs, (data, signature, proof, hashes), strict=True):
+            write_new(folder / filename, content)
+    if verify_installer(setup) != record:
+        raise ValueError("Signed installer changed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--init", type=Path, metavar="BACKUP", help="New projects only, before publishing")
+    action.add_argument(
+        "--protect", type=Path, metavar="BACKUP", help="Protect the original key after backup"
+    )
+    action.add_argument("--check-backup", type=Path, help="Verify a backup without changing the local key")
+    action.add_argument("--restore", type=Path, help="Recover an absent local key from a verified backup")
+    action.add_argument(
+        "--rotate", type=Path, metavar="BACKUP", help="Delegate a new release key and back it up"
+    )
+    action.add_argument("--sign", type=Path, help="Directory containing the approved installer")
+    action.add_argument(
+        "--verify", type=Path, metavar="EXE", help="Check an installer and its release files offline"
+    )
+    args = parser.parse_args()
+    if args.verify:
+        verify_installer(args.verify.absolute())
+    elif args.sign:
+        sign(args.sign.resolve())
+    elif args.check_backup or args.restore:
+        recover(args.check_backup or args.restore, restore=bool(args.restore))
+    elif args.protect:
+        protect(args.protect)
+        print("Verified backup. The pinned key now requires both DPAPI and a passphrase.")
+    elif args.rotate:
+        rotate(args.rotate)
+    else:
+        init(args.init)
+        print("New signing identity created and backed up. Only update_key.py belongs in Git.")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--init", action="store_true", help="New project only, once, before publishing")
-    action.add_argument("--sign", type=Path, help="Directory containing the approved installer")
-    args = parser.parse_args()
-    if args.init:
-        init()
-    else:
-        sign(args.sign.resolve())
+    try:
+        main()
+    except (
+        EOFError,
+        getpass.GetPassWarning,
+        InvalidSignature,
+        OSError,
+        RuntimeError,
+        ValueError,
+        pywintypes.error,
+    ) as exc:
+        sys.exit(f"Publisher operation failed. {exc or 'Check the signing identity.'}")

@@ -5,6 +5,7 @@ import base64
 import contextlib
 import io
 import json
+import os
 import struct
 import time
 import unittest
@@ -15,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import av
 import pywintypes
 import win32security
+from cryptography.exceptions import InvalidSignature
 from PySide6.QtGui import QImage
 
 import desk
@@ -22,7 +24,7 @@ import deskctl
 import local_pipe
 from engine import Engine
 from link import CoverState, Mirror, hid
-from phone_commands import Commands, image_data
+from phone_commands import IDLE_SECONDS, Commands, image_data
 from picture import Picture, scale_rgb
 
 
@@ -138,10 +140,11 @@ class PipeTests(unittest.TestCase):
         self.enterContext(patch.object(local_pipe, "endpoint", return_value=self.name))
 
     def test_disabled_starts_nothing_and_status_is_safe(self):
-        status = deskctl.request("status", {})
+        client = local_pipe.Client()
+        status = deskctl.request("status", {}, client=client)
         self.assertTrue(status["ok"])
         self.assertFalse(status["access"] or status["ready"])
-        self.assertFalse(deskctl.request("screen", {})["ok"])
+        self.assertFalse(deskctl.request("screen", {}, client=client)["ok"])
 
     def test_logon_acl_and_single_server(self):
         pipe = local_pipe.create_pipe(self.name)
@@ -157,22 +160,44 @@ class PipeTests(unittest.TestCase):
     def test_many_chunks_no_replay_and_teardown(self):
         seen = []
 
-        def dispatch(body):
+        def dispatch(peer, body):
+            self.assertEqual(peer.pid, os.getpid())
             seen.append(body["id"])
             return {"ok": True, "body": "x" * body["size"]}
 
         listener = local_pipe.Listener(dispatch)
+        client = local_pipe.Client()
         listener.start()
         try:
             for i, size in enumerate((1, 1, 320000, 12345, 1)):
-                reply = local_pipe.call({"id": i, "size": size})
+                reply = local_pipe.call({"id": i, "size": size}, client=client)
                 self.assertEqual(len(reply["body"]), size)
             self.assertEqual(seen, list(range(5)))
         finally:
             listener.close()
             listener.thread.join(2)
         self.assertFalse(listener.thread.is_alive())
-        self.assertFalse(deskctl.request("status", {})["access"])
+        self.assertFalse(deskctl.request("status", {}, client=client)["access"])
+
+    def test_request_signature_binds_body_process_mode_and_fresh_challenge(self):
+        client = local_pipe.Client()
+        nonce = os.urandom(32)
+        body = {"operation": "status", "args": {}}
+        signed = client.envelope(nonce, body)
+        peer, request = local_pipe.authenticate(signed, nonce, os.getpid())
+        self.assertEqual(peer.public, client.private.public_key().public_bytes_raw())
+        self.assertEqual(request, body)
+        self.assertNotIn(client.private.private_bytes_raw().hex(), json.dumps(signed))
+        for change, challenge, pid in (
+            ({}, os.urandom(32), os.getpid()),
+            ({}, nonce, os.getpid() + 1),
+            ({"body": {"operation": "screen", "args": {}}}, nonce, os.getpid()),
+            ({"mode": "cli"}, nonce, os.getpid()),
+            ({"key": os.urandom(32).hex()}, nonce, os.getpid()),
+            ({"other": None}, nonce, os.getpid()),
+        ):
+            with self.assertRaises((InvalidSignature, ValueError)):
+                local_pipe.authenticate(signed | change, challenge, pid)
 
     def test_bounded_request_and_reject_wrong_server(self):
         with (
@@ -241,6 +266,14 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.worker = asyncio.create_task(self.e.inputs(self.m))
         self.assertTrue(self.c.enable())
         self.listener = self.c.listener
+        self.client = local_pipe.Client()
+        self.assertIsNone(self.c.permission)
+        self.assertFalse((await self.request("screen"))["ok"])
+        reply = await self.request("status")
+        self.assertFalse(reply["access"])
+        self.assertRegex(reply["code"], "^[0-9]{6}$")
+        self.assertEqual(reply["code"], self.c.pairing.code)
+        self.assertTrue(self.c.approve(self.c.pairing, control=True))
         self.token = self.c.permission
 
     async def asyncTearDown(self):
@@ -254,10 +287,118 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.c.settle_until = 0
         return await self.c.handle(self.token, {"operation": op, "args": args})
 
+    async def request(self, op, args=None, client=None):
+        return await asyncio.to_thread(deskctl.request, op, args or {}, client=client or self.client)
+
     async def view(self):
         response = await self.command("screen")
         self.assertTrue(response.get("png"))
         return response["view"]
+
+    async def restart(self):
+        self.c.disable()
+        await asyncio.to_thread(self.listener.thread.join, 2)
+        self.assertTrue(self.c.enable())
+        self.listener = self.c.listener
+
+    async def test_one_client_and_explicit_pairing_for_every_grant(self):
+        stranger = local_pipe.Client()
+        for op in ("screen", "status"):
+            denied = await self.request(op, client=stranger)
+            self.assertFalse(denied["ok"])
+            self.assertFalse({"code", "png", "view", "minimized"} & denied.keys())
+        old = self.token
+        await self.restart()
+        first = await self.request("status")
+        previous = self.c.pairing
+        self.assertEqual((await self.request("status"))["code"], first["code"])
+        self.assertNotIn("code", await self.request("status", client=stranger))
+        self.assertIsNone(self.c.permission)
+        self.assertFalse((await self.request("screen"))["ok"])
+        await self.restart()
+        await self.request("status", client=stranger)
+        self.assertFalse(self.c.approve(previous, control=True))
+        self.assertTrue(self.c.approve(self.c.pairing, control=True))
+        self.assertFalse(self.c.permitted(old))
+        self.assertFalse((await self.request("screen"))["ok"])
+        self.assertTrue((await self.request("status", client=stranger))["control"])
+
+    async def test_view_only_has_no_input_token_and_polling_cannot_extend_grant(self):
+        await self.restart()
+        await self.request("status")
+        pairing = self.c.pairing
+        self.assertTrue(self.c.approve(pairing, control=False))
+        self.assertFalse(self.c.approve(pairing, control=True))
+        deadline = self.c.deadline
+        self.assertFalse((await self.request("status"))["control"])
+        screen = await self.request("screen")
+        self.assertTrue(screen["png"])
+        self.assertNotIn("view", screen)
+        self.assertIsNone(self.c.view)
+        self.assertEqual(self.c.activity[0], "screen")
+        for op, args in (
+            ("button", {"button": "home"}),
+            ("tap", {"x": 1, "y": 1}),
+            ("type", {"text": "hello"}),
+            ("swipe", {"x": 1, "y": 1, "to_x": 10, "to_y": 10}),
+        ):
+            rejected = await self.request(op, {"view": "a" * 32, **args})
+            self.assertIn("Screen access only", rejected["error"])
+        self.assertEqual(self.c.deadline, deadline)
+        self.assertFalse(self.m.trace)
+        self.m.transfer.assert_not_awaited()
+        self.m.home.assert_not_awaited()
+
+    async def test_only_successful_input_refreshes_five_minute_timeout_while_minimized(self):
+        self.e.set_minimized(True)
+        await asyncio.sleep(0)
+        self.c.deadline = deadline = time.monotonic() + 12
+        view = await self.view()
+        self.assertEqual(self.c.view.expires, deadline)
+        await self.command("status")
+        self.assertEqual(self.c.deadline, deadline)
+        self.assertFalse((await self.command("tap", view="a" * 32, x=3, y=4))["ok"])
+        self.assertEqual(self.c.deadline, deadline)
+        before = time.monotonic()
+        self.assertTrue((await self.command("tap", view=view, x=3, y=4))["ok"])
+        self.assertEqual(IDLE_SECONDS, 300)
+        self.assertGreaterEqual(self.c.deadline, before + 300)
+        self.assertEqual(self.c.activity[0], "tap")
+        view = await self.view()
+        with patch("phone_commands.time", NS(monotonic=lambda: self.c.deadline)):
+            self.assertFalse((await self.command("button", view=view, button="home"))["ok"])
+        self.assertFalse(self.c.enabled)
+        self.assertIsNone(self.c.permission)
+        self.assertIsNone(self.c.view)
+        self.m.home.assert_not_awaited()
+
+    async def test_cli_reuses_only_the_current_shell_key_and_never_the_mcp_identity(self):
+        await self.restart()
+        with patch.dict(os.environ, {"IPHONE_DESK_CLI_KEY": ""}):
+            self.assertFalse((await asyncio.to_thread(deskctl.request, "status", {}))["access"])
+            self.assertIsNone(self.c.pairing)
+            os.environ["IPHONE_DESK_CLI_KEY"] = os.urandom(32).hex()
+            await asyncio.to_thread(deskctl.request, "status", {})
+            self.assertEqual(self.c.pairing.peer.mode, "cli")
+            self.assertTrue(self.c.approve(self.c.pairing, control=False))
+            self.assertTrue((await asyncio.to_thread(deskctl.request, "screen", {}))["png"])
+            self.assertFalse((await self.request("status", client=deskctl.Protocol().client))["ok"])
+            os.environ["IPHONE_DESK_CLI_KEY"] = os.urandom(32).hex()
+            self.assertFalse((await asyncio.to_thread(deskctl.request, "screen", {}))["ok"])
+
+    async def test_pending_expiry_and_expiry_during_encoding_deny_access(self):
+        async def expire(_func, item):
+            self.c.deadline = time.monotonic() - 1
+            return image_data(item)
+
+        with patch("phone_commands.asyncio.to_thread", side_effect=expire):
+            self.assertFalse((await self.command("screen"))["ok"])
+        self.assertIsNone(self.c.view)
+        await self.restart()
+        await self.request("status")
+        self.c.deadline = time.monotonic()
+        self.assertFalse(self.c.approve(self.c.pairing, control=True))
+        self.assertFalse(self.c.enabled)
 
     async def test_real_local_pipe_minimized_tap_and_type_no_desktop_use(self):
         self.e.set_minimized(True)
@@ -268,14 +409,14 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             patch("desk.pc_content") as clipboard,
             patch.object(self.e, "send") as local,
         ):
-            status = await asyncio.to_thread(deskctl.request, "status", {})
+            status = await self.request("status")
             self.assertTrue(status["ready"] and status["minimized"])
-            current = await asyncio.to_thread(deskctl.request, "screen", {})
+            current = await self.request("screen")
             self.assertEqual((current["width"], current["height"]), (240, 480))
             point = {"view": current["view"], "x": 50, "y": 90}
-            tap = await asyncio.to_thread(deskctl.request, "tap", point)
+            tap = await self.request("tap", point)
             self.assertTrue(tap["ok"])
-            self.assertFalse((await asyncio.to_thread(deskctl.request, "tap", point))["ok"])
+            self.assertFalse((await self.request("tap", point))["ok"])
             expected = hid(50.5 / 240, 90.5 / 480)
             self.assertEqual(self.m.trace, [(expected, True), (expected, False)])
             typed = await self.command("type", view=await self.view(), text="서울")
@@ -458,7 +599,8 @@ class ControlMenuTests(unittest.TestCase):
             w.show()
             try:
                 e.running = e.enabled = True
-                e.control = MagicMock()
+                w.wts = True
+                e.control = MagicMock(pairing=None, permission=None, activity=("", 0.0))
                 e.control.enabled = False
                 w.status("live", "USB")
                 menu = w.make_menu()
@@ -489,6 +631,74 @@ class ControlMenuTests(unittest.TestCase):
                 self.assertFalse(any("MCP" in a.text() for a in w.make_menu().actions()))
                 menu.deleteLater()
             finally:
+                w.hide()
+                w.deleteLater()
+                self.app.processEvents()
+
+    def test_pairing_ui_permissions_activity_and_immediate_windows_revocation(self):
+        with (
+            patch("desk.QSettings") as prefs,
+            patch("wireless.registered", return_value=False),
+            patch("language.windows_language", return_value="ko"),
+            patch.object(local_pipe, "endpoint", return_value=random_endpoint()),
+        ):
+            prefs.return_value.value.return_value = False
+            prefs.return_value.contains.return_value = False
+            e = Engine()
+            w = desk.Window(e)
+            w.setAttribute(desk.Qt.WidgetAttribute.WA_DontShowOnScreen)
+            w.show()
+            e.enabled = e.running = True
+            c = e.control = Commands(e, FakePhone(), e.generation)
+            w.status("live", "USB")
+            listener = None
+            try:
+                with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted):
+                    w.set_commands(True)
+                    self.assertFalse(c.enabled)  # no Windows session notifications
+                    w.wts = True
+                    w.set_commands(True)
+                listener = c.listener
+                self.assertTrue(w.command_timer.isActive())
+                self.assertIsNone(c.permission)
+                reply = deskctl.request("status", {}, client=local_pipe.Client())
+                w.update_brand()
+                self.assertIn(reply["code"], w.brand.text())
+                menu = w.make_menu()
+                items = next(action.menu() for action in menu.actions() if action.text() == "입력 설정")
+                read = next(a for a in items.actions() if a.text() == "화면만 허용")
+                act = next(a for a in items.actions() if a.text() == "화면과 조작 허용")
+                with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted):
+                    read.trigger()
+                    act.trigger()  # a stale menu cannot upgrade a previous approval
+                self.assertFalse(c.permission.control)
+                self.assertIn("열람", w.brand.text())
+                self.assertTrue(c.record(c.permission, "screen"))
+                w.update_brand()
+                self.assertIn("화면", w.brand.text())
+                self.assertIn("background", w.brand.styleSheet())
+                self.assertEqual(w.windowTitle(), "iPhone Desk · MCP")
+                with (
+                    patch.object(w, "isMinimized", return_value=True),
+                    patch.object(desk.QApplication, "alert") as alert,
+                ):
+                    w.update_brand()
+                    w.update_brand()
+                    alert.assert_called_once_with(w, 1500)
+                with patch.object(desk.QTimer, "singleShot") as later:
+                    w.revoke_session()
+                    self.assertIsNone(c.permission)
+                    self.assertFalse(c.enabled)
+                    self.assertTrue(listener.stop.is_set())
+                    later.assert_called_once_with(0, w.deactivate)
+                w.update_brand()
+                self.assertFalse(w.command_timer.isActive())
+                self.assertEqual(w.windowTitle(), "iPhone Desk")
+                menu.deleteLater()
+            finally:
+                c.close()
+                if listener is not None:
+                    listener.thread.join(2)
                 w.hide()
                 w.deleteLater()
                 self.app.processEvents()

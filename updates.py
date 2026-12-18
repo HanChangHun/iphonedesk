@@ -37,6 +37,12 @@ CACHE = STATE / "updates"
 STAGED_FILE = "iPhoneDesk-Update.exe"
 MAX_SIZE = 64 * 1024 * 1024
 DAILY = 24 * 3600
+PROOF_FILE = "update-proof.json"
+PROOF_LIFETIME = 180 * DAILY
+CLOCK_SKEW = 300
+PROOF_DOMAIN = b"iPhone Desk release proof v1\x00"
+KEY_DOMAIN = b"iPhone Desk signing delegation v1\x00"
+LAST_LEGACY = "1.0.0"
 SEMVER = re.compile(
     r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-rc\.([1-9][0-9]{0,5}))?"
 )
@@ -86,6 +92,67 @@ def verify(data, signature, expected):
     ):
         raise ValueError("Release mismatch")
     return item
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def encode(data):
+    return base64.b64encode(data).decode("ascii")
+
+
+def decode(value, length=None):
+    if not isinstance(value, str):
+        raise ValueError("Expected a base64 string")
+    data = base64.b64decode(value, validate=True)
+    if encode(data) != value or (length is not None and len(data) != length):
+        raise ValueError("Invalid signed field")
+    return data
+
+
+def delegation(generation, key):
+    return KEY_DOMAIN + canonical({"generation": generation, "key": key, "project": PROJECT})
+
+
+def release_key(generation, key, certificate):
+    """A new release key must be authorized by the original, pinned update key."""
+    if type(generation) is not int or not 0 <= generation <= 2**31 - 1:
+        raise ValueError("Invalid signing generation")
+    public = Ed25519PublicKey.from_public_bytes(decode(key, 32))
+    if generation == 0:
+        if key != PUBLIC_KEY or certificate != "":
+            raise ValueError("Unexpected root key")
+    else:
+        if key == PUBLIC_KEY:
+            raise ValueError("A delegated key must be distinct")
+        root = Ed25519PublicKey.from_public_bytes(decode(PUBLIC_KEY, 32))
+        root.verify(decode(certificate, 64), delegation(generation, key))
+    return public
+
+
+def verify_proof(raw, data, *, historical=False):
+    """Authenticate the exact legacy manifest plus a bounded lifetime and release-key generation."""
+    if not 0 < len(raw) <= 2048:
+        raise ValueError("Invalid release proof size")
+    proof = json.loads(raw)
+    if (
+        not isinstance(proof, dict)
+        or set(proof) != {"generation", "key", "certificate", "manifest", "issued", "expires", "signature"}
+        or raw != canonical(proof)
+        or proof["manifest"] != hashlib.sha256(data).hexdigest()
+    ):
+        raise ValueError("Invalid release proof")
+    key = release_key(proof["generation"], proof["key"], proof["certificate"])
+    signature = decode(proof.pop("signature"), 64)
+    key.verify(signature, PROOF_DOMAIN + canonical(proof))
+    start, end = proof["issued"], proof["expires"]
+    if type(start) is not int or type(end) is not int or not 0 < start < end <= start + PROOF_LIFETIME:
+        raise ValueError("Invalid release lifetime")
+    # A previous signed record can establish a floor after its expiry. It can never authorize a launch.
+    if not historical and not start - CLOCK_SKEW <= time.time() < end:
+        raise ValueError("Release proof expired or not yet valid")
+    return proof
 
 
 def trusted_url(url):
@@ -148,27 +215,71 @@ def regular(path):
     )
 
 
+def read_record(marker):
+    if not regular(marker) or not marker.is_file() or marker.stat().st_size > 12288:
+        raise ValueError("Invalid update record")
+    entry = json.loads(marker.read_bytes())
+    if (
+        not isinstance(entry, dict)
+        or not all(isinstance(v, str) for v in entry.values())
+        or "version" not in entry
+    ):
+        raise ValueError("Invalid pending update")
+    required = {"manifest", "signature", "version"}
+    if order(entry["version"]) > order(LAST_LEGACY):
+        required.add("proof")
+    if set(entry) != required:
+        raise ValueError("Missing or unexpected update fields")
+    return entry
+
+
+def validated(entry, *, historical=False):
+    data = decode(entry["manifest"])
+    item = verify(data, decode(entry["signature"], 64), entry["version"])
+    proof = None
+    if order(item.version) > order(LAST_LEGACY):
+        proof = verify_proof(decode(entry["proof"]), data, historical=historical)
+    return item, proof
+
+
+def highest(folder):
+    record = folder / "highest.json"
+    if not record.exists():
+        return None
+    if not regular(folder):
+        raise ValueError("Unexpected update storage")
+    return validated(read_record(record), historical=True)
+
+
+def check_progress(item, proof, folder):
+    seen = highest(folder)
+    if seen is None:
+        return
+    previous, prior = seen
+    if order(item.version) < order(previous.version) or (
+        item.version == previous.version and item != previous
+    ):
+        raise ValueError("Release version went backwards or changed")
+    if prior and (
+        not proof
+        or proof["generation"] < prior["generation"]
+        or (proof["generation"] == prior["generation"] and proof["key"] != prior["key"])
+    ):
+        raise ValueError("Release signing key went backwards or changed without rotation")
+
+
 def pending(current, folder):
     if not folder.is_dir() or not regular(folder):
         return None
     marker = folder / "pending.json"
-    if not marker.is_file() or not regular(marker) or marker.stat().st_size > 8192:
+    if not marker.exists():
         return None
-    entry = json.loads(marker.read_bytes())
-    if (
-        not isinstance(entry, dict)
-        or set(entry) != {"manifest", "signature", "version"}
-        or not all(isinstance(v, str) for v in entry.values())
-    ):
-        raise ValueError("Invalid pending update")
+    entry = read_record(marker)
     version = entry["version"]
     if order(version) <= order(current) or ("-rc." not in current and "-rc." in version):
         return None
-    item = verify(
-        base64.b64decode(entry["manifest"], validate=True),
-        base64.b64decode(entry["signature"], validate=True),
-        version,
-    )
+    item, proof = validated(entry)
+    check_progress(item, proof, folder)
     path = folder / STAGED_FILE
     if not path.is_file() or not regular(path) or path.stat().st_size != item.size:
         raise ValueError("Staged download unavailable")
@@ -189,22 +300,32 @@ def stage(version, folder, get=fetch):
     data = get(asset(version, "update.json"), 4096)
     signature = get(asset(version, "update.sig"), 64)
     item = verify(data, signature, version)
+    marker = {"version": version, "manifest": encode(data), "signature": encode(signature)}
+    proof = None
+    if order(version) > order(LAST_LEGACY):
+        raw_proof = get(asset(version, PROOF_FILE), 2048)
+        proof = verify_proof(raw_proof, data)
+        marker["proof"] = encode(raw_proof)
+    check_progress(item, proof, folder)
     raw = get(item.url, item.size)
     check_binary(raw, item)
     folder.mkdir(parents=True, exist_ok=True)
     if not regular(folder):
         raise ValueError("Unexpected update storage")
+    record = canonical(marker)
+    if proof:
+        verify_proof(raw_proof, data)
+        check_progress(item, proof, folder)
+        save(folder, "highest.json", record)
     save(folder, STAGED_FILE, raw)
-    marker = {
-        "version": version,
-        "manifest": base64.b64encode(data).decode("ascii"),
-        "signature": base64.b64encode(signature).decode("ascii"),
-    }
-    save(folder, "pending.json", json.dumps(marker).encode("ascii"))
+    save(folder, "pending.json", record)
 
 
 def check(current=VERSION, folder=CACHE, get=fetch):
     version = next_version(json.loads(get(LIST, 512 * 1024)), current)
+    seen = highest(folder)
+    if seen and order(seen[0].version) > order(version or current):
+        raise ValueError("Release listing is older than the last verified update")
     if version:
         try:
             existing = pending(current, folder)
@@ -333,7 +454,7 @@ class Updates(QObject):
                 if not success
                 else "앱을 닫으면 업데이트합니다."
                 if version
-                else "최신 버전입니다."
+                else "확인된 새 버전이 없습니다."
             )
 
     def add_menu(self, menu):

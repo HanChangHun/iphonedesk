@@ -17,6 +17,7 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("iPhone Desk")]
 [assembly: AssemblyVersion("VERSION_NUMBER")]
 [assembly: AssemblyInformationalVersion("VERSION_STRING")]
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 internal sealed class Setup : Form
 {
@@ -260,6 +261,8 @@ internal sealed class Setup : Form
     {
         try {
             if(args.Length==1 && args[0]=="--self-test"){
+                var search=Assembly.GetExecutingAssembly().GetCustomAttribute<DefaultDllImportSearchPathsAttribute>();
+                if(search==null || search.Paths!=DllImportSearchPath.System32)return 1;
                 using(Stream data=Payload())
                 using(var archive=new ZipArchive(data,ZipArchiveMode.Read))
                     return archive.GetEntry("app/desk.py")!=null && archive.GetEntry("runtime/python.exe")!=null ? 0 : 1;

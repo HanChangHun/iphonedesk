@@ -7,6 +7,7 @@ import struct
 import sys
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
@@ -17,6 +18,8 @@ import win32file
 import win32pipe
 import win32security
 import winerror
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from support import INSTALL, ROOT
 
@@ -25,14 +28,70 @@ MAX_REQUEST = 16_384
 MAX_REPLY = 6 * 1024 * 1024
 CHUNK = 32_768
 OFF = "Command access is off. In a control session, open Input settings and allow local commands."
+DOMAIN = b"iPhone Desk local command v2\x00"
 
 
 class PipeError(Exception):
     pass
 
 
-def logon_sid():
-    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
+@dataclass(frozen=True, slots=True)
+class Peer:
+    public: bytes
+    mode: str
+    pid: int
+
+
+def signed_bytes(nonce, pid, mode, body):
+    if len(nonce) != 32 or type(pid) is not int or not 0 < pid <= 0xFFFFFFFF:
+        raise ValueError("Invalid command challenge")
+    data = json.dumps([pid, mode, body], sort_keys=True, allow_nan=False, separators=(",", ":"))
+    return DOMAIN + nonce + data.encode("ascii")
+
+
+class Client:
+    """One ephemeral key per stdio adapter, or an explicit key for a trusted CLI shell."""
+
+    def __init__(self, seed=None):
+        self.mode = "mcp" if seed is None else "cli"
+        self.private = (
+            Ed25519PrivateKey.generate() if seed is None else Ed25519PrivateKey.from_private_bytes(seed)
+        )
+
+    def envelope(self, nonce, body):
+        signature = self.private.sign(signed_bytes(nonce, os.getpid(), self.mode, body))
+        return {
+            "key": self.private.public_key().public_bytes_raw().hex(),
+            "mode": self.mode,
+            "signature": signature.hex(),
+            "body": body,
+        }
+
+
+def authenticate(message, nonce, pid):
+    if (
+        set(message) != {"key", "mode", "signature", "body"}
+        or message["mode"] not in ("mcp", "cli")
+        or not isinstance(message["body"], dict)
+        or not isinstance(message["key"], str)
+        or len(message["key"]) != 64
+        or not isinstance(message["signature"], str)
+        or len(message["signature"]) != 128
+    ):
+        raise ValueError("Malformed command envelope")
+    key = bytes.fromhex(message["key"])
+    mode, body = message["mode"], message["body"]
+    Ed25519PublicKey.from_public_bytes(key).verify(
+        bytes.fromhex(message["signature"]), signed_bytes(nonce, pid, mode, body)
+    )
+    # CLI invocations are separate processes. A stdio adapter is one long-lived process.
+    return Peer(key, mode, pid if mode == "mcp" else 0), body
+
+
+def logon_sid(process=None):
+    token = win32security.OpenProcessToken(
+        win32api.GetCurrentProcess() if process is None else process, win32con.TOKEN_QUERY
+    )
     try:
         groups = win32security.GetTokenInformation(token, win32security.TokenGroups)
         return next(sid for sid, flags in groups if (flags & 0xC0000000) == 0xC0000000)
@@ -43,7 +102,7 @@ def logon_sid():
 def endpoint():
     sid = win32security.ConvertSidToStringSid(logon_sid())
     identity = (sid + "\n" + os.path.normcase(str(INSTALL or ROOT))).encode("utf-8")
-    return r"\\.\pipe\iPhoneDesk-v1-" + hashlib.sha256(identity).hexdigest()[:32]
+    return r"\\.\pipe\iPhoneDesk-v2-" + hashlib.sha256(identity).hexdigest()[:32]
 
 
 def create_pipe(name):
@@ -69,8 +128,10 @@ def create_pipe(name):
 def check_server(pipe):
     # Do not send text or coordinates to an unrelated process that squatted on the name.
     pid = win32pipe.GetNamedPipeServerProcessId(pipe)
-    exe = Path(psutil.Process(pid).exe()).resolve()
+    process = psutil.Process(pid)
+    exe = Path(process.exe()).resolve()
     runtimes = {Path(sys.executable).resolve().parent, Path(sys.base_prefix).resolve()}
+    scripts = {ROOT / "desk.py"}
     if INSTALL is not None:
         # A long-lived MCP process can outlive an app update. Trust only the
         # currently active runtime next to the installed launcher.
@@ -79,8 +140,23 @@ def check_server(pipe):
             runtime = INSTALL / "versions" / current / "runtime"
             if runtime.resolve() == runtime:
                 runtimes.add(runtime)
+                scripts.add(runtime.parent / "app" / "desk.py")
     if exe.parent not in runtimes or exe.name.casefold() not in ("python.exe", "pythonw.exe"):
         raise PipeError("Unexpected local server. Check the running iPhone Desk version.")
+    handle = win32api.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    try:
+        if logon_sid(handle) != logon_sid():
+            raise PipeError("Unexpected Windows sign-in session.")
+    finally:
+        handle.Close()
+    if pid != os.getpid():
+        args = process.cmdline()[1:]
+        while args and args[0] in ("-B", "-I", "-X"):
+            if args[0] == "-X" and args[1:2] != ["utf8"]:
+                break
+            args = args[2:] if args[0] == "-X" else args[1:]
+        if len(args) != 1 or (Path(process.cwd()) / args[0]).resolve() not in scripts:
+            raise PipeError("Unexpected command server. Start iPhone Desk from the same installation.")
 
 
 def check_time(stop, deadline):
@@ -159,17 +235,21 @@ class Listener:
                             continue
                         return
                 try:
+                    pid = win32pipe.GetNamedPipeClientProcessId(self.pipe)
+                    nonce = os.urandom(32)
+                    send(self.pipe, {"challenge": nonce.hex()}, 128, self.stop, 1)
                     request = receive(self.pipe, MAX_REQUEST, self.stop, 1.25)
+                    peer, body = authenticate(request, nonce, pid)
                     if self.stop.is_set():
                         break
-                    response = self.dispatch(request)
+                    response = self.dispatch(peer, body)
                     send(self.pipe, response, MAX_REPLY, self.stop, 2.5)
                     # Avoid a blocking FlushFileBuffers if a caller abandons a response.
                     read_exact(self.pipe, 1, self.stop, time.monotonic() + 0.75)
-                except (PipeError, pywintypes.error, ValueError, RecursionError):
+                except (PipeError, pywintypes.error, InvalidSignature, ValueError, RecursionError):
                     pass
                 finally:
-                    request = response = None
+                    request = body = response = None
                     try:
                         win32pipe.DisconnectNamedPipe(self.pipe)
                     except pywintypes.error:
@@ -179,7 +259,7 @@ class Listener:
             self.pipe.Close()
 
 
-def call(request):
+def call(request, *, client):
     """Send once. Never retry a phone action after an ambiguous failure."""
     try:
         name = endpoint()
@@ -210,7 +290,11 @@ def call(request):
         check_server(pipe)
         win32pipe.SetNamedPipeHandleState(pipe, win32pipe.PIPE_NOWAIT, None, None)
         stop = threading.Event()
-        send(pipe, request, MAX_REQUEST, stop, 1)
+        challenge = receive(pipe, 128, stop, 2)
+        if set(challenge) != {"challenge"} or not isinstance(challenge["challenge"], str):
+            raise PipeError("Invalid command challenge.")
+        nonce = bytes.fromhex(challenge["challenge"])
+        send(pipe, client.envelope(nonce, request), MAX_REQUEST, stop, 1)
         result = receive(pipe, MAX_REPLY, stop, 10)
         win32file.WriteFile(pipe, b".")
         return result
