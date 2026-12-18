@@ -69,6 +69,31 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             u.next_version({}, self.old)
 
+    def test_rc9_installs_first_stable_once_and_leaves_the_preview_channel(self):
+        stable = "1.0.0"
+        rc = "1.0.0-rc.9"
+        entries = [
+            {"tag_name": "v" + rc, "draft": False, "prerelease": True},
+            {"tag_name": "v" + stable, "draft": False, "prerelease": False},
+        ]
+        url = u.asset(stable, "iPhoneDesk-1.0.0-Setup-x64.exe")
+        metadata = json.dumps(self.meta | {"version": stable, "url": url}).encode()
+        self.urls = {
+            u.LIST: json.dumps(entries).encode(),
+            u.asset(stable, "update.json"): metadata,
+            u.asset(stable, "update.sig"): self.key.sign(metadata),
+            url: self.data,
+        }
+        self.assertEqual(u.check(rc, self.dir, self.get), stable)
+        self.assertEqual(u.pending(rc, self.dir), (stable, self.dir / u.STAGED_FILE))
+        self.assertIsNone(u.pending(stable, self.dir))
+
+        entries.append({"tag_name": "v1.1.0-rc.1", "draft": False, "prerelease": True})
+        self.urls[u.LIST] = json.dumps(entries).encode()
+        get = Mock(side_effect=self.get)
+        self.assertEqual(u.check(stable, self.dir, get), "")
+        get.assert_called_once_with(u.LIST, 512 * 1024)
+
     def test_only_release_hosts_over_tls(self):
         u.trusted_url(u.LIST)
         u.trusted_url("https://release-assets.githubusercontent.com/file?test=1")

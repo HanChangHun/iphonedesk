@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "1.0.0-rc.9"
+VERSION = "1.0.0"
 ROOT = Path(__file__).resolve().parent
 
 

@@ -2,14 +2,14 @@
 
 [한국어](#한국어)
 
-For a security issue in the latest preview, [report a vulnerability privately](https://github.com/HanChangHun/iphonedesk/security/advisories/new). Include the version and steps using synthetic examples. Keep device identifiers, addresses, account names, pairing files, clipboard contents and personal screenshots out of reports. Use [Issues](https://github.com/HanChangHun/iphonedesk/issues) for ordinary bugs.
+For a security issue in the latest release, [report a vulnerability privately](https://github.com/HanChangHun/iphonedesk/security/advisories/new). Include the version and steps using synthetic examples. Keep device identifiers, addresses, account names, pairing files, clipboard contents and personal screenshots out of reports. Use [Issues](https://github.com/HanChangHun/iphonedesk/issues) for ordinary bugs.
 
 ## Verify the first download
 
-Use the [official release](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0-rc.9). This preview has no Authenticode certificate. Windows may show an unknown publisher warning. From the folder containing the download, run the following in PowerShell and compare the full SHA-256 with the value on the official release page.
+Use the [official release](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0). The 1.0.0 installer has no Authenticode signature. Windows may show an unknown publisher warning. From the folder containing the download, run the following in PowerShell and compare the full SHA-256 with the value on the official release page.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\iPhoneDesk-1.0.0-rc.9-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\iPhoneDesk-1.0.0-Setup-x64.exe
 ```
 
 A matching checksum checks the contents against that page. It cannot independently prove who published the file. If you are unsure of the source or the digest differs, stop. Keep system protections enabled. You can also [build from source](docs/DEVELOPMENT.md).
@@ -26,9 +26,9 @@ Use your own PC and a trusted network. [Developer Mode](https://developer.apple.
 
 ## 한국어
 
-보안 문제가 있으면 [비공개로 제보해 주세요](https://github.com/HanChangHun/iphonedesk/security/advisories/new). 최신 시험판의 버전과 재현 순서만 알려 주세요. 기기 식별자, IP 주소, 계정, 페어링 파일, 클립보드 내용이나 개인 화면은 보내지 마세요. 일반 오류는 [이슈](https://github.com/HanChangHun/iphonedesk/issues)에 남겨 주세요.
+보안 문제가 있으면 [비공개로 제보해 주세요](https://github.com/HanChangHun/iphonedesk/security/advisories/new). 사용한 버전과 재현 순서만 알려 주세요. 기기 식별자, IP 주소, 계정, 페어링 파일, 클립보드 내용이나 개인 화면은 보내지 마세요. 일반 오류는 [이슈](https://github.com/HanChangHun/iphonedesk/issues)에 남겨 주세요.
 
-[공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0-rc.9)에서 설치 파일을 받으세요. 이번 시험판에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 다운로드 폴더에서 위의 PowerShell 명령을 실행하고 SHA-256 전체를 배포 페이지와 비교하세요. 해시는 파일 대조용이며 게시자의 신원을 보증하지 않습니다. 출처가 불분명하거나 값이 다르면 실행하지 마세요. [소스에서 직접 빌드](docs/DEVELOPMENT.ko.md)할 수도 있습니다.
+[공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0)에서 설치 파일을 받으세요. 1.0.0 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 다운로드 폴더에서 위의 PowerShell 명령을 실행하고 SHA-256 전체를 배포 페이지와 비교하세요. 해시는 파일 대조용이며 게시자의 신원을 보증하지 않습니다. 출처가 불분명하거나 값이 다르면 실행하지 마세요. [소스에서 직접 빌드](docs/DEVELOPMENT.ko.md)할 수도 있습니다.
 
 설치판은 실행 중 하루에 한 번 GitHub에 새 버전을 확인합니다. iPhone 이름이나 식별자, 화면은 전송하지 않습니다. 접속한 서버에는 PC의 공인 IP가 보일 수 있습니다. **⋯ → 업데이트**에서 자동 업데이트를 끄거나 수동으로 확인할 수 있습니다. 처음 설치하거나 의존성이 바뀌면 PyPI에서 필요한 파일을 받습니다.
 

@@ -1,8 +1,8 @@
-# iPhone Desk 1.0.0-rc.9 검수 안내
+# iPhone Desk 1.0.0 검수 안내
 
 [English](REVIEW.md)
 
-Windows 11 x64용 첫 공개 시험판입니다. 이전 버전에서 하던 일을 마친 뒤 창을 닫아 주세요. 두 버전은 동시에 실행되지 않습니다. [다운로드와 체크섬](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0-rc.9)
+Windows 11 x64용 첫 정식 버전의 검수 안내입니다. 이전 버전에서 하던 일을 마친 뒤 창을 닫아 주세요. 두 버전은 동시에 실행되지 않습니다. [다운로드와 체크섬](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0)
 
 ## 실행
 

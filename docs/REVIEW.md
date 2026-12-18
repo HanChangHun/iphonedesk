@@ -1,8 +1,8 @@
-# iPhone Desk 1.0.0-rc.9 review
+# iPhone Desk 1.0.0 review
 
 [한국어](REVIEW.ko.md)
 
-This is the first Windows 11 x64 public preview. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0-rc.9)
+This guide covers the first stable release for Windows 11 x64. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0)
 
 ## Start
 
