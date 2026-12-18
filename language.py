@@ -95,6 +95,7 @@ ENGLISH = {
     "화면만 봅니다. 터치, 키보드, 클립보드 입력 장치를 연결하지 않습니다.": (
         "View the screen without connecting touch, keyboard or clipboard input."
     ),
+    "iPhone에 입력할 텍스트": "Text to enter on iPhone",
     "한글·텍스트 입력 후 Enter": "Type text and press Enter",
     "선택한 iPhone 입력란에 붙여넣기": "Paste into the selected iPhone field",
     "알림 센터  ·  Ctrl+↓": "Notification Center  ·  Ctrl+↓",

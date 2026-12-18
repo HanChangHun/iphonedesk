@@ -1168,6 +1168,7 @@ class Window(QWidget):
         )
         self.view_check.setText(ui("보기 전용"))
         self.view_check.setToolTip(ui("화면만 봅니다. 터치, 키보드, 클립보드 입력 장치를 연결하지 않습니다."))
+        self.field.setAccessibleName(ui("iPhone에 입력할 텍스트"))
         self.field.setPlaceholderText(ui("한글·텍스트 입력 후 Enter"))
         self.update_brand()
         self.show_hint(self.hint_source, self.sharing_hint)

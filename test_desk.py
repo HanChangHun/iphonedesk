@@ -1144,6 +1144,20 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(self.events)
         menu.deleteLater()
 
+    def test_draft_accessible_name_follows_language_without_interrupting_editing(self):
+        QTest.keyClick(self.pc_focus(), K.Key_K, CTRL)
+        field = self.w.field
+        field.setText("서울숲 Seoul Forest")
+        self.assertEqual(field.accessibleName(), "iPhone에 입력할 텍스트")
+        for lang, name in (("en", "Text to enter on iPhone"), ("ko", "iPhone에 입력할 텍스트")):
+            with self.subTest(lang=lang):
+                self.w.set_language(lang)
+                self.a.processEvents()
+                self.assertEqual(field.accessibleName(), name)
+                self.assertEqual(field.text(), "서울숲 Seoul Forest")
+                self.assertTrue(field.hasFocus())
+                self.assertEqual(self.events, [])
+
     def test_english_picker_preserves_names_selection_and_fits_small_window(self):
         phone = wireless.Phone(device_hash("first"), "보기 전용", True, True)
         self.w.show_phones(self.e.generation, [phone], "")
