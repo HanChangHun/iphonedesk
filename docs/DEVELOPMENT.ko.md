@@ -67,6 +67,12 @@ py -3.13 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 `http://127.0.0.1:8000/`와 `http://127.0.0.1:8000/ko/`에서 장면 이동, 일시 정지, 도움말을 펼친 상태에서 언어 전환을 확인하세요. 폭이 좁은 화면과 동작 줄이기 설정도 확인합니다. 서버를 종료할 때는 Ctrl+C를 누르세요.
 
+두 페이지는 [Wanted Sans v1.0.3](https://github.com/wanteddev/wanted-sans/tree/v1.0.3)에서 필요한 글자만 추려 사이트에 함께 배포합니다. 글꼴에는 [SIL Open Font License](site/wanted-sans-OFL.txt)가 적용됩니다. 새 한글 글자를 추가하면 [원본 가변 글꼴](https://github.com/wanteddev/wanted-sans/blob/v1.0.3/packages/wanted-sans/fonts/variable/WantedSansVariable.ttf)을 받아 아래 명령으로 웹 글꼴을 갱신하세요. FontTools와 Brotli는 글꼴을 다시 만들 때만 필요합니다.
+
+```powershell
+py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+2000-206F,U+2190-21FF" --text-file=docs/ko/index.html --flavor=woff2 --name-IDs="*" --name-languages="*" --no-recalc-timestamp --output-file=docs/site/wanted-sans.woff2
+```
+
 시연 내용이 달라진 경우에만 영상을 다시 만듭니다. FFmpeg에서 libx264 인코더를 쓸 수 있으면 `.\.venv\Scripts\python.exe tools\demo.py --site-video`를 실행하세요. GIF와 같은 예시 화면을 쓰고, 두 페이지의 기기 윤곽을 영상에 맞춥니다. 개인 화면을 녹화한 파일은 사용하지 않습니다.
 
 ## 실제 기기에서 확인하기

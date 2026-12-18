@@ -1,4 +1,12 @@
-/* Both pages use the same system fonts, device geometry and controls. */
+/* Wanted Sans v1.0.3, subset for both pages. See wanted-sans-OFL.txt. */
+@font-face {
+  font-family: "Wanted Sans";
+  src: url("wanted-sans.woff2") format("woff2");
+  font-weight: 400 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ink: #17152a;
   --copy: #514f65;
@@ -11,13 +19,14 @@
   --gutter: clamp(1.25rem, 5vw, 5.25rem);
   color-scheme: light;
   color: var(--ink);
-  font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Wanted Sans", system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-weight: 430;
+  letter-spacing: -.012em;
   line-height: 1.55;
   -webkit-text-size-adjust: 100%;
   scroll-padding-top: 28px;
 }
 :lang(ko) { word-break: keep-all; overflow-wrap: anywhere; }
-html[lang="ko"] { font-family: "Segoe UI Variable", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
 * { box-sizing: border-box; }
 body, h1, h2, h3, p, ol, figure { margin: 0; }
 a { color: var(--purple); text-underline-offset: .18em; text-decoration-thickness: 1px; }
@@ -53,7 +62,7 @@ header a:hover, .brand:hover { color: var(--purple); }
   gap: .5rem;
   font-size: 1.34rem;
   font-weight: 730;
-  letter-spacing: -.04em;
+  letter-spacing: -.032em;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -118,11 +127,11 @@ h1, h2, h3 { text-wrap: balance; }
 h1 {
   margin: 1.45rem 0 1.42rem;
   font-size: clamp(3.15rem, 5.55vw, 4.7rem);
-  letter-spacing: -.054em;
-  line-height: 1.045;
-  font-weight: 750;
+  letter-spacing: -.044em;
+  line-height: 1.08;
+  font-weight: 770;
 }
-h1:lang(ko) { font-size: clamp(2.95rem, 5.1vw, 4.24rem); line-height: 1.18; letter-spacing: -.061em; }
+h1:lang(ko) { font-size: clamp(2.95rem, 5.1vw, 4.24rem); line-height: 1.16; letter-spacing: -.04em; }
 h1 span {
   background: linear-gradient(110deg, #6131d7 5%, #873fe3 60%, #aa45d6);
   color: var(--purple);
@@ -137,9 +146,8 @@ h1 span {
   color: var(--copy);
   line-height: 1.62;
   text-wrap: pretty;
-  letter-spacing: -.012em;
 }
-.lead:lang(ko) { line-height: 1.75; font-size: clamp(1rem, 1.34vw, 1.15rem); max-width: min(23.3rem, 94%); letter-spacing: -.033em; }
+.lead:lang(ko) { line-height: 1.72; font-size: clamp(1rem, 1.34vw, 1.15rem); max-width: min(23.3rem, 94%); }
 .lead strong, .steps h2 span { color: var(--purple); white-space: nowrap; }
 .actions { margin-top: 2.05rem; gap: clamp(1rem, 2vw, 1.85rem); flex-wrap: wrap; }
 .button {
@@ -247,9 +255,9 @@ h1 span {
   letter-spacing: .01em;
   margin-bottom: .55rem;
 }
-h2 { font-size: clamp(2rem, 3.12vw, 2.78rem); line-height: 1.16; letter-spacing: -.05em; font-weight: 730; }
-h2:lang(ko) { font-size: clamp(1.85rem, 2.82vw, 2.55rem); line-height: 1.29; letter-spacing: -.065em; }
-h3 { font-size: 1.19rem; letter-spacing: -.027em; font-weight: 660; }
+h2 { font-size: clamp(2rem, 3.12vw, 2.78rem); line-height: 1.18; letter-spacing: -.037em; font-weight: 740; }
+h2:lang(ko) { font-size: clamp(1.85rem, 2.82vw, 2.55rem); line-height: 1.29; }
+h3 { font-size: 1.19rem; letter-spacing: -.023em; font-weight: 690; }
 .network { margin-top: .95rem; max-width: 34rem; font-size: 1.12rem; color: var(--copy); line-height: 1.6; text-wrap: balance; }
 .steps ol { padding: 0; margin-top: 2.25rem; list-style: none; counter-reset: setup; }
 .steps li { position: relative; padding-left: 3.25rem; counter-increment: setup; }
@@ -278,10 +286,10 @@ h3 { font-size: 1.19rem; letter-spacing: -.027em; font-weight: 660; }
 }
 .steps li:last-child::before { background: var(--purple); color: white; }
 li p, details p, .community p { margin-top: .4rem; color: var(--copy); line-height: 1.72; text-wrap: pretty; }
-li p:lang(ko), details p:lang(ko), .community p:lang(ko) { letter-spacing: -.025em; line-height: 1.84; }
+li p:lang(ko), details p:lang(ko), .community p:lang(ko) { line-height: 1.78; }
 b { color: #36324b; font-weight: 620; }
 .steps h3 { font-size: 1.3rem; line-height: 1.4; }
-.steps li > p { font-size: 1.05rem; color: #423f55; line-height: 1.65; }
+.steps li > p { font-size: 1.05rem; color: #423f55; line-height: 1.68; }
 .steps li > p b, .picker b { color: var(--ink); font-weight: 670; white-space: nowrap; }
 .steps a { font-weight: 550; }
 .steps summary { width: fit-content; color: var(--purple); gap: .55rem; font-size: 1rem; padding: .65rem .35rem .65rem 0; }
@@ -380,6 +388,7 @@ footer a { color: var(--copy); gap: .32rem; }
   footer .wrap { gap: 1.3rem; }
 }
 @media (min-width: 776px) and (max-width: 858px) {
+  .hero-inner { grid-template-columns: 46% 54%; }
   .actions { gap: .6rem; }
   .actions .button { padding-inline: .68rem; gap: .4rem; }
 }
@@ -453,7 +462,7 @@ footer a { color: var(--copy); gap: .32rem; }
 }
 @media (max-width: 355px) {
   .actions { gap: .5rem; }
-  .actions .button { padding-inline: .6rem; }
+  .actions .button { padding-inline: .48rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }

@@ -67,6 +67,12 @@ py -3.13 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 Visit `http://127.0.0.1:8000/` and `http://127.0.0.1:8000/ko/`. Try the chapter buttons, pause playback and switch languages from an open FAQ. Check narrow screens and reduced motion. Use Ctrl+C to stop the server.
 
+Both pages share a local subset of [Wanted Sans v1.0.3](https://github.com/wanteddev/wanted-sans/tree/v1.0.3) under the [SIL Open Font License](site/wanted-sans-OFL.txt). When adding Korean characters, rebuild the subset from the [original variable font](https://github.com/wanteddev/wanted-sans/blob/v1.0.3/packages/wanted-sans/fonts/variable/WantedSansVariable.ttf) with FontTools and Brotli. These tools are only needed to regenerate the font.
+
+```powershell
+py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+2000-206F,U+2190-21FF" --text-file=docs/ko/index.html --flavor=woff2 --name-IDs="*" --name-languages="*" --no-recalc-timestamp --output-file=docs/site/wanted-sans.woff2
+```
+
 Only regenerate the video when the demo changes. With FFmpeg and its libx264 encoder available, run `.\.venv\Scripts\python.exe tools\demo.py --site-video`. The website uses the same illustrated timeline as the GIF. Keep the device outlines in both pages aligned with the renderer. Never use a personal screen recording.
 
 ## Checks with a phone
