@@ -1,6 +1,6 @@
 # Developing iPhone Desk
 
-[README](../README.md) · [한국어](DEVELOPMENT.ko.md) · [Usage](USAGE.md)
+[README](../README.md) · [한국어](DEVELOPMENT.ko.md) · [Usage](USAGE.md) · [Contributing](../CONTRIBUTING.md) · [Roadmap](../ROADMAP.md)
 
 ## Environment
 

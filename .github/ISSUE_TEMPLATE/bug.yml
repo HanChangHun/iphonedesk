@@ -1,0 +1,43 @@
+name: "Bug report · 오류 제보"
+description: "Describe what went wrong and how to repeat it. 한국어로 작성하셔도 됩니다."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, use [private reporting](https://github.com/HanChangHun/iphonedesk/security/advisories/new).
+        Leave out personal screenshots, device names, IP addresses, identifiers, clipboard contents and pairing files.
+        보안 문제는 비공개로 제보해 주세요. 화면 사진이나 기기 정보, 주소, 클립보드 내용, 페어링 파일을 올리지 마세요.
+  - type: input
+    id: versions
+    attributes:
+      label: "App, Windows and iOS versions · 버전"
+      description: "Press F1 for the app version. Include only versions you know."
+      placeholder: "iPhone Desk 1.0.0, Windows 11, iOS 27"
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: "Connection · 연결 방식"
+      options:
+        - "USB"
+        - "Wi-Fi"
+        - "Both · 둘 다"
+        - "Before connecting or unsure · 연결 전 또는 모름"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce · 재현 순서"
+      description: "Mention view-only or control mode if relevant. Use a harmless example such as Calculator."
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: "Expected and actual behavior · 기대한 결과와 실제 결과"
+      description: "If there was a warning, type only the non-sensitive part."
+    validations:
+      required: true

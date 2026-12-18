@@ -61,6 +61,12 @@ Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). Audio and Blue
 
 [Controls and troubleshooting](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Report an issue](https://github.com/HanChangHun/iphonedesk/issues)
 
+## Contribute
+
+We develop iPhone Desk here on `main`. [Choose a first issue](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or check the [roadmap](ROADMAP.md). You can [run the offline tests](CONTRIBUTING.md#run-a-test) without an iPhone. English and Korean are both welcome.
+
+[Contributing guide](CONTRIBUTING.md) · [Report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [Report a security issue privately](SECURITY.md)
+
 ## Source and license
 
 iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0-rc.9) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](SECURITY.md)

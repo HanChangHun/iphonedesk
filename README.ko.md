@@ -61,6 +61,12 @@ iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에
 
 [조작법과 문제 해결](docs/USAGE.ko.md) · [개발 안내](docs/DEVELOPMENT.ko.md) · [문제 제보](https://github.com/HanChangHun/iphonedesk/issues)
 
+## 기여하기
+
+이 공개 저장소의 `main`에서 개발합니다. [입문 이슈](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)를 고르거나 [로드맵](ROADMAP.ko.md)을 살펴보세요. 실제 iPhone 없이도 [오프라인 테스트](CONTRIBUTING.ko.md#테스트-실행하기)를 실행할 수 있습니다. 한국어와 영어 모두 환영합니다.
+
+[기여 안내](CONTRIBUTING.ko.md) · [오류 제보](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [비공개 보안 제보](SECURITY.md#한국어)
+
 ## 소스와 라이선스
 
 iPhone Desk는 [GPL-3.0-or-later](LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0-rc.9)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)

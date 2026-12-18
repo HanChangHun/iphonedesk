@@ -1,6 +1,6 @@
 # iPhone Desk 개발 안내
 
-[README](../README.ko.md) · [English](DEVELOPMENT.md) · [사용법](USAGE.ko.md)
+[README](../README.ko.md) · [English](DEVELOPMENT.md) · [사용법](USAGE.ko.md) · [기여 안내](../CONTRIBUTING.ko.md) · [로드맵](../ROADMAP.ko.md)
 
 ## 개발 환경
 
