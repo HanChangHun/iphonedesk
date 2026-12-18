@@ -65,7 +65,6 @@
 !/docs/COMMANDS.md
 !/docs/COMMANDS.ko.md
 !/docs/REVIEW.md
-!/docs/how-it-works.svg
 /tools/*
 !/tools/demo.py
 !/tools/build_portable.py
@@ -77,6 +76,7 @@
 !/tools/sign_release.py
 !/tools/Console.cs
 !/tools/verify.py
+!/tools/verify_site.py
 !/tools/soak.py
 
 # Never commit phone identifiers, pairings, credentials or recordings.
@@ -104,3 +104,17 @@
 *.log
 *.mp4
 *.mov
+
+# GitHub Pages uses docs. Only reviewed, synthetic media belongs here.
+!/docs/.nojekyll
+!/docs/index.html
+!/docs/ko/
+/docs/ko/*
+!/docs/ko/index.html
+!/docs/site/
+/docs/site/*
+!/docs/site/style.css
+!/docs/site/site.js
+!/docs/site/controls.mp4
+!/docs/site/mark.png
+!/docs/site/symbols.svg

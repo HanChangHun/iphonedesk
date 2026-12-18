@@ -52,6 +52,21 @@ The portable test build has no automatic updates. The ZIP checksum is for file c
 
 [The renderer](../tools/demo.py) uses the actual Qt controls off screen, drawn sample apps, a scripted cursor, Windows fonts and Pillow. It produces [the animation](demo.gif), [the still image](overview.png) and [the device picker](devices.en.png) with fictional names and addresses. It does not connect to an iPhone, read a clipboard or capture your desktop. Add `--poster-only` to regenerate the two still images.
 
+## Website
+
+The [English page](index.html) and [Korean page](ko/index.html) are plain HTML. Both use the same [styles](site/style.css) and [demo controls](site/site.js). GitHub Pages publishes `docs/` from `main`. Keep links to assets relative so both pages work under the project path. No front-end build or iPhone is needed.
+
+From the repository root on a stable release checkout, check the download links and start a local preview.
+
+```powershell
+py -3.13 -B tools\verify_site.py
+py -3.13 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+Visit `http://127.0.0.1:8000/` and `http://127.0.0.1:8000/ko/`. Try the chapter buttons, pause playback and switch languages from an open FAQ. Check narrow screens and reduced motion. Use Ctrl+C to stop the server.
+
+Only regenerate the video when the demo changes. With FFmpeg and its libx264 encoder available, run `.\.venv\Scripts\python.exe tools\demo.py --site-video`. The website uses the same illustrated timeline as the GIF. Keep the device outlines in both pages aligned with the renderer. Never use a personal screen recording.
+
 ## Checks with a phone
 
 Follow [the setup guide](../README.md#get-started). With your own trusted iPhone connected, the following command queries the media service and prints a session count without a device identifier. It does not start sharing.

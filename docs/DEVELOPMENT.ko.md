@@ -52,6 +52,21 @@ py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 
 [데모 생성 코드](../tools/demo.py)는 실제 Qt 조작부를 화면 밖에서 그리고, 예시 앱과 커서 동작을 합쳐 [GIF](demo.gif)와 [정지 화면](overview.png)을 만듭니다. [기기 선택 화면](devices.png)은 가상의 기기 이름과 IP 주소로 만듭니다. Windows 글꼴과 Pillow를 사용합니다. 실제 iPhone에 연결하거나 클립보드를 읽거나 PC 화면을 캡처하지 않습니다. 정지 화면만 만들 때는 명령 뒤에 `--poster-only`를 붙이세요.
 
+## 웹사이트
+
+[영어 페이지](index.html)와 [한국어 페이지](ko/index.html)는 HTML로 작성하고, [스타일](site/style.css)과 [시연 영상 조작부](site/site.js)를 함께 씁니다. GitHub Pages가 `main`의 `docs/`를 배포합니다. 프로젝트 주소 아래에서도 두 페이지가 열리도록 파일 경로는 상대 경로로 적습니다. 별도 빌드나 실기기는 필요하지 않습니다.
+
+정식 버전의 저장소 루트에서 다운로드 링크를 검사하고 로컬 서버를 실행합니다.
+
+```powershell
+py -3.13 -B tools\verify_site.py
+py -3.13 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+`http://127.0.0.1:8000/`와 `http://127.0.0.1:8000/ko/`에서 장면 이동, 일시 정지, 도움말을 펼친 상태에서 언어 전환을 확인하세요. 폭이 좁은 화면과 동작 줄이기 설정도 확인합니다. 서버를 종료할 때는 Ctrl+C를 누르세요.
+
+시연 내용이 달라진 경우에만 영상을 다시 만듭니다. FFmpeg에서 libx264 인코더를 쓸 수 있으면 `.\.venv\Scripts\python.exe tools\demo.py --site-video`를 실행하세요. GIF와 같은 예시 화면을 쓰고, 두 페이지의 기기 윤곽을 영상에 맞춥니다. 개인 화면을 녹화한 파일은 사용하지 않습니다.
+
 ## 실제 기기에서 확인하기
 
 [시작하기](../README.ko.md#시작하기)를 따라 준비합니다. 신뢰를 승인한 본인 iPhone을 연결한 상태에서 다음 명령을 실행하면 화면 공유를 새로 시작하지 않고 미디어 세션 수를 확인합니다. 기기 식별자는 출력하지 않습니다.

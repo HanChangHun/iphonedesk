@@ -650,7 +650,7 @@ class Demo:
         APP.processEvents()
         self.base = backdrop()
 
-    def frame(self, t):
+    def frame(self, t, size=(WIDTH, HEIGHT)):
         out = self.base.copy()
         p = QPainter(out)
         p.scale(SCALE, SCALE)
@@ -701,8 +701,60 @@ class Demo:
         p.end()
         data = out.convertToFormat(QImage.Format.Format_RGB888)
         return Image.frombytes("RGB", (data.width(), data.height()), bytes(data.constBits())).resize(
-            (WIDTH, HEIGHT), Image.Resampling.LANCZOS
+            size, Image.Resampling.LANCZOS
         )
+
+
+def make_video(demo):
+    """Render the same synthetic timeline for the website with no screen or audio capture."""
+    import subprocess
+
+    path = DOCS / "site" / "controls.mp4"
+    path.parent.mkdir(exist_ok=True)
+    size = WIDTH * 3 // 2, HEIGHT * 3 // 2
+    rate = 25
+    command = [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{size[0]}x{size[1]}",
+        "-r",
+        str(rate),
+        "-i",
+        "pipe:0",
+        "-an",
+        "-map_metadata",
+        "-1",
+        "-c:v",
+        "libx264",
+        "-crf",
+        "17",
+        "-preset",
+        "medium",
+        "-g",
+        str(rate),
+        "-threads",
+        "4",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        str(path),
+    ]
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+        with encoder.stdin as pipe:
+            for i in range(round(LENGTH * rate)):
+                pipe.write(demo.frame(i / rate, size).tobytes())
+        if encoder.wait():
+            raise RuntimeError("Could not encode the demo")
+    print("Video bytes", path.stat().st_size)
 
 
 def make_gif(demo):
@@ -778,7 +830,9 @@ def make_gif(demo):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--poster-only", action="store_true")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--poster-only", action="store_true")
+    output.add_argument("--site-video", action="store_true", help="Render the website MP4 with FFmpeg")
     args = parser.parse_args()
     APP = desk.QApplication([])
     APP.setStyle("Fusion")
@@ -799,6 +853,9 @@ if __name__ == "__main__":
     if not {"Segoe UI", "Malgun Gothic"} <= FAMILIES:
         raise SystemExit("Install the Windows Segoe UI and Malgun Gothic fonts before rendering.")
     APP.setFont(QFont("Segoe UI", 10))
+    if args.site_video:
+        make_video(Demo())
+        raise SystemExit(0)
     render_picker("ko")
     render_picker("en")
     DEMO = Demo()
