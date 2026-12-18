@@ -237,26 +237,7 @@ figcaption small { font-size: .78rem; color: #655c7c; }
 }
 .fallback { font-weight: 600; }
 
-/* Keyboard reference, setup, questions and contribution links. */
-.keys { border-block: 1px solid var(--line); }
-.keys .wrap, .shortcut-list, .shortcut-list div { display: flex; align-items: center; justify-content: space-between; }
-.keys .wrap { min-height: 106px; gap: clamp(1.5rem, 5vw, 5rem); }
-.shortcut-list { flex: 1; gap: 1rem; }
-.shortcut-list div { font-size: .99rem; font-weight: 600; gap: .35rem; }
-.shortcut-list span { margin-right: .52rem; }
-kbd {
-  display: inline-grid;
-  place-items: center;
-  padding: .1rem .5rem;
-  min-width: 29px;
-  height: 29px;
-  border-radius: 6px;
-  border: 1px solid #dad6e6;
-  background: #fbfaff;
-  box-shadow: 0 2px #e9e5f1;
-  color: #504664;
-  font: 560 .86rem/1 "Segoe UI", sans-serif;
-}
+/* Setup, questions and contribution links. */
 .section { display: grid; align-items: center; padding-block: clamp(4rem, 7.5vw, 7rem); gap: clamp(2.1rem, 7vw, 7.6rem); }
 .setup { grid-template-columns: 1.12fr 1fr; }
 .eyebrow {
@@ -358,9 +339,7 @@ footer a { color: var(--copy); gap: .32rem; }
   .lead { font-size: 1.08rem; }
   .requirements { font-size: .825rem; }
   .demo { width: 106%; margin-right: -6%; }
-  .keys .wrap { gap: 1.8rem; }
-  .shortcut-list div, .text-link { font-size: .915rem; }
-  .shortcut-list span { margin-right: .15rem; }
+  .text-link { font-size: .915rem; }
   .section { gap: 4.5vw; }
   .faq .section { grid-template-columns: 33% 1fr; }
 }
@@ -382,9 +361,6 @@ footer a { color: var(--copy); gap: .32rem; }
   figcaption { gap: .45rem; flex-wrap: wrap; }
   .chapters button { padding-inline: .5rem; font-size: .8rem; }
   figcaption small { font-size: .72rem; }
-  .keys .wrap { padding-block: 1.8rem; gap: 2.25rem; }
-  .shortcut-list { display: grid; grid-template-columns: 1fr 1fr; gap: 1.15rem 8%; }
-  .shortcut-list span { margin-right: auto; }
   .section { gap: 2rem; }
   .steps li { padding-left: 2.82rem; }
   .steps li::before { width: 31px; height: 31px; }
@@ -420,8 +396,6 @@ footer a { color: var(--copy); gap: .32rem; }
   .demo { width: min(109%, 560px); margin: 0; }
   figcaption { margin-top: 1rem; padding-inline: 1rem; gap: .32rem .95rem; }
   .chapters button { font-size: .855rem; padding-inline: .64rem; }
-  .keys .wrap { flex-direction: column; gap: .9rem; padding: 1.9rem 0 1.1rem; }
-  .shortcut-list { width: min(100%, 33rem); }
   .section, .faq .section, .community .section { grid-template-columns: 1fr; gap: 2.3rem; max-width: 34rem; }
   .section { padding-block: 3.55rem; }
   .setup { display: flex; flex-direction: column; align-items: stretch; }
@@ -444,9 +418,6 @@ footer a { color: var(--copy); gap: .32rem; }
   .actions .text-link { font-size: .88rem; }
   figcaption { margin-top: .45rem; }
   figcaption small { width: 100%; text-align: center; }
-  .shortcut-list { gap: 1rem 3%; }
-  .shortcut-list div { flex-wrap: wrap; justify-content: center; gap: .32rem; }
-  .shortcut-list span { width: 100%; text-align: center; }
   .section { padding-block: 3.12rem; }
   .community-links { width: 100%; gap: 1.25rem .9rem; }
 }
