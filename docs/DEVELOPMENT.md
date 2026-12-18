@@ -31,7 +31,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 
 [Shared fixtures](../tests/fixtures.py) provide hidden Qt windows, synthetic frames and mock services. Use the default Windows Qt backend for full coverage. With `QT_QPA_PLATFORM=offscreen`, the tests load installed Windows UI fonts if Qt cannot find any and skip checks that need native Win32 windows. The clipboard tests use test doubles for both the iPhone and Windows. [The verifier](../tools/verify.py) automatically discovers `test_*.py` files under [tests/](../tests/).
 
-When adding an application module, list it in [APP_MODULES](../app/support.py) and allow the file in [.gitignore](../.gitignore). Both Windows builds use that list. The verifier checks where each module loaded from. The setup tests compare the bundle with local imports reachable from the app, CLI and startup check.
+When adding an application module, list it in [APP_MODULES](../app/support.py) and allow the file in [.gitignore](../.gitignore). Both Windows builds use that list. The verifier sets up a temporary profile before loading modules and checks that they came from the expected application directory. USB and Wi-Fi registrations, address hints, window preferences and the update cache share that temporary profile during the test suite. The setup tests compare the bundle with local imports reachable from the app, CLI and startup check.
 
 If you use Ruff, run `ruff check .` and `ruff format --check .` from the project root. [ruff.toml](../ruff.toml) sets the target to Python 3.13 and the line length to 110. Ruff is optional for development.
 

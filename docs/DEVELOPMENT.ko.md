@@ -31,7 +31,7 @@ Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소
 
 [공통 테스트 코드](../tests/fixtures.py)는 화면에 표시하지 않는 Qt 창, 합성 영상 프레임, 모의 서비스를 준비합니다. 모든 항목을 확인하려면 Windows의 기본 Qt 설정을 사용하세요. `QT_QPA_PLATFORM=offscreen`으로 실행할 때 Qt가 글꼴을 하나도 찾지 못하면 테스트에서 Windows에 설치된 글꼴을 불러옵니다. 이 환경에서는 실제 Win32 창이 필요한 검사를 건너뜁니다. 클립보드 검사는 iPhone과 Windows 양쪽을 모의 환경에서 진행합니다. [검사 도구](../tools/verify.py)는 [tests/](../tests/)에서 `test_*.py` 파일을 자동으로 찾습니다.
 
-앱 모듈을 추가할 때는 [APP_MODULES](../app/support.py)에 모듈 이름을 넣고 [.gitignore](../.gitignore)에서 파일을 허용하세요. Windows 설치판과 포터블 검수판은 이 목록을 함께 사용합니다. 검사 도구는 각 모듈을 불러온 경로를 확인합니다. 설치 테스트는 앱, CLI, 실행 환경 검사에서 참조하는 소스와 배포 목록을 대조합니다.
+앱 모듈을 추가할 때는 [APP_MODULES](../app/support.py)에 모듈 이름을 넣고 [.gitignore](../.gitignore)에서 파일을 허용하세요. Windows 설치판과 포터블 검수판은 이 목록을 함께 사용합니다. 검사 도구는 임시 설정 폴더를 만든 뒤 각 모듈을 불러온 경로를 확인합니다. 테스트는 USB와 Wi-Fi 등록 정보, 저장 주소, 창 설정과 업데이트 캐시를 이 임시 폴더에서 관리합니다. 설치 테스트는 앱, CLI, 실행 환경 검사에서 참조하는 소스와 배포 목록을 대조합니다.
 
 Ruff를 설치했다면 프로젝트 루트에서 `ruff check .`과 `ruff format --check .`을 실행할 수 있습니다. [ruff.toml](../ruff.toml)은 Python 3.13과 줄 길이 110자를 기준으로 사용합니다. 앱을 실행할 때는 Ruff가 필요하지 않습니다.
 

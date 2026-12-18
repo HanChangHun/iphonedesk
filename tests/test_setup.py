@@ -41,6 +41,46 @@ class SetupTests(unittest.TestCase):
     def inventory(self, slot):
         (slot / "SHA256SUMS.txt").write_text(b.inventory(slot), encoding="utf8", newline="\n")
 
+    def test_profile_paths_are_bound_to_the_same_state_before_import(self):
+        import support
+        from iphonedesk import updates
+        from iphonedesk.device import link, wifi_address, wireless
+        from iphonedesk.ui import window
+
+        self.assertEqual(link.TARGET, support.STATE / "device.sha256")
+        self.assertEqual(wireless.TARGET, link.TARGET)
+        self.assertEqual(wireless.WIFI_TARGET, support.STATE / "wifi.sha256")
+        self.assertEqual(wifi_address.PROFILE, support.STATE / "wifi-addresses.ini")
+        self.assertEqual(window.STATE, support.STATE)
+        self.assertEqual(updates.CACHE, support.STATE / "updates")
+
+    def test_verifier_removes_the_disposable_profile_on_failure(self):
+        import support
+        from tools import verify
+
+        state = support.STATE
+        local = os.environ.get("LOCALAPPDATA")
+        folders = []
+
+        def fail(app, *, soak):
+            self.assertTrue(soak)
+            self.assertNotEqual(app.STATE, state)
+            self.assertEqual(Path(os.environ["LOCALAPPDATA"]), app.STATE)
+            folders.append(app.STATE)
+            (app.STATE / "window.ini").write_text("test", encoding="ascii")
+            raise RuntimeError("Simulated failure")
+
+        with (
+            patch.object(verify, "application", return_value=support),
+            patch.object(verify, "run_checks", side_effect=fail),
+            patch("sys.argv", ["verify.py", "--soak"]),
+            self.assertRaisesRegex(RuntimeError, "Simulated failure"),
+        ):
+            verify.main()
+        self.assertEqual(support.STATE, state)
+        self.assertEqual(os.environ.get("LOCALAPPDATA"), local)
+        self.assertFalse(folders[0].exists())
+
     def test_builds_package_the_hashed_pins_under_the_installed_name(self):
         from tools.build_portable import APP_FILES, ROOT, app_source
 
