@@ -27,6 +27,7 @@ from iphonedesk.device.picture import Picture, scale_rgb
 from iphonedesk.engine import Engine
 from iphonedesk.inputs import InputQueue
 from iphonedesk.ui import window as desk
+from tests.fixtures import desktop_app
 
 
 def random_endpoint():
@@ -595,8 +596,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 class ControlMenuTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = desk.QApplication.instance() or desk.QApplication([])
-        cls.app.setStyle("Fusion")
+        cls.app = desktop_app()
 
     def test_user_approval_required_and_indicator_not_persisted(self):
         with (

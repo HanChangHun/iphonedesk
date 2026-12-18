@@ -7,7 +7,6 @@ from unittest.mock import Mock, patch
 
 import av
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
 
 from iphonedesk import engine
 from iphonedesk.device.picture import (
@@ -21,6 +20,7 @@ from iphonedesk.device.picture import (
     scale_rgb,
 )
 from iphonedesk.ui.screen import Screen
+from tests.fixtures import desktop_app
 
 
 def raw_frame(level=62, w=420, h=880):
@@ -161,7 +161,7 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
 class ResizeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = desktop_app()
 
     def test_resize_and_rotate_the_original_without_receiving_more_video(self):
         e = engine.Engine()

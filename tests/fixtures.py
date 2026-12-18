@@ -1,16 +1,36 @@
 """Shared, offline fixtures. Qt windows stay off screen and devices use test doubles."""
 
 import asyncio
+import os
 import unittest
+from functools import cache
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import av
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from iphonedesk.device.link import CoverState
 from iphonedesk.engine import Engine
 from iphonedesk.ui.window import Window
+
+
+@cache
+def desktop_app():
+    """Use the same widget style and installed UI fonts in each offline suite."""
+    app = QApplication.instance() or QApplication([])
+    app.setStyle("Fusion")
+    if os.name == "nt" and app.platformName() == "offscreen" and not QFontDatabase.families():
+        # The Windows offscreen plugin can expose zero system fonts. Without
+        # these faces Qt measures every character as a square missing glyph.
+        fonts = Path(os.environ["SystemRoot"]) / "Fonts"
+        for face in ("segoeui.ttf", "seguisb.ttf", "segoeuib.ttf", "malgun.ttf", "malgunbd.ttf"):
+            QFontDatabase.addApplicationFont(str(fonts / face))
+        if not QFontDatabase.families():
+            raise RuntimeError("The Qt offscreen plugin could not load Windows UI fonts")
+    return app
 
 
 def app_screen():
@@ -41,8 +61,7 @@ class WindowTestCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-        cls.app.setStyle("Fusion")
+        cls.app = desktop_app()
 
     def setUp(self):
         self.enterContext(patch("iphonedesk.ui.language.windows_language", return_value="ko"))

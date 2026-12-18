@@ -7,7 +7,6 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
 import av
-from PySide6.QtWidgets import QApplication
 
 from iphonedesk import engine
 from iphonedesk.device import link, wireless
@@ -15,7 +14,7 @@ from iphonedesk.device.link import NotReady
 from iphonedesk.device.picture import Render
 from iphonedesk.engine import Engine
 from iphonedesk.ui.window import Window
-from tests.fixtures import app_screen, stop_task, video_frame
+from tests.fixtures import app_screen, desktop_app, stop_task, video_frame
 
 
 def sender_report(source, timestamp, count):
@@ -588,7 +587,7 @@ class ProfileTests(unittest.TestCase):
         ):
             prefs.return_value.contains.return_value = True
             prefs.return_value.value.return_value = "not a geometry"
-            app = QApplication.instance() or QApplication([])
+            app = desktop_app()
             w = Window(Engine())
             self.assertGreaterEqual(w.width(), 322)
             self.assertFalse(w.picker.view_check.isChecked())

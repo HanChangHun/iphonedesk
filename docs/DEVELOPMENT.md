@@ -29,7 +29,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 | Sharing | [Input queue](../tests/test_inputs.py), [stream recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
 | Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py) |
 
-[Shared fixtures](../tests/fixtures.py) provide hidden Qt windows, synthetic frames and mock services. The clipboard tests use test doubles for both the iPhone and Windows. [The verifier](../tools/verify.py) automatically discovers `test_*.py` files under [tests/](../tests/).
+[Shared fixtures](../tests/fixtures.py) provide hidden Qt windows, synthetic frames and mock services. Use the default Windows Qt backend for full coverage. With `QT_QPA_PLATFORM=offscreen`, the tests load installed Windows UI fonts if Qt cannot find any and skip checks that need native Win32 windows. The clipboard tests use test doubles for both the iPhone and Windows. [The verifier](../tools/verify.py) automatically discovers `test_*.py` files under [tests/](../tests/).
 
 When adding an application module, list it in [APP_MODULES](../app/support.py) and allow the file in [.gitignore](../.gitignore). Both Windows builds use that list. The verifier checks where each module loaded from. The setup tests compare the bundle with local imports reachable from the app, CLI and startup check.
 
