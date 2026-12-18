@@ -21,6 +21,12 @@ def session(identifier):
 
 
 class BoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reject_unknown_ios_or_older_version(self):
+        for value in ("26.9", "", None, "beta"):
+            with self.assertRaises(NotReady):
+                link.supported_version(value)
+        self.assertEqual(link.supported_version("27.0"), "27.0")
+
     @patch("iphonedesk.device.link.PIN_REQUIRED", False)
     async def test_usb_phone_only(self):
         usb = SimpleNamespace(serial="right", connection_type="USB")
@@ -137,6 +143,30 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             await m.prepare_input()
         self.assertEqual(health.await_count, 2)
 
+    async def test_late_hid_health_reply_cannot_reattach_after_session_revocation(self):
+        m = object.__new__(Mirror)
+        m.last_input = asyncio.get_running_loop().time() - 15
+        m.need_refresh = False
+        m.cover = app_screen()
+        active = True
+        m.session_valid = lambda: active
+
+        async def missing():
+            nonlocal active
+            active = False
+            return {"connectedServices": []}
+
+        m.s = SimpleNamespace(
+            _rsd=None,
+            _uhs=SimpleNamespace(list_connected_services=missing),
+            _touch_service_id=1,
+            _kb_service_id=None,
+        )
+        m.reset_input = AsyncMock()
+        with self.assertRaises(NotReady):
+            await m.prepare_input()
+        m.reset_input.assert_not_awaited()
+
     async def test_notification_center_navigation(self):
         panel = app_screen()
         panel.update({"lockScreenVisible": True, "standByVisible": False})
@@ -233,70 +263,6 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             await m.swipe_cover(opening=False)
         self.assertEqual(drag.await_count, 8)
 
-    async def test_cover_buttons_issue_one_swipe_per_action(self):
-        from time import monotonic
-
-        m = SimpleNamespace(
-            point=None,
-            cover=SimpleNamespace(visible=True),
-            prepare_input=AsyncMock(),
-            swipe_cover=AsyncMock(),
-            home=AsyncMock(),
-            switcher=AsyncMock(),
-        )
-        e = Engine()
-        e.running = True
-        e.available = asyncio.Event()
-        worker = asyncio.create_task(e.inputs(m))
-        try:
-            for visible, action in (
-                (False, "notifications"),
-                (True, "notifications"),
-                (True, "home"),
-                (True, "switcher"),
-            ):
-                m.cover.visible = visible
-                done = asyncio.Event()
-                m.swipe_cover.side_effect = lambda signal=done, **kwargs: signal.set()
-                e.enqueue(e.generation, action, (), monotonic())
-                await asyncio.wait_for(done.wait(), 1)
-                m.prepare_input.assert_awaited_once_with(action)
-                m.swipe_cover.assert_awaited_once_with(opening=not visible)
-                m.swipe_cover.reset_mock()
-                m.prepare_input.reset_mock()
-            m.home.assert_not_awaited()
-            m.switcher.assert_not_awaited()
-        finally:
-            worker.cancel()
-            await asyncio.gather(worker, return_exceptions=True)
-
-    async def test_recovery_does_not_replay(self):
-        from time import monotonic
-
-        m = SimpleNamespace(
-            point=None,
-            prepare_input=AsyncMock(),
-            touch=AsyncMock(side_effect=ConnectionError()),
-            reset_input=AsyncMock(),
-        )
-        e = Engine()
-        e.running = True
-        e.available = asyncio.Event()
-        worker = asyncio.create_task(e.inputs(m))
-        try:
-            e.enqueue(e.generation, "down", ((18, 10),), monotonic())
-            e.enqueue(e.generation, "up", ((18, 10),), monotonic())
-            await asyncio.sleep(0.03)
-            m.touch.assert_awaited_once()
-            m.reset_input.assert_awaited_once()
-            e.enqueue(e.generation, "reset", (), monotonic())
-            await asyncio.sleep(0.03)
-            self.assertEqual(m.reset_input.await_count, 2)
-            self.assertEqual(m.touch.await_count, 1)
-        finally:
-            worker.cancel()
-            await asyncio.gather(worker, return_exceptions=True)
-
     async def test_hid_attachment_clears_active_touch(self):
         m = object.__new__(Mirror)
         m.s = SimpleNamespace(_stop_hid=AsyncMock())
@@ -324,20 +290,6 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         self.assertEqual([call.args[2] for call in out.await_args_list], [1, 2])
-
-    async def test_input_generation(self):
-        e = Engine()
-        e.available = asyncio.Event()
-        e.running = True
-        e.generation = 8
-        e.enqueue(7, "key", (41,), 0)
-        self.assertFalse(e.pending)
-        e.enqueue(8, "down", ((12, 12),), 0)
-        e.enqueue(8, "move", ((20, 30),), 0)
-        e.enqueue(8, "move", ((21, 31),), 0)
-        e.enqueue(8, "up", ((25, 32),), 0)
-        self.assertEqual([ev[0] for ev in e.pending], ["down", "move", "up"])
-        self.assertEqual(e.pending[1][1], ((21, 31),))
 
     async def test_switcher_uses_two_home_presses(self):
         phone = SimpleNamespace(home=AsyncMock())

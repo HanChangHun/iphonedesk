@@ -33,6 +33,7 @@
 !/app/iphonedesk/__init__.py
 !/app/iphonedesk/connection.py
 !/app/iphonedesk/engine.py
+!/app/iphonedesk/inputs.py
 !/app/iphonedesk/update_key.py
 !/app/iphonedesk/updates.py
 
@@ -72,6 +73,7 @@
 !/tests/test_clipboard.py
 !/tests/test_commands.py
 !/tests/test_desk.py
+!/tests/test_inputs.py
 !/tests/test_link.py
 !/tests/test_picker.py
 !/tests/test_picture.py

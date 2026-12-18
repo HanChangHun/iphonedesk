@@ -135,7 +135,6 @@ class PCKeyboard(QLineEdit):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.auto_send)
         self.textEdited.connect(self.schedule)
-        win.engine.typed.connect(self.result)
 
     def update_labels(self):
         ui = self.win.ui

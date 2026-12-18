@@ -26,7 +26,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 | --- | --- |
 | Desktop | [Window and input](../tests/test_desk.py), [device picker and view-only mode](../tests/test_picker.py), [taskbar](../tests/test_taskbar.py) |
 | Connections | [USB and CoreDevice](../tests/test_link.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py), [late replies and session changes](../tests/test_sessions.py) |
-| Sharing | [Queues and recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
+| Sharing | [Input queue](../tests/test_inputs.py), [stream recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
 | Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py) |
 
 [Shared fixtures](../tests/fixtures.py) provide hidden Qt windows, synthetic frames and mock services. The clipboard tests use test doubles for both the iPhone and Windows. [The verifier](../tools/verify.py) automatically discovers `test_*.py` files under [tests/](../tests/).
@@ -130,7 +130,8 @@ For a manual check, open [app/iPhoneDesk.cmd](../app/iPhoneDesk.cmd). Try a tap 
 - [widgets.py](../app/iphonedesk/ui/widgets.py) contains the device list, setup steps, title bar and dialogs. [style.py](../app/iphonedesk/ui/style.py) defines the icons, palette and Qt style sheet.
 - [keyboard.py](../app/iphonedesk/ui/keyboard.py) maps Windows keys and handles IME composition. [screen.py](../app/iphonedesk/ui/screen.py) paints frames and maps mouse and wheel events to iPhone gestures.
 - [connection.py](../app/iphonedesk/connection.py) resolves one selection at a time. A cancellation, device switch or Windows session lock invalidates late replies. The worker closes the old tunnel before accepting the next request.
-- [engine.py](../app/iphonedesk/engine.py) owns the connection worker, orders input and schedules video recovery.
+- [engine.py](../app/iphonedesk/engine.py) owns the connection worker and schedules video recovery.
+- [inputs.py](../app/iphonedesk/inputs.py) gives each shared screen its own queue for mouse, keyboard and local commands. Only the current queue can acknowledge a draft or request input recovery.
 - [picture.py](../app/iphonedesk/device/picture.py) decodes HEVC, detects padding, scales frames to physical pixels and tracks motion for detail refresh.
 - [cli.py](../app/iphonedesk/commands/cli.py) implements CLI and MCP over stdio. Within the current Windows logon, [local_pipe.py](../app/iphonedesk/commands/local_pipe.py) verifies a signature over a fresh challenge, process ID, client mode and command body on every request. [control.py](../app/iphonedesk/commands/control.py) checks the approved client, grant, five-minute deadline, session, frame and one-use view before queuing an action. Tests use randomized pipe names and a fake phone.
 - [clipboard.py](../app/iphonedesk/device/clipboard.py) reads PC content on explicit commands and listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.

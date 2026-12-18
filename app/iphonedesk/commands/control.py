@@ -177,10 +177,8 @@ class Commands:
         e = self.engine
         return bool(
             e.control is self
-            and self.generation == e.generation
+            and e.current(self.generation)
             and e.running
-            and e.enabled
-            and not e.closing
             and not e.view_only
             and not self.mirror.view_only
             and not self.mirror.closed
@@ -292,7 +290,10 @@ class Commands:
             await asyncio.sleep(max(0, self.settle_until - time.monotonic()))
         if not self.ready(token):
             return fail(BLOCKED)
-        if self.mirror.point is not None or e.pending or e.manual_active:
+        queue = e.inputs
+        if queue is None or not queue.active():
+            return fail(BLOCKED)
+        if queue.busy:
             return fail(BUSY)
         if op == "screen":
             self.view = None
@@ -304,7 +305,7 @@ class Commands:
                     await asyncio.sleep(delay)
                 if not self.ready(token) or revision != self.revision:
                     return fail(BLOCKED)
-                if self.mirror.point is not None or e.pending or e.manual_active:
+                if queue.busy:
                     return fail(BUSY)
                 frame, epoch = self.latest, self.epoch
                 width, height, png = await asyncio.to_thread(image_data, frame)
@@ -337,8 +338,7 @@ class Commands:
         self.view = None
         future = asyncio.get_running_loop().create_future()
         job = Input(self, token, view, op, args, future)
-        e.pending.append(("command", (job,), time.monotonic()))
-        e.available.set()
+        queue.submit(job)
         return await asyncio.wait_for(future, 7)
 
     def current(self, view):

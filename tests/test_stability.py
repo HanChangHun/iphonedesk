@@ -2,7 +2,6 @@
 
 import asyncio
 import struct
-import time
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
@@ -21,134 +20,6 @@ from tests.fixtures import app_screen, stop_task, video_frame
 
 def sender_report(source, timestamp, count):
     return struct.pack("!BBHIQIII", 0x80, 200, 6, source, timestamp, 48, count, 512)
-
-
-class QueueTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        self.e = Engine()
-        self.e.available = asyncio.Event()
-        self.e.running = True
-        self.m = NS(
-            point=None,
-            prepare_input=AsyncMock(),
-            touch=AsyncMock(),
-            key=AsyncMock(),
-            reset_input=AsyncMock(),
-            transfer=AsyncMock(),
-        )
-
-    def enqueue(self, kind, *args, age=0):
-        self.e.enqueue(self.e.generation, kind, args, time.monotonic() - age)
-
-    async def drain(self):
-        worker = asyncio.create_task(self.e.inputs(self.m))
-        try:
-            async with asyncio.timeout(1):
-                while self.e.available.is_set() and not worker.done():
-                    await asyncio.sleep(0.001)
-            if worker.done():
-                await worker
-        finally:
-            await stop_task(worker)
-
-    async def test_no_late_action_after_reconnect_during_hid_attach(self):
-        self.m.prepare_input.side_effect = lambda kind: self.e.change(False)
-        self.enqueue("down", (100, 100))
-        self.enqueue("key", 81)
-        await self.drain()
-        self.m.touch.assert_not_awaited()
-        self.m.key.assert_not_awaited()
-
-    async def test_action_expires_if_video_freezes_during_hid_attach(self):
-        self.m.prepare_input.side_effect = lambda kind: setattr(self.e, "frame_time", time.monotonic() - 3)
-        self.enqueue("key", 81)
-        await self.drain()
-        self.m.key.assert_not_awaited()
-
-    async def test_stale_video_blocks_all_but_releases_last_actual_contact(self):
-        self.e.frame_time = time.monotonic() - 3
-        self.m.point = (30, 30)
-        self.enqueue("move", (40, 40))
-        self.enqueue("up", (50, 50))
-        self.enqueue("typing", "example")
-        self.enqueue("key", 80)
-        await self.drain()
-        self.m.touch.assert_awaited_once_with((30, 30), False)
-        self.m.prepare_input.assert_not_awaited()
-        self.m.key.assert_not_awaited()
-        self.m.transfer.assert_not_awaited()
-
-    async def test_expired_command_is_never_replayed(self):
-        self.enqueue("key", 80, age=3)
-        self.enqueue("key", 81)
-        await self.drain()
-        self.m.key.assert_awaited_once_with(81)
-
-    async def test_bounded_backlog_and_reset_after_overflow(self):
-        self.enqueue("typing", "draft")
-        for i in range(engine.MAX_PENDING * 4):
-            self.enqueue("up", (i, i))
-            self.assertLessEqual(len(self.e.pending), engine.MAX_PENDING)
-        await self.drain()
-        self.m.reset_input.assert_awaited_once()
-        self.m.transfer.assert_not_awaited()
-
-    async def test_failure_drops_queued_commands(self):
-        self.m.key.side_effect = OSError()
-        self.enqueue("key", 42)
-        self.enqueue("key", 40)
-        self.enqueue("typing", "draft")
-        await self.drain()
-        self.m.reset_input.assert_awaited_once()
-        self.m.key.assert_awaited_once_with(42)
-        self.m.transfer.assert_not_awaited()
-
-    async def test_minimize_releases_touch_and_discards_old_commands(self):
-        self.e.loop = asyncio.get_running_loop()
-        self.m.point = (5, 8)
-        self.enqueue("move", (20, 40))
-        self.enqueue("typing", "pending")
-        self.e.set_minimized(True)
-        await asyncio.sleep(0)
-        self.e.send("key", 80)
-        self.enqueue("key", 81)
-        self.e.set_minimized(False)
-        self.enqueue("key", 82)
-        await self.drain()
-        self.assertEqual(self.e.generation, 0)
-        self.m.touch.assert_awaited_once_with((5, 8), False)
-        self.m.transfer.assert_not_awaited()
-        self.m.key.assert_awaited_once_with(82)
-
-    async def test_fast_restore_cancels_inflight_command_without_stopping_video(self):
-        self.e.loop = asyncio.get_running_loop()
-
-        async def interrupted(_):
-            self.e.set_minimized(True)
-            self.e.set_minimized(False)
-            await asyncio.sleep(0)
-            self.assertFalse(self.m.input_valid())
-
-        self.m.prepare_input.side_effect = interrupted
-        self.enqueue("key", 81)
-        await self.drain()
-        self.assertTrue(self.e.running)
-        self.m.key.assert_not_awaited()
-
-    async def test_preview_has_no_command_queue(self):
-        self.e.view_only = True
-        for kind in ("down", "key", "up", "copy", "paste", "typing", "reset", "keyboard", "home"):
-            self.e.send(kind)
-            self.enqueue(kind)
-        self.assertFalse(self.e.pending)
-        await asyncio.wait_for(self.e.inputs(self.m), 0.25)
-        self.m.prepare_input.assert_not_awaited()
-
-    async def test_reject_unknown_ios_or_older_version(self):
-        for value in ("26.9", "", None, "beta"):
-            with self.assertRaises(NotReady):
-                link.supported_version(value)
-        self.assertEqual(link.supported_version("27.0"), "27.0")
 
 
 class VideoBatchTests(unittest.TestCase):
@@ -626,12 +497,11 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         m = NS(start=AsyncMock(), close=AsyncMock(return_value=False))
         e.pump = AsyncMock()
         e.awake = AsyncMock()
-        e.inputs = AsyncMock()
         e.view_only = True
         with patch("iphonedesk.engine.Mirror", return_value=m):
             await e.stream(None, 0, "27.2")
         self.assertIn("기기 허브", e.reason)
-        e.inputs.assert_not_awaited()
+        self.assertIsNone(e.inputs)
         self.assertFalse(e.frames)
         self.assertFalse(e.running)
 

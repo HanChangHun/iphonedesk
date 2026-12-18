@@ -54,6 +54,7 @@ class CoreTests(unittest.TestCase):
             "iphonedesk/device/probe.py",
             "iphonedesk/device/wireless.py",
             "iphonedesk/engine.py",
+            "iphonedesk/inputs.py",
             "iphonedesk/ui/keyboard.py",
             "iphonedesk/ui/picker.py",
             "iphonedesk/ui/screen.py",
@@ -332,7 +333,7 @@ class GuiTests(InputWindowTestCase):
         QTest.qWait(335)
         self.assertEqual(self.events, [("typing", "한글 PC 123!")])
         self.assertFalse(kb.text())
-        self.engine.typed.emit(True, "")
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
         self.assertFalse(kb.sent)
         self.assertTrue(self.window.composer.isHidden())
 
@@ -359,7 +360,7 @@ class GuiTests(InputWindowTestCase):
         QTest.keyClick(kb, K.Key_Return)
         QTest.keyClick(kb, K.Key_Return)
         self.assertEqual(self.events, [("typing", "ab")])
-        self.engine.typed.emit(True, "")
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
         QTest.keyClick(kb, K.Key_Return)
         self.assertEqual(self.events[-1], ("key", 40))
         QTest.keyClick(kb, K.Key_Backspace)
@@ -374,7 +375,7 @@ class GuiTests(InputWindowTestCase):
         self.ime("서울")
         QTest.mouseClick(self.view, LEFT, pos=self.view.rect_on_screen.center().toPoint())
         self.assertEqual([e[0] for e in self.events], ["typing", "down", "up"])
-        self.engine.typed.emit(True, "")
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
         mime = QMimeData()
         mime.setText("본문")
         with patch("iphonedesk.ui.window.QGuiApplication") as gui:
@@ -385,11 +386,32 @@ class GuiTests(InputWindowTestCase):
             self.assertEqual(self.events[-2:], [("clipboard", "본문"), ("copy", "본문")])
             self.assertEqual(gui.clipboard.call_count, 2)
 
+    def test_only_current_connection_can_acknowledge_typing_and_clear_a_draft(self):
+        self.live()
+        previous = self.engine.generation
+        self.engine.change(True, "usb", device_hash("replacement"))
+        self.engine.running = True
+        self.window.pc.sent.append("second")
+        self.window.field.setText("current draft")
+        self.window.field.setReadOnly(True)
+        self.window.transferring = True
+        self.engine.input_result.emit(previous, "typing", False, "Old failure")
+        self.engine.input_result.emit(previous, "paste", True, "Old success")
+        self.assertEqual(list(self.window.pc.sent), ["second"])
+        self.assertEqual(self.window.field.text(), "current draft")
+        self.assertTrue(self.window.field.isReadOnly() and self.window.transferring)
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
+        self.engine.input_result.emit(self.engine.generation, "paste", True, "OK")
+        self.assertFalse(self.window.pc.sent)
+        self.assertFalse(
+            self.window.field.text() or self.window.field.isReadOnly() or self.window.transferring
+        )
+
     def test_draft_after_error_never_replays(self):
         kb = self.pc_focus()
         self.ime("예약")
         QTest.keyClick(kb, K.Key_Return)
-        self.engine.typed.emit(False, "실패")
+        self.engine.input_result.emit(self.engine.generation, "typing", False, "실패")
         self.assertTrue(self.window.composer.isVisible())
         self.assertEqual(self.window.field.text(), "예약")
         QTest.qWait(305)
@@ -405,7 +427,7 @@ class GuiTests(InputWindowTestCase):
         self.ime("늘")
         self.assertEqual(kb.text(), " 하늘")
         self.assertEqual(len(self.events), 1)
-        self.engine.typed.emit(True, "")
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
         QTest.qWait(345)
         self.assertEqual(self.events, [("typing", "서울"), ("typing", " 하늘")])
 
@@ -463,7 +485,7 @@ class GuiTests(InputWindowTestCase):
         self.app.processEvents()
         self.assertFalse(kb.waiting_commit)
         self.assertEqual(self.events, [("typing", "서울")])
-        self.engine.typed.emit(True, "")
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
         kb.auto_send()
         self.assertEqual(len(self.events), 1)
 
@@ -690,7 +712,7 @@ class GuiTests(InputWindowTestCase):
         self.assert_overlay()
         overlay = self.window.input_bar.geometry()
         self.assertTrue(kb.flush())
-        self.engine.typed.emit(True, "")
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
         self.assertEqual(self.window.input_bar.height(), 0)
         self.ime(pre="ㅅ")
         self.assertEqual(self.window.input_bar.geometry(), overlay)
@@ -704,7 +726,7 @@ class GuiTests(InputWindowTestCase):
         self.assertTrue(kb.isHidden() and self.window.field.hasFocus())
         self.assertIs(self.view.focusProxy(), self.window.field)
         self.assertEqual(self.events, [("typing", "Seoul"), ("typing", "hi")])
-        self.engine.typed.emit(True, "")
+        self.engine.input_result.emit(self.engine.generation, "typing", True, "")
         QTest.keyClicks(self.window.field, "draft")
         QTest.keyClick(self.window.field, K.Key_Escape)
         self.assertEqual(self.video_geometry(), before)

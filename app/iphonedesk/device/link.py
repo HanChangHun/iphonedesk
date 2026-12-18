@@ -483,8 +483,10 @@ class Mirror:
                 )
             except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError, KeyError, ValueError):
                 self.need_refresh = True
+        self.ensure_session()
         if self.need_refresh or s._uhs is None or s._touch_service_id is None:
             await self.reset_input()
+        self.ensure_session()
         self.last_input = asyncio.get_running_loop().time()
         await self.cover.check(s._rsd, action)
         self.input_revision = self.cover.revision
@@ -493,6 +495,7 @@ class Mirror:
     async def swipe_cover(self, *, opening):
         revision = self.cover.revision
         expected_visible = not opening
+        self.ensure_current()
         await self.s._ensure_hid()
         self.ensure_current()
         if self.cover.revision != revision or self.cover.visible is not expected_visible:
@@ -528,6 +531,7 @@ class Mirror:
 
     async def key(self, *usages):
         s = self.s
+        self.ensure_current()
         await s._ensure_keyboard()
         try:
             self.ensure_current()
@@ -540,6 +544,7 @@ class Mirror:
     async def paste_keys(self, verify=None):
         """Press Command, then V. Release even if the window was minimized."""
         s = self.s
+        self.ensure_current()
         await s._ensure_keyboard()
 
         async def send(*keys):
@@ -551,6 +556,7 @@ class Mirror:
             await send(0xE3)
             await asyncio.sleep(0.048)
             if verify:
+                self.ensure_current()
                 await asyncio.wait_for(verify(), 0.8)
             self.ensure_current()
             self.cover.allow_text()
@@ -583,14 +589,14 @@ class Mirror:
         elif len(payload.encode("utf-8")) > MAX_TEXT:
             raise NotReady("텍스트는 한 번에 512 KB까지 복사할 수 있습니다.")
 
-    @staticmethod
-    async def previous_clipboard(pb):
+    async def previous_clipboard(self, pb):
         """Snapshot only data we can restore without changing its format."""
         # The composer is temporary. Some rich items cannot be re-created.
         head = await pb.get(data_policy=POLICY_ALL_PROMISED)
         possible = head.get("pasteboard", {}).get("items", [])
         if any("public.rtf" in i.get("types", []) or len(i.get("types", [])) > 8 for i in possible):
             raise NotReady("기존 서식은 복원하기 어렵습니다. PC에서 복사한 뒤 Ctrl+V로 붙여넣으세요.")
+        self.ensure_current()
         original = await pb.get()
         revision = clip_revision(head)
         if revision is None or revision != clip_revision(original):
@@ -610,7 +616,9 @@ class Mirror:
         self.validate_payload(payload)
         if paste:
             await self.s._ensure_keyboard()
+        self.ensure_current()
         async with PasteboardService(self.s._rsd) as pb:
+            self.ensure_current()
             previous = await self.previous_clipboard(pb) if restore else None
             self.ensure_current()
             self.cover.allow_text()
@@ -630,6 +638,10 @@ class Mirror:
                         raise NotReady("iPhone 클립보드가 바뀌어 붙여넣기를 취소했습니다.")
                     return clip_revision(current)
 
+                # A delayed write still needs a revision for safe restoration.
+                # Never start a paste after the selection or permission changed.
+                if written is not None:
+                    self.ensure_current()
                 verified = await verify()
                 # Some service versions omit metadata from SET_REPLY.
                 if written is None:
@@ -651,6 +663,7 @@ class Mirror:
 
     async def gesture(self, paths, duration):
         s = self.s
+        self.ensure_current()
         await s._ensure_hid()
         self.ensure_current()
         await s._uhs.multi_drag(
@@ -666,6 +679,7 @@ class Mirror:
 
     async def home(self):
         s = self.s
+        self.ensure_current()
         await s._ensure_hid()
         self.ensure_current()
         send = s._indigo.send_button

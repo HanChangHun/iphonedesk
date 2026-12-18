@@ -26,6 +26,7 @@ APP_MODULES = (
     "iphonedesk.device.wifi_address",
     "iphonedesk.device.wireless",
     "iphonedesk.engine",
+    "iphonedesk.inputs",
     "iphonedesk.ui.keyboard",
     "iphonedesk.ui.language",
     "iphonedesk.ui.picker",

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from iphonedesk.device import clipboard as phone_clipboard
 from iphonedesk.device.clipboard import pc_content
 from iphonedesk.engine import READY
+from iphonedesk.inputs import TRANSFER_ACTIONS
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
 from iphonedesk.ui.picker import PhonePicker
@@ -79,9 +80,7 @@ class Window(QWidget):
 
     def _connect_engine(self):
         self.engine.status.connect(self.engine_status)
-        self.engine.note.connect(self.toast)
-        self.engine.pasted.connect(self.paste_ok)
-        self.engine.transfer_done.connect(self.transfer_result)
+        self.engine.input_result.connect(self.input_result)
         self.engine.phone_copy.connect(self.receive_copy)
         self.engine.receiving_error.connect(self.receiving_failed)
         self.engine.finished.connect(self.done)
@@ -673,6 +672,19 @@ class Window(QWidget):
         self.transferring = True
         self.toast("iPhone으로 복사하고 있습니다.")
         self.engine.send(action, payload)
+
+    def input_result(self, generation, action, ok, message):
+        # Old paste acknowledgements must never clear a new session's draft.
+        if self.closing or not self.engine.current(generation) or not self.engine.running:
+            return
+        if action == "typing":
+            self.pc.result(ok, message)
+        elif action in TRANSFER_ACTIONS:
+            if ok and action == "paste":
+                self.paste_ok()
+            self.transfer_result(ok, message)
+        else:
+            self.toast(message)
 
     def transfer_result(self, ok, msg):
         self.transferring = False

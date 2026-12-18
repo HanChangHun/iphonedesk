@@ -19,17 +19,12 @@ from iphonedesk.device import wireless
 from iphonedesk.device.clipboard import Receiver
 from iphonedesk.device.link import VIDEO_QUEUE_SIZE, Mirror, NotReady
 from iphonedesk.device.picture import DetailRefresh, Render
+from iphonedesk.inputs import INPUT_TTL, InputQueue
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."
-MAX_PENDING = 64
-TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
-INPUT_TTL = 1.8
 REFRESH_LEAD = 0.6
 MIN_REFRESH_INTERVAL = 1.0
-STALE_FRAME = "화면 수신이 늦어 입력을 취소했습니다. 화면이 움직이면 다시 시도하세요."
-STALE_INPUT = "입력이 지연되어 취소했습니다. 다시 시도해 주세요."
-RESET_QUEUE = "입력 연결이 바뀌어 대기 중인 동작을 취소했습니다."
 
 
 def status_for(e, transport="usb"):
@@ -114,11 +109,8 @@ class Engine(QObject):
     discovered = Signal(int, object, str)
     verified_name = Signal(str, str)
     share_pending = Signal(str, bool)
-    note = Signal(str)
+    input_result = Signal(int, str, bool, str)
     finished = Signal()
-    pasted = Signal()
-    transfer_done = Signal(bool, str)
-    typed = Signal(bool, str)
     phone_copy = Signal(object)
     receiving_error = Signal(object)
 
@@ -139,10 +131,9 @@ class Engine(QObject):
         self.frames = deque(maxlen=1)
         self.viewport = None
         self.control = None
-        self.manual_active = False
+        self.inputs = None
         self.received = 0
         self.loop = None
-        self.pending = deque()
         self.transport = "usb"
         self.target = None
         self.address = None
@@ -209,62 +200,20 @@ class Engine(QObject):
         if not value:
             return
         self.input_cutoff = time.monotonic()
-        if self.running and not self.view_only and self.loop and not self.loop.is_closed():
+        queue = self.inputs
+        if self.running and queue is not None and self.loop and not self.loop.is_closed():
             with contextlib.suppress(RuntimeError):
-                self.loop.call_soon_threadsafe(self.suspend_input, self.generation)
-
-    def suspend_input(self, gen):
-        if gen != self.generation or not self.running or self.view_only:
-            return
-        self.discard_pending(keep_commands=True)
-        # Release the last contact at its actual location, even on an immediate restore.
-        self.pending.appendleft(("release", (), 0.0))
-        self.available.set()
+                self.loop.call_soon_threadsafe(queue.suspend)
 
     def send(self, action, *args):
-        if self.running and not self.view_only and not self.minimized:
-            gen = self.generation
+        queue = self.inputs
+        if self.running and queue is not None and not self.view_only and not self.minimized:
             with contextlib.suppress(RuntimeError):
-                self.loop.call_soon_threadsafe(self.enqueue, gen, action, args, time.monotonic())
-
-    def enqueue(self, gen, action, args, stamp):
-        if not self.running or gen != self.generation or self.view_only:
-            return
-        if self.minimized or stamp <= self.input_cutoff:
-            if action in TRANSFER_ACTIONS:
-                self.failed(action, RESET_QUEUE)
-            return
-        if self.control is not None:
-            self.control.changed()
-        if action in ("move", "scroll") and self.pending and self.pending[-1][0] == action:
-            self.pending.pop()
-        if len(self.pending) >= MAX_PENDING:
-            # Drop the entire backlog, including any orphaned half-gestures.
-            # A single reset will release an in-flight contact.
-            self.discard_pending()
-            self.pending.append(("reset", (), stamp))
-            self.available.set()
-            if action not in ("reset", "up"):
-                self.failed(action, "입력 대기열이 가득 차서 취소했습니다.")
-            return
-        self.pending.append((action, args, stamp))
-        self.available.set()
-
-    def discard_pending(self, *, keep_commands=False):
-        for _ in range(len(self.pending)):
-            item = self.pending.popleft()
-            kind, args, _stamp = item
-            if kind == "command":
-                if keep_commands:
-                    self.pending.append(item)
-                else:
-                    args[0].cancel()
-            elif kind in TRANSFER_ACTIONS:
-                self.failed(kind, RESET_QUEUE)
+                self.loop.call_soon_threadsafe(queue.enqueue, action, args, time.monotonic())
 
     def can_control(self, gen, stamp=None, *, background=False):
         return (
-            gen == self.generation
+            self.current(gen)
             and self.running
             and not self.view_only
             and (background or not self.minimized)
@@ -275,152 +224,6 @@ class Engine(QObject):
                 or (self.idle_frame is not None and self.idle_frame.confirmed(time.monotonic()))
             )
         )
-
-    def failed(self, action, message):
-        if action == "typing":
-            self.typed.emit(False, message)
-        elif action in ("copy", "paste", "clipboard"):
-            self.transfer_done.emit(False, message)
-        else:
-            self.note.emit(message)
-
-    def _accept_input(self, action, gen, stamp, late):
-        # Release a held contact even if the input that started it has expired.
-        if action not in ("up", "release") and (self.minimized or stamp <= self.input_cutoff):
-            if action in TRANSFER_ACTIONS:
-                self.failed(action, RESET_QUEUE)
-            return False
-        if action not in ("up", "release", "reset") and (late or not self.can_control(gen, stamp)):
-            self.failed(action, STALE_INPUT if late else STALE_FRAME)
-            return False
-        return True
-
-    async def _prepare_input(self, m, action, gen, stamp):
-        """Recheck the session and deadline after waiting for the device."""
-        if action in ("move", "up", "release", "keyboard", "reset"):
-            return True
-        if action == "down" and m.point is not None:
-            # A lost Windows mouse-up must not turn the next tap into a drag.
-            await m.touch(m.point, False)
-        await m.prepare_input(action)
-        if gen != self.generation or not self.running:
-            return False
-        if self.minimized or stamp <= self.input_cutoff:
-            raise NotReady(RESET_QUEUE)
-        if not self.can_control(gen, stamp):
-            raise NotReady(STALE_FRAME)
-        if time.monotonic() - stamp > INPUT_TTL:
-            raise NotReady(STALE_INPUT)
-        return True
-
-    async def _send_transfer(self, m, action, args):
-        if action == "typing":
-            await m.transfer(args[0], restore=True, typing=True)
-            self.typed.emit(True, "")
-        elif action == "paste":
-            await m.paste(*args)
-            self.pasted.emit()
-            self.transfer_done.emit(True, "텍스트 붙여넣기 키를 보냈습니다.")
-        elif action in ("copy", "clipboard"):
-            await m.transfer(args[0], paste=action == "clipboard")
-            result = (
-                "iPhone에 이미지 복사 완료" if isinstance(args[0], bytes) else "iPhone에 텍스트 복사 완료"
-            )
-            if action == "clipboard":
-                result += "  ·  붙여넣기 키 전송"
-            self.transfer_done.emit(True, result)
-
-    async def _send_action(self, m, action, args):
-        if action == "key":
-            await m.key(*args)
-        elif action == "notifications" or (action in ("home", "switcher") and m.cover.visible):
-            # The bell toggles Notification Center. Home and the
-            # switcher only dismiss it, with no second command.
-            if m.point is None:
-                await m.swipe_cover(opening=not m.cover.visible)
-        elif action == "home":
-            await m.home()
-        elif action == "switcher" and m.point is None:
-            await m.switcher()
-        elif action in ("scroll", "gesture") and m.point is None:
-            await m.gesture(*args)
-        elif action in TRANSFER_ACTIONS:
-            await self._send_transfer(m, action, args)
-        elif action in ("keyboard", "reset"):
-            await m.reset_input()
-            if action == "keyboard":
-                self.note.emit("가상 키보드를 분리했습니다.")
-            else:
-                self.note.emit("터치와 키보드를 다시 연결했습니다.")
-
-    async def _recover_input(self, m, action, exc):
-        if action in TRANSFER_ACTIONS:
-            m.need_refresh = True
-            self.failed(action, "전송 결과를 확인하지 못했습니다. (" + type(exc).__name__ + ")")
-        else:
-            self.discard_pending()
-            try:
-                await asyncio.wait_for(m.reset_input(), 4.5)
-                self.discard_pending()
-            except Exception:  # noqa: BLE001 - the stream must close if reattachment fails
-                raise NotReady("입력 연결이 중단되었습니다. 화면 공유를 다시 시작해 주세요.") from exc
-            self.note.emit("입력을 다시 연결했습니다. 방금 한 동작을 다시 시도해 주세요.")
-
-    async def inputs(self, m):
-        down_at = 0.0
-        gen = self.generation
-        stamp = None
-        # A minimize/restore during an awaited HID or pasteboard call must
-        # invalidate that command even when the stream generation stays the same.
-        m.input_valid = lambda: self.can_control(gen, stamp)
-        while gen == self.generation and not self.view_only:
-            await self.available.wait()
-            if gen != self.generation or not self.running or self.view_only:
-                return
-            if not self.pending:
-                self.available.clear()
-                continue
-            action, args, stamp = self.pending.popleft()
-            if action == "command":
-                job = args[0]
-                if self.control is not None and self.control is job.session:
-                    await self.control.perform(job, stamp)
-                else:
-                    job.cancel()
-                continue
-            late = time.monotonic() - stamp > INPUT_TTL
-            if not self._accept_input(action, gen, stamp, late):
-                continue
-            self.manual_active = True
-            try:
-                async with asyncio.timeout(15 if action in ("copy", "clipboard") else 6):
-                    if not await self._prepare_input(m, action, gen, stamp):
-                        return
-                    if action == "down":
-                        await m.touch(*args)
-                        down_at = time.monotonic()
-                    elif action == "move" and m.point is not None:
-                        await m.touch(*args)
-                    elif action in ("up", "release") and m.point is not None:
-                        if (
-                            action == "up"
-                            and not late
-                            and self.can_control(gen, stamp)
-                            and m.point != args[0]
-                        ):
-                            await m.touch(*args)
-                        await asyncio.sleep(max(0, 0.055 + down_at - time.monotonic()))
-                        await m.touch(m.point, False)
-                    else:
-                        await self._send_action(m, action, args)
-            except NotReady as exc:
-                if action in ("up", "move", "down") and m.point is not None:
-                    await asyncio.wait_for(m.touch(m.point, False), 0.5)
-                self.failed(action, str(exc))
-            except Exception as exc:  # noqa: BLE001 - isolate service failures without logging payloads
-                await self._recover_input(m, action, exc)
-            finally:
-                self.manual_active = False
 
     def _check_stream(self, m, first, now, last_healthy):
         if self.running and now - last_healthy > 7:
@@ -561,12 +364,11 @@ class Engine(QObject):
             await asyncio.wait_for(m.start(), 16)
             if not self.current(gen):
                 return
-            self.pending.clear()
-            self.available = asyncio.Event()
             tasks = [asyncio.create_task(self.pump(m, gen, version)), asyncio.create_task(self.awake(rsd))]
             if not m.view_only:
+                self.inputs = InputQueue(self, m, gen)
                 self.control = Commands(self, m, gen)
-                tasks.append(asyncio.create_task(self.inputs(m)))
+                tasks.append(asyncio.create_task(self.inputs.run()))
                 self.receiver = m.receiver = Receiver(
                     rsd, m.cover, lambda: self.receiving(gen), self.phone_copy.emit, self.receiving_error.emit
                 )
@@ -585,7 +387,7 @@ class Engine(QObject):
                 tasks.append(monitor)
             self.idle_frame = None
             self.frames.clear()
-            self.discard_pending()
+            self.inputs = None
             self.say("off", "연결을 종료하는 중입니다.", gen)
             for task in tasks:
                 task.cancel()

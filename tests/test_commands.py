@@ -25,6 +25,7 @@ from iphonedesk.commands.control import IDLE_SECONDS, Commands, image_data
 from iphonedesk.device.link import CoverState, Mirror, hid
 from iphonedesk.device.picture import Picture, scale_rgb
 from iphonedesk.engine import Engine
+from iphonedesk.inputs import InputQueue
 from iphonedesk.ui import window as desk
 
 
@@ -255,13 +256,13 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.e = Engine()
         self.e.enabled = self.e.running = True
         self.e.loop = asyncio.get_running_loop()
-        self.e.available = asyncio.Event()
         self.e.frame_time = time.monotonic()
         self.e.idle_frame = NS(confirmed=lambda _: True)
         self.m = FakePhone()
         self.c = self.e.control = Commands(self.e, self.m, self.e.generation)
         self.c.observe(frame(), False, self.m.cover.revision)
-        self.worker = asyncio.create_task(self.e.inputs(self.m))
+        self.e.inputs = InputQueue(self.e, self.m, self.e.generation)
+        self.worker = asyncio.create_task(self.e.inputs.run())
         self.assertTrue(self.c.enable())
         self.listener = self.c.listener
         self.client = local_pipe.Client()
@@ -480,7 +481,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(self.c.current(self.c.view))
                 self.c.changed()
             if kind == "manual":
-                self.e.enqueue(self.e.generation, "home", (), time.monotonic())
+                self.e.inputs.enqueue("home", (), time.monotonic())
                 await asyncio.sleep(0.01)
             if kind == "rotation":
                 self.c.observe(frame(90), False, self.m.cover.revision)
@@ -526,9 +527,23 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_action_during_manual_input_or_late_pasteboard_change(self):
         view = await self.view()
-        with patch.object(self.e, "manual_active", True):
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def manual(*args):
+            started.set()
+            await release.wait()
+
+        self.m.key.side_effect = manual
+        self.e.send("key", 44)
+        async with asyncio.timeout(2):
+            await started.wait()
+            self.assertFalse(self.e.inputs.pending)
             self.assertFalse((await self.command("screen"))["ok"])
             self.assertFalse((await self.command("tap", view=view, x=10, y=10))["ok"])
+            release.set()
+            while self.e.inputs.busy:
+                await asyncio.sleep(0)
+        self.m.key.assert_awaited_once_with(44)
         self.assertFalse(self.m.trace)
         completed = []
 

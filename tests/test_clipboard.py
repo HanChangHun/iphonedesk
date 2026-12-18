@@ -113,7 +113,42 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
         self.m.s._ensure_keyboard.side_effect = lambda: self.m.cover.display({"backlightState": "off"})
         with self.assertRaises(NotReady):
             await self.m.transfer("한글 test")
+        self.ctx.__aenter__.assert_not_awaited()
         self.pb.set_text.assert_not_awaited()
+        self.send.assert_not_awaited()
+
+    async def test_switch_before_reading_clipboard_contents_stops_after_metadata(self):
+        active = True
+        self.m.session_valid = lambda: active
+
+        async def read(**kwargs):
+            nonlocal active
+            active = False
+            return self.prev
+
+        self.pb.get.side_effect = read
+        with self.assertRaises(NotReady):
+            await self.m.transfer("first", restore=True)
+        self.pb.get.assert_awaited_once()
+        self.pb.set_text.assert_not_awaited()
+        self.ctx.__aexit__.assert_awaited_once()
+        self.send.assert_not_awaited()
+
+    async def test_revoked_after_write_restores_only_our_own_copy_without_opening_keyboard_again(self):
+        active = True
+        self.m.session_valid = lambda: active
+
+        async def write(text):
+            nonlocal active
+            active = False
+            return self.ours
+
+        self.pb.set_text.side_effect = write
+        self.pb.get.side_effect = [self.prev, self.prev, self.ours, self.ours]
+        with self.assertRaises(NotReady):
+            await self.m.transfer("한글 test", restore=True)
+        self.pb.set.assert_awaited_once_with([text_item("before")])
+        self.m.s._ensure_keyboard.assert_awaited_once()
         self.send.assert_not_awaited()
 
     async def test_invalid_payloads_never_open_device_clipboard(self):
