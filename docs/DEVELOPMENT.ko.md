@@ -4,7 +4,9 @@
 
 ## 개발 환경
 
-Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소 폴더에서 [Setup.cmd](../Setup.cmd)를 실행합니다. 스크립트는 `.venv`를 만들고 [requirements.lock](../requirements.lock)에 지정된 Windows x64 휠의 SHA-256을 확인하고 설치한 뒤 의존성과 앱 모듈을 확인합니다. iPhone 설정은 변경하지 않습니다. 아래 명령은 프로젝트 루트에서 PowerShell로 실행합니다.
+Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소 폴더에서 [Setup.cmd](../Setup.cmd)를 실행합니다. 스크립트는 `.venv`를 만들고 [requirements.txt](../requirements.txt)에 지정된 Windows x64 휠의 SHA-256을 확인하고 설치한 뒤 의존성과 앱 모듈을 확인합니다. iPhone 설정은 변경하지 않습니다. 아래 명령은 프로젝트 루트에서 PowerShell로 실행합니다.
+
+패키지 버전과 해시는 `requirements.txt`에서만 수정하세요. 변경 사항이 `main`에 반영되면 GitHub가 이 파일을 읽어 [의존성 그래프](https://github.com/HanChangHun/iphonedesk/network/dependencies)를 갱신합니다. `pip install -r requirements.lock` 명령도 그대로 쓸 수 있습니다. 기존 실행 프로그램과 호환되고 업데이트 시 패키지를 재사용할 수 있도록 설치판과 포터블판에는 전체 목록을 `app/requirements.lock`에 담습니다.
 
 ## 오프라인 테스트
 
@@ -35,7 +37,7 @@ py -3.13 -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
 Windows x64용 CPython 3.13과 .NET Framework의 64비트 C# 컴파일러가 필요합니다. 새 출력 폴더를 사용하세요. 첫 명령은 패키지 휠을 다운로드하며 이후 빌드와 검사는 오프라인으로 실행할 수 있습니다.
 
 ```powershell
-py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.lock --dest ..\desk-wheels
+py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest ..\desk-wheels
 py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 & '..\desk-review\iPhone Desk\runtime\python.exe' -I -B tools\verify.py --soak
 ```

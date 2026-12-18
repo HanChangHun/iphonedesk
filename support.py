@@ -26,6 +26,7 @@ def state_dir(root, portable):
 
 PORTABLE = portable_layout(ROOT, Path(sys.executable).resolve().parent)
 STATE = state_dir(ROOT, PORTABLE)
+REQUIREMENTS = ROOT / ("requirements.lock" if PORTABLE else "requirements.txt")
 # The installed launcher is stable across side-by-side application updates.
 INSTALL = (
     ROOT.parents[2]
@@ -38,7 +39,7 @@ def package_name(name):
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def dependencies(path=ROOT / "requirements.lock"):
+def dependencies(path=REQUIREMENTS):
     packages = {}
     for line in path.read_text(encoding="ascii").splitlines():
         if not line.strip() or line.startswith("#"):

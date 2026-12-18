@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from build_portable import APP_FILES, ROOT, launcher
+from build_portable import APP_FILES, ROOT, app_source, launcher
 
 from support import VERSION, dependencies
 
@@ -87,7 +87,7 @@ def payload(out, cache):
                 bundle.writestr("runtime/" + name, base.read(name))
             bundle.writestr("runtime/python313._pth", "\n".join(PTH) + "\n")
             for name in APP_FILES:
-                bundle.write(ROOT / name, "app/" + name)
+                bundle.write(app_source(name), "app/" + name)
             bundle.write(ROOT / "tools/bootstrap.py", "app/bootstrap.py")
             bundle.write(ROOT / "runtime_files.py", "app/runtime_files.py")
             bundle.writestr("app/wheels.json", entries)

@@ -46,6 +46,7 @@
 !/test_taskbar.py
 !/selfcheck.py
 !/requirements.lock
+!/requirements.txt
 !/iPhoneDesk.cmd
 !/iPhoneDesk.ico
 !/Setup.cmd

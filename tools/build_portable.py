@@ -15,7 +15,8 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+if not __package__:
+    sys.path.insert(0, str(ROOT))
 
 from runtime_files import SKIP_DIRS, packages
 from support import VERSION, dependencies, package_name
@@ -50,6 +51,11 @@ RUNTIME_FILES = {
     "vcruntime140_1.dll",
     "LICENSE.txt",
 }
+
+
+def app_source(name):
+    # Existing launchers and the upgrade reuse check expect the full pins next to the app.
+    return ROOT / ("requirements.txt" if name == "requirements.lock" else name)
 
 
 def digest(path):
@@ -180,7 +186,7 @@ def build(output, wheel_dir):
     runtime = folder / "runtime"
     app.mkdir(parents=True)
     for name in APP_FILES:
-        shutil.copyfile(ROOT / name, app / name)
+        shutil.copyfile(app_source(name), app / name)
     shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE")
     launcher(output, folder)
     interpreter(runtime)

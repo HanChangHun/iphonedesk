@@ -4,7 +4,9 @@
 
 ## Environment
 
-Use Windows x64 and Python 3.13. Run [Setup.cmd](../Setup.cmd) in a writable checkout. It creates `.venv`, verifies SHA-256 hashes for Windows x64 wheels in [requirements.lock](../requirements.lock), installs them, checks dependencies and imports the app modules. It makes no changes to the phone. Run the commands below in PowerShell from the project root.
+Use Windows x64 and Python 3.13. Run [Setup.cmd](../Setup.cmd) in a writable checkout. It creates `.venv`, verifies SHA-256 hashes for Windows x64 wheels in [requirements.txt](../requirements.txt), installs them, checks dependencies and imports the app modules. It makes no changes to the phone. Run the commands below in PowerShell from the project root.
+
+Edit package versions and hashes only in `requirements.txt`. GitHub reads this file for the [dependency graph](https://github.com/HanChangHun/iphonedesk/network/dependencies) when changes reach `main`. Existing commands such as `pip install -r requirements.lock` still work. Both Windows builds ship the full list as `app/requirements.lock` for compatibility with existing launchers and upgrades.
 
 ## Offline checks
 
@@ -35,7 +37,7 @@ The [builder](../tools/build_release.py) pins the embedded CPython archive and v
 Use CPython 3.13 for Windows x64 and the 64-bit .NET Framework C# compiler. Choose a new output directory. Only the wheel download needs network access.
 
 ```powershell
-py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.lock --dest ..\desk-wheels
+py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest ..\desk-wheels
 py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 & '..\desk-review\iPhone Desk\runtime\python.exe' -I -B tools\verify.py --soak
 ```

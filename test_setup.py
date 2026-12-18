@@ -40,6 +40,16 @@ class SetupTests(unittest.TestCase):
     def inventory(self, slot):
         (slot / "SHA256SUMS.txt").write_text(b.inventory(slot), encoding="utf8", newline="\n")
 
+    def test_builds_package_the_hashed_pins_under_the_installed_name(self):
+        from tools.build_portable import APP_FILES, ROOT, app_source
+
+        pins = ROOT / "requirements.txt"
+        self.assertIn("requirements.lock", APP_FILES)
+        self.assertEqual(app_source("requirements.lock"), pins)
+        self.assertEqual(b.dependencies(), b.dependencies(pins))
+        alias = (ROOT / "requirements.lock").read_text("ascii").splitlines()
+        self.assertEqual([line for line in alias if line and not line.startswith("#")], ["-r requirements.txt"])
+
     def test_locked_packages_and_hosts(self):
         self.assertEqual(b.locked([self.file], self.lock), [self.file])
         for item in (
@@ -142,6 +152,10 @@ class SetupTests(unittest.TestCase):
         good = b.package_inventory(old)[0]
         self.assertFalse(b.reuse(old, new))
         with patch.object(b, "REUSE_HASH", good):
+            lock = new / "app/requirements.lock"
+            lock.write_bytes(b"changed pins")
+            self.assertFalse(b.reuse(old, new))
+            lock.write_bytes((old / "app/requirements.lock").read_bytes())
             (old / rel).write_bytes(b"other")
             self.assertFalse(b.reuse(old, new))
             self.inventory(old)
