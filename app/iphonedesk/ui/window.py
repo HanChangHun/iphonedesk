@@ -78,7 +78,7 @@ class Window(QWidget):
             self.move(available.right() - self.width() - 44, available.center().y() - height // 2)
 
     def _connect_engine(self):
-        self.engine.status.connect(self.status)
+        self.engine.status.connect(self.engine_status)
         self.engine.note.connect(self.toast)
         self.engine.pasted.connect(self.paste_ok)
         self.engine.transfer_done.connect(self.transfer_result)
@@ -276,15 +276,17 @@ class Window(QWidget):
             self.input_bar.setFixedHeight(height)
             self.position_input_bar()
 
+    def engine_status(self, generation, state, message):
+        # Queued Qt signals can outlive the connection that produced them.
+        if generation == self.engine.generation and not self.closing:
+            self.status(state, message)
+
     def status(self, state, message):
-        if self.closing:
+        live = state == "live"
+        if self.closing or (live and not self.engine.enabled):
             return
         self.state = state
         self.picker.reset_scan()
-        live = state == "live"
-        if live and not self.engine.enabled:
-            self.engine.change(False)
-            return
         preview = live and self.engine.view_only
         self.update_brand()
         if live:
@@ -350,8 +352,7 @@ class Window(QWidget):
         if self.closing or self.state == "off" or self.picker.confirming:
             return
         if self.engine.enabled:
-            self.status("off", "화면 공유를 종료하는 중입니다.")
-            self.engine.change(False)
+            self.deactivate()
             return
         phone = self.picker.selected_phone()
         if self.state != "pause" or self.isMinimized() or not phone:
@@ -828,10 +829,7 @@ class Window(QWidget):
 
     def revoke_session(self):
         self.session_change += 1
-        control = self.engine.control
-        if control is not None:
-            control.disable()
-        QTimer.singleShot(0, self.deactivate)
+        self.deactivate(defer_ui=True)
 
     def nativeEvent(self, etype, msg):
         event = wintypes.MSG.from_address(int(msg))
@@ -883,10 +881,21 @@ class Window(QWidget):
                 elif self.state == "pause":
                     self.picker.scan_phones()
 
-    def deactivate(self):
-        if self.engine.enabled and not self.closing:
-            self.status("off", "화면 공유를 종료하는 중입니다.")
-            self.engine.change(False)
+    def deactivate(self, *, defer_ui=False):
+        if self.closing or not self.engine.enabled:
+            return
+        # Revoke input before returning to Windows, even inside a modal dialog.
+        self.engine.change(False)
+        generation = self.engine.generation
+
+        def show_stopping():
+            if generation == self.engine.generation and self.state in ("live", "loading"):
+                self.status("off", "화면 공유를 종료하는 중입니다.")
+
+        if defer_ui:
+            QTimer.singleShot(0, show_stopping)
+        else:
+            show_stopping()
 
     def closeEvent(self, event):
         if self.closing and not self.engine.thread.is_alive():

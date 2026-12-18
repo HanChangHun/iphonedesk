@@ -18,6 +18,7 @@ APP_MODULES = (
     "iphonedesk.commands.cli",
     "iphonedesk.commands.control",
     "iphonedesk.commands.local_pipe",
+    "iphonedesk.connection",
     "iphonedesk.device.clipboard",
     "iphonedesk.device.link",
     "iphonedesk.device.picture",

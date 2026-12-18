@@ -170,6 +170,27 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(wireless, "local_route", return_value=True))
         self.browser = self.enterContext(patch.object(wireless, "browse_remotepairing", return_value=[]))
 
+    async def test_picker_can_find_a_new_address_without_writing_or_opening_a_tunnel(self):
+        self.saved[PHONE] = HOST
+        self.browser.return_value = [answer(NEW)]
+        with (
+            patch.object(wireless, "usb_listing", return_value=({}, False)),
+            patch.object(wireless, "registered_phones", return_value={PHONE}),
+            patch.object(wireless, "allowed_phones", return_value={PHONE}),
+            patch.object(wireless, "matching_records", return_value={PHONE: "sample"}),
+            patch.object(wireless, "record_key", return_value=KEY),
+            patch.object(wifi_address, "resolve", return_value=None) as direct,
+            patch.object(wireless, "UserspaceRsdTunnel") as tunnel,
+            patch.object(wireless, "remember") as remember,
+        ):
+            phones, hint = await wireless.discover()
+        self.assertEqual(phones, [wireless.Phone(PHONE, wifi=True, ip=NEW)])
+        self.assertEqual(hint, "")
+        direct.assert_awaited_once_with(PHONE, HOST, KEY, LAN)
+        self.write.assert_not_called()
+        remember.assert_not_called()
+        tunnel.assert_not_called()
+
     async def test_single_unicast_query_has_no_identifier_or_key(self):
         loop = asyncio.get_running_loop()
         with (
@@ -357,7 +378,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
                 self.write.assert_called_once_with(PHONE, value)
                 self.write.reset_mock()
             engine.change(True, "address", PHONE, address=HOST)
-            verify.side_effect = lambda *a: engine.change(False)
+            verify.side_effect = lambda *args, **kwargs: engine.change(False)
             await engine.session(engine.generation)
             self.write.assert_not_called()
             with self.assertRaises(NotReady):
@@ -427,6 +448,17 @@ class PickerTests(WindowTestCase):
         with patch.object(desk.DeskDialog, "exec", switch):
             self.window.picker.edit_address()
         self.assertFalse(self.engine.enabled)
+
+    def test_lock_during_dialog_cancels_address_verification(self):
+        def lock(dialog):
+            dialog.address.setText(HOST)
+            self.window.revoke_session()
+            return desk.QDialog.DialogCode.Accepted
+
+        with patch.object(desk.DeskDialog, "exec", lock):
+            self.window.picker.edit_address()
+        self.assertFalse(self.engine.enabled)
+        self.assertFalse(self.window.picker.confirming)
 
     def test_address_error_survives_an_offline_scan(self):
         self.engine.transport = "address"

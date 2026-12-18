@@ -4,10 +4,12 @@ from iphonedesk.device import wireless
 from iphonedesk.device.link import DisplayService, NotReady, check_phone, find_phone, tunnel
 
 
-async def read_status(rsd, version):
+async def read_status(rsd, version, *, check=wireless.standalone):
+    check()
     if DisplayService.SERVICE_NAME not in rsd.peer_info["Services"]:
         raise NotReady("개발자 화면 서비스가 열려 있지 않아 상태를 확인할 수 없습니다.")
     async with DisplayService(rsd) as ds:
+        check()
         status = await ds.get_media_stream_server_status()
         running = status.get("running")
         sessions = status.get("sessions")
@@ -16,11 +18,14 @@ async def read_status(rsd, version):
         return {"ios": version, "running": running, "sessions": len(sessions)}
 
 
-async def probe(wifi=False, target=None):
+async def probe(wifi=False, target=None, *, check=wireless.standalone):
+    check()
     if wifi:
-        async with wireless.connect(target) as rsd:
-            return await read_status(rsd, rsd.product_version)
+        async with wireless.connect(target, check=check) as rsd:
+            return await read_status(rsd, rsd.product_version, check=check)
     serial = await find_phone(target)
+    check()
     version = await check_phone(serial)
+    check()
     async with tunnel(serial) as rsd:
-        return await read_status(rsd, version)
+        return await read_status(rsd, version, check=check)

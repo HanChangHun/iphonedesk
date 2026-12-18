@@ -214,7 +214,7 @@ class PipeTests(unittest.TestCase):
                 local_pipe.check_server(None)
 
 
-class FakePhone:
+class FakePhone(Mirror):
     def __init__(self):
         self.q = asyncio.Queue()
         self.s = NS(
@@ -236,8 +236,6 @@ class FakePhone:
         self.switcher = AsyncMock()
         self.key = AsyncMock()
         self.contact = asyncio.Event()
-
-    ensure_current = Mirror.ensure_current
 
     async def prepare_input(self, action):
         self.input_revision = self.cover.revision
@@ -704,7 +702,11 @@ class ControlMenuTests(unittest.TestCase):
                     self.assertIsNone(c.permission)
                     self.assertFalse(c.enabled)
                     self.assertTrue(listener.stop.is_set())
-                    later.assert_called_once_with(0, w.deactivate)
+                    self.assertFalse(e.enabled or e.running)
+                    later.assert_called_once()
+                    self.assertEqual(later.call_args.args[0], 0)
+                    later.call_args.args[1]()
+                    self.assertEqual(w.state, "off")
                 w.update_brand()
                 self.assertFalse(w.command_timer.isActive())
                 self.assertEqual(w.windowTitle(), "iPhone Desk")

@@ -361,6 +361,7 @@ def clip_revision(snapshot):
 class Mirror:
     receiver = None
     on_open = None
+    session_valid = None
     input_valid = None
     input_revision = None
     view_only = False
@@ -377,23 +378,32 @@ class Mirror:
         self.need_refresh = False
         self.last_input = 0.0
 
+    def ensure_session(self):
+        if self.closed or (self.session_valid is not None and not self.session_valid()):
+            raise NotReady("화면 공유 상태가 바뀌어 입력을 취소했습니다.")
+
     def ensure_current(self):
         """Recheck after awaiting HID or clipboard I/O. Releases are always allowed."""
-        if self.view_only or self.closed or (self.input_valid is not None and not self.input_valid()):
+        self.ensure_session()
+        if self.view_only or (self.input_valid is not None and not self.input_valid()):
             raise NotReady("화면 공유 상태가 바뀌어 입력을 취소했습니다.")
         if self.input_revision is not None and self.cover.revision != self.input_revision:
             raise NotReady("화면이 바뀌어 입력을 취소했습니다. 다시 시도하세요.")
 
     async def start(self):
         s = self.s
+        self.ensure_session()
         async with DisplayService(s._rsd) as ds:
+            self.ensure_session()
             status = await ds.get_media_stream_server_status()
             sessions = status.get("sessions")
             if not isinstance(sessions, list):
                 raise NotReady("기존 화면 공유 상태를 확인할 수 없습니다.")
             if sessions:
                 raise NotReady("다른 화면 공유 세션을 종료해 주세요.")
+        self.ensure_session()
         await s._resolve_display()
+        self.ensure_session()
         s._subscribers[self.q] = _SubState()
         if self.on_open:
             self.on_open()
@@ -406,6 +416,7 @@ class Mirror:
             # the reply so that close() can release the session on the phone.
             await quietly(starting, 3)
             raise
+        self.ensure_session()
         self.jobs = [
             asyncio.create_task(job())
             for job in (
@@ -416,6 +427,7 @@ class Mirror:
             )
         ]
         await asyncio.wait_for(s._stream_ready.wait(), 8)
+        self.ensure_session()
         # The first video packets arrive before the touchscreen is authorised.
         if not self.view_only:
             await self.attach_input()
@@ -438,7 +450,9 @@ class Mirror:
             raise NotReady("현재 연결은 입력 장치를 사용할 수 없습니다.")
         s = self.s
         loop = asyncio.get_running_loop()
+        self.ensure_session()
         await asyncio.sleep(max(0, s._stream_started_t + 0.78 - loop.time()))
+        self.ensure_session()
         await s._ensure_hid()
         self.last_input = loop.time()
         self.need_refresh = False

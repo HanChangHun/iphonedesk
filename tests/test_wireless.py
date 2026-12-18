@@ -3,7 +3,7 @@
 import asyncio
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 
 from iphonedesk.device import wireless
 from iphonedesk.device.link import NotReady, device_hash, find_phone
@@ -158,13 +158,13 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_inspect_only_selected_phone_without_stream(self):
         with (
-            patch("iphonedesk.engine.probe", return_value={"sessions": 0, "running": False}) as check,
+            patch("iphonedesk.connection.probe", return_value={"sessions": 0, "running": False}) as check,
             patch("iphonedesk.engine.Mirror") as media,
         ):
             e = Engine()
             e.change(True, "check_wifi", "selection")
             await e.session(e.generation)
-            check.assert_awaited_once_with(True, "selection")
+            check.assert_awaited_once_with(True, "selection", check=ANY)
             media.assert_not_called()
             self.assertIn("없습니다", e.reason)
 
@@ -182,7 +182,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             rsd.product_version = "27"
             rsd.get_value.return_value = "Test\nPhone"
             await e.session(e.generation)
-            wifi.assert_called_once_with(digest)
+            wifi.assert_called_once_with(digest, check=ANY)
             stream.assert_awaited_once_with(rsd, e.generation, "27")
             self.assertEqual(names, [(digest, "Test Phone")])
 
@@ -407,7 +407,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         e = Engine()
         e.change(True, "usb")
         with (
-            patch("iphonedesk.engine.find_phone", side_effect=NotReady("USB absent")),
+            patch("iphonedesk.connection.find_phone", side_effect=NotReady("USB absent")),
             patch("iphonedesk.device.wireless.connect") as wifi,
         ):
             with self.assertRaises(NotReady):
@@ -418,7 +418,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         e = Engine()
         e.change(True, "wifi")
         with (
-            patch("iphonedesk.engine.find_phone") as usb,
+            patch("iphonedesk.connection.find_phone") as usb,
             patch("iphonedesk.device.wireless.connect") as wifi,
             patch.object(e, "stream", side_effect=asyncio.CancelledError) as stream,
         ):

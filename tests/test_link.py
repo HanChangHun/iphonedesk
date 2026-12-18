@@ -96,7 +96,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_automatic_retry(self):
         with patch(
-            "iphonedesk.engine.find_phone", new_callable=AsyncMock, side_effect=NotReady("offline")
+            "iphonedesk.connection.find_phone", new_callable=AsyncMock, side_effect=NotReady("offline")
         ) as check:
             e = Engine()
             worker = asyncio.create_task(e.main())
@@ -391,12 +391,13 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(pb.set.await_count, 1)
 
     async def test_other_session_untouched(self):
-        fake = SimpleNamespace(s=SimpleNamespace(_rsd=None))
+        fake = object.__new__(Mirror)
+        fake.s = SimpleNamespace(_rsd=None)
         ctx = AsyncMock()
         ds = ctx.__aenter__.return_value
         ds.get_media_stream_server_status.return_value = {"running": True, "sessions": [{"connection": {}}]}
         with patch("iphonedesk.device.link.DisplayService", return_value=ctx), self.assertRaises(NotReady):
-            await Mirror.start(fake)
+            await fake.start()
         ds.stop_media_stream.assert_not_awaited()
 
 

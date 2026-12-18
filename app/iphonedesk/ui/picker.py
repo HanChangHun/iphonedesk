@@ -408,6 +408,24 @@ class PhonePicker(QWidget):
             action.style().unpolish(action)
             action.style().polish(action)
 
+    def _confirm(self, dialog):
+        """A nested event loop may process a Windows lock or another selection."""
+        session = self.win.session_change
+        generation = self.engine.generation
+        self.confirming = True
+        try:
+            return (
+                dialog.exec() == QDialog.DialogCode.Accepted
+                and session == self.win.session_change
+                and generation == self.engine.generation
+                and not self.win.closing
+                and not self.win.isMinimized()
+                and self.win.state == "pause"
+                and not self.engine.enabled
+            )
+        finally:
+            self.confirming = False
+
     def confirm_device(self, title, message, mode):
         phone = self.selected_phone()
         if self.win.state != "pause" or not phone or self.confirming or self.win.closing:
@@ -422,19 +440,9 @@ class PhonePicker(QWidget):
             device=device,
             accept={"register": "Wi-Fi 등록", "allow": "기기 추가", "forget": "목록에서 빼기"}[mode],
         )
-        self.confirming = True
-        try:
-            result = dialog.exec()
-        finally:
-            self.confirming = False
-            dialog.deleteLater()
-        if (
-            result != QDialog.DialogCode.Accepted
-            or self.selected_phone() != phone
-            or self.win.closing
-            or self.win.isMinimized()
-            or self.win.state != "pause"
-        ):
+        approved = self._confirm(dialog)
+        dialog.deleteLater()
+        if not approved or self.selected_phone() != phone:
             return
         if mode != "forget":
             self.win.toggle(mode)
@@ -481,20 +489,12 @@ class PhonePicker(QWidget):
             saved=bool(saved),
             accept="확인 후 저장",
         )
-        self.confirming = True
-        try:
-            result = dialog.exec()
-            value = dialog.address.text().strip()
-        finally:
-            self.confirming = False
-            dialog.deleteLater()
+        approved = self._confirm(dialog)
+        value = dialog.address.text().strip()
+        dialog.deleteLater()
         current = self.selected_phone()
         if (
-            result != QDialog.DialogCode.Accepted
-            or self.win.closing
-            or self.win.isMinimized()
-            or self.win.state != "pause"
-            or self.engine.enabled
+            not approved
             or not current
             or current.digest != phone.digest
             or not current.allowed

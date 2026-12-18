@@ -25,7 +25,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 | Area | Tests |
 | --- | --- |
 | Desktop | [Window and input](../tests/test_desk.py), [device picker and view-only mode](../tests/test_picker.py), [taskbar](../tests/test_taskbar.py) |
-| Connections | [USB and CoreDevice](../tests/test_link.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py) |
+| Connections | [USB and CoreDevice](../tests/test_link.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py), [late replies and session changes](../tests/test_sessions.py) |
 | Sharing | [Queues and recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
 | Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py) |
 
@@ -129,13 +129,14 @@ For a manual check, open [app/iPhoneDesk.cmd](../app/iPhoneDesk.cmd). Try a tap 
 - [picker.py](../app/iphonedesk/ui/picker.py) handles device selection, Wi-Fi rediscovery and registration prompts.
 - [widgets.py](../app/iphonedesk/ui/widgets.py) contains the device list, setup steps, title bar and dialogs. [style.py](../app/iphonedesk/ui/style.py) defines the icons, palette and Qt style sheet.
 - [keyboard.py](../app/iphonedesk/ui/keyboard.py) maps Windows keys and handles IME composition. [screen.py](../app/iphonedesk/ui/screen.py) paints frames and maps mouse and wheel events to iPhone gestures.
+- [connection.py](../app/iphonedesk/connection.py) resolves one selection at a time. A cancellation, device switch or Windows session lock invalidates late replies. The worker closes the old tunnel before accepting the next request.
 - [engine.py](../app/iphonedesk/engine.py) owns the connection worker, orders input and schedules video recovery.
 - [picture.py](../app/iphonedesk/device/picture.py) decodes HEVC, detects padding, scales frames to physical pixels and tracks motion for detail refresh.
 - [cli.py](../app/iphonedesk/commands/cli.py) implements CLI and MCP over stdio. Within the current Windows logon, [local_pipe.py](../app/iphonedesk/commands/local_pipe.py) verifies a signature over a fresh challenge, process ID, client mode and command body on every request. [control.py](../app/iphonedesk/commands/control.py) checks the approved client, grant, five-minute deadline, session, frame and one-use view before queuing an action. Tests use randomized pipe names and a fake phone.
 - [clipboard.py](../app/iphonedesk/device/clipboard.py) reads PC content on explicit commands and listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
 - [link.py](../app/iphonedesk/device/link.py) manages the USB connection, display service, input and pasteboard.
 - [wifi_address.py](../app/iphonedesk/device/wifi_address.py) keeps optional local IPv4 addresses per phone. A unicast DNS-SD query runs alongside multicast discovery. It asks for one service on the selected subnet and checks the reply against the local pairing record. Tests cover missing replies, changed addresses, unrelated responders, cancellation and private settings.
-- [wireless.py](../app/iphonedesk/device/wireless.py) lists trusted USB phones and checks Bonjour advertisements against local registrations. Discovery does not start a screen stream. It checks the local route and device identity before starting a Wi-Fi session. It excludes the iPhone USB tether and never falls back to USB.
+- [wireless.py](../app/iphonedesk/device/wireless.py) lists trusted USB phones and checks Bonjour advertisements against local registrations. Listing phones leaves saved addresses untouched and opens no tunnels. It checks the local route and device identity before starting a Wi-Fi session. It excludes the iPhone USB tether and never falls back to USB.
 
 The app relies on internal APIs in [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1). Test any version change on hardware. Other dependencies include [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/) and [Pillow](https://python-pillow.org/).
 

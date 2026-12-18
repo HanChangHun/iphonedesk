@@ -613,8 +613,9 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         cleared = []
         e.share_pending.connect(lambda key, pending: cleared.append((key, pending)))
         for active, count in ((True, 2), (True, 0), (False, 0)):
-            with patch("iphonedesk.engine.probe", return_value={"sessions": count, "running": active}):
-                await e.inspect(e.generation, True)
+            with patch("iphonedesk.connection.probe", return_value={"sessions": count, "running": active}):
+                e.change(True, "check_wifi", e.target)
+                await e.session(e.generation)
             if active:
                 self.assertFalse(cleared)
         self.assertEqual(cleared, [(e.target, False)])

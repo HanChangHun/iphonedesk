@@ -25,7 +25,7 @@ Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소
 | 검사 대상 | 테스트 |
 | --- | --- |
 | Windows 화면 | [창과 입력](../tests/test_desk.py), [기기 선택과 보기 전용](../tests/test_picker.py), [작업 표시줄](../tests/test_taskbar.py) |
-| 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py) |
+| 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py), [늦은 응답과 연결 변경](../tests/test_sessions.py) |
 | 화면 공유 | [입력 대기열과 연결 복구](../tests/test_stability.py), [화질](../tests/test_picture.py), [클립보드 전송](../tests/test_clipboard.py), [로컬 명령](../tests/test_commands.py) |
 | 배포 | [설치와 배포 파일 구성](../tests/test_setup.py), [업데이트](../tests/test_updates.py) |
 
@@ -129,13 +129,14 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 - [picker.py](../app/iphonedesk/ui/picker.py)는 기기 선택 화면, Wi-Fi 재탐색과 등록 확인을 담당합니다.
 - [widgets.py](../app/iphonedesk/ui/widgets.py)는 기기 목록, 첫 연결 안내, 제목 표시줄과 대화 상자를 구성합니다. [style.py](../app/iphonedesk/ui/style.py)는 아이콘, 색상과 Qt 스타일을 정의합니다.
 - [keyboard.py](../app/iphonedesk/ui/keyboard.py)는 Windows 키 입력과 한글 조합을 처리합니다. [screen.py](../app/iphonedesk/ui/screen.py)는 화면을 그리고 마우스와 휠 입력을 iPhone 제스처로 변환합니다.
+- [connection.py](../app/iphonedesk/connection.py)는 사용자가 선택한 기기와 연결 방식에 맞춰 연결을 준비합니다. 사용자가 연결을 취소하거나 기기를 바꾸거나 Windows가 잠기면 늦게 온 응답을 무시합니다. 이전 터널을 닫은 뒤 다음 요청을 처리합니다.
 - [engine.py](../app/iphonedesk/engine.py)는 기기 연결, 입력 순서와 영상 복구 요청을 관리합니다.
 - [picture.py](../app/iphonedesk/device/picture.py)는 HEVC 영상을 디코딩하고 여백을 찾아 모니터 픽셀에 맞게 크기를 조절합니다. 움직임이 멎은 뒤 새 화면을 요청할 시점도 계산합니다.
 - [cli.py](../app/iphonedesk/commands/cli.py)는 CLI와 표준 입출력 기반 MCP를 제공합니다. [local_pipe.py](../app/iphonedesk/commands/local_pipe.py)는 현재 로그인 세션 안에서 새 난수, 프로세스 ID, 클라이언트 종류와 요청 본문에 대한 서명을 매번 확인합니다. [control.py](../app/iphonedesk/commands/control.py)는 사용자가 승인한 도구와 권한, 5분 제한, 공유 상태, 영상과 일회용 화면 ID를 검사합니다. 조작은 기존 입력 대기열을 거칩니다. 테스트에는 임의의 파이프 이름과 모의 기기를 사용합니다.
 - [clipboard.py](../app/iphonedesk/device/clipboard.py)는 사용자가 복사나 붙여넣기를 실행할 때 PC 클립보드를 읽고, 자동 복사를 켠 기기의 새 복사 알림을 처리합니다. PC 입력 중 앱이 바꾼 내용은 건너뛰고, Windows 클립보드가 전송 도중 바뀌면 덮어쓰지 않습니다.
 - [link.py](../app/iphonedesk/device/link.py)는 USB 연결, 화면 공유, 입력과 클립보드 전송을 담당합니다.
 - [wifi_address.py](../app/iphonedesk/device/wifi_address.py)는 사용자가 지정한 사설 IPv4 주소를 기기별로 저장합니다. 멀티캐스트 자동 검색과 함께 저장한 주소에 DNS-SD 질의를 보내고, 응답을 페어링 기록과 대조합니다. 응답 누락, 주소 변경, 다른 기기의 응답, 검색 취소, 설정 분리를 검사합니다.
-- [wireless.py](../app/iphonedesk/device/wireless.py)는 USB로 신뢰한 iPhone과 무선으로 등록한 기기를 찾습니다. 목록을 조회할 때는 화면을 공유하지 않습니다. Wi-Fi로 연결할 때는 Bonjour 응답과 네트워크 경로, 기기 식별자를 확인합니다. USB 테더링을 제외하며 USB로 자동 전환하지 않습니다.
+- [wireless.py](../app/iphonedesk/device/wireless.py)는 USB로 신뢰한 iPhone과 무선으로 등록한 기기를 찾습니다. 목록을 조회할 때는 저장한 주소를 바꾸거나 터널을 열지 않습니다. Wi-Fi로 연결할 때는 Bonjour 응답과 네트워크 경로, 기기 식별자를 확인합니다. USB 테더링을 제외하며 USB로 자동 전환하지 않습니다.
 
 [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1)의 내부 API를 사용하므로 버전을 바꿀 때는 실제 기기에서 확인하세요. 주요 의존성은 [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/), [Pillow](https://python-pillow.org/)입니다.
 

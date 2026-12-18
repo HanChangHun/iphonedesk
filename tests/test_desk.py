@@ -48,6 +48,7 @@ class CoreTests(unittest.TestCase):
             "개가 있습니다. iPhone에서 연결 기록을 확인하세요.",
         }
         for file in (
+            "iphonedesk/connection.py",
             "iphonedesk/device/clipboard.py",
             "iphonedesk/device/link.py",
             "iphonedesk/device/probe.py",

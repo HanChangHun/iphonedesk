@@ -9,21 +9,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 import av
 from pymobiledevice3.exceptions import PyMobileDevice3Exception
-from pymobiledevice3.remote.core_device.display_service import (
-    DisplayService,
-    is_media_in_use_error,
-)
-from pymobiledevice3.services.cryptexd import CryptexdService
-from pymobiledevice3.services.mobile_image_mounter import auto_mount
+from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
 from pymobiledevice3.services.power_assertion import PowerAssertionService
 from PySide6.QtCore import QObject, Signal
 
 from iphonedesk.commands.control import Commands
+from iphonedesk.connection import ConnectionAttempt
 from iphonedesk.device import wireless
 from iphonedesk.device.clipboard import Receiver
-from iphonedesk.device.link import VIDEO_QUEUE_SIZE, Mirror, NotReady, check_phone, find_phone, tunnel
+from iphonedesk.device.link import VIDEO_QUEUE_SIZE, Mirror, NotReady
 from iphonedesk.device.picture import DetailRefresh, Render
-from iphonedesk.device.probe import probe
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."
@@ -114,7 +109,7 @@ class IdleFrame:
 
 
 class Engine(QObject):
-    status = Signal(str, str)
+    status = Signal(int, str, str)
     usb_ready = Signal(int, object)
     discovered = Signal(int, object, str)
     verified_name = Signal(str, str)
@@ -136,6 +131,9 @@ class Engine(QObject):
         self.frame_time = 0.0
         self.idle_frame = None
         self.closing = False
+        # Only hold this lock for synchronous state changes shared with Qt.
+        # Never hold it across I/O, signal emission or command listener shutdown.
+        self._selection_lock = threading.Lock()
         self.generation = 0
         self.running = False
         self.frames = deque(maxlen=1)
@@ -152,33 +150,39 @@ class Engine(QObject):
         self.receive_token = None
         self.scan_task = None
         self.thread = threading.Thread(target=self.run, name="iPhone Desk", daemon=True)
-        self.stop = None
+        self.wakeup = None
         self.last_status = None
         self.reason = ""
 
-    def say(self, state, message):
-        if (state, message) != self.last_status:
-            self.status.emit(state, message)
-            self.last_status = state, message
+    def current(self, gen):
+        return gen == self.generation and self.enabled and not self.closing
+
+    def say(self, state, message, gen=None):
+        status = (self.generation if gen is None else gen, state, message)
+        if status != self.last_status:
+            self.last_status = status
+            self.status.emit(*status)
 
     def change(self, enabled, transport=None, target=None, *, view_only=False, address=None):
-        if self.control is not None:
-            self.control.disable()
-        self.address = address
-        if enabled:
-            self.target = target
-            self.view_only = bool(view_only)
-        if transport is not None:
-            self.transport = transport
-        self.generation += 1
-        self.receive_token = None
-        self.enabled = enabled
-        self.reason = ""
-        self.running = False
-        self.frames.clear()
-        if self.stop is not None and self.loop and not self.loop.is_closed():
+        with self._selection_lock:
+            self.generation += 1
+            self.running = False
+            self.receive_token = None
+            self.frames.clear()
+            self.reason = ""
+            self.address = address
+            self.enabled = enabled
+            if enabled:
+                self.target = target
+                self.view_only = bool(view_only)
+            if transport is not None:
+                self.transport = transport
+            control = self.control
+        if control is not None:
+            control.disable()
+        if self.wakeup is not None and self.loop and not self.loop.is_closed():
             with contextlib.suppress(RuntimeError):
-                self.loop.call_soon_threadsafe(self.stop.set)
+                self.loop.call_soon_threadsafe(self.wakeup.set)
 
     def set_receiving(self, enabled):
         # A new token revokes any queued result from an earlier opt-in, even on the same phone.
@@ -193,13 +197,7 @@ class Engine(QObject):
                 loop.call_soon_threadsafe(receiver.changed.set)
 
     def receiving(self, gen):
-        if (
-            gen == self.generation
-            and self.enabled
-            and self.running
-            and not self.view_only
-            and not self.closing
-        ):
+        if self.current(gen) and self.running and not self.view_only:
             return self.receive_token
         return None
 
@@ -525,7 +523,7 @@ class Engine(QObject):
                 if not self.running:
                     self.running = True
                     transport = "Wi-Fi" if self.transport == "wifi" else "USB"
-                    self.say("live", transport + "  ·  iOS " + version)
+                    self.say("live", transport + "  ·  iOS " + version, gen)
 
     async def awake(self, rsd):
         while True:
@@ -541,7 +539,10 @@ class Engine(QObject):
                 await asyncio.sleep(15)
 
     async def stream(self, rsd, gen, version):
+        if not self.current(gen):
+            return
         m = Mirror(rsd)
+        m.session_valid = lambda: self.current(gen)
         m.view_only = self.view_only
         target = self.target
         if target:
@@ -555,9 +556,10 @@ class Engine(QObject):
                 "보기 전용으로 연결하는 중입니다."
                 if self.view_only
                 else "화면과 터치 입력을 연결하는 중입니다.",
+                gen,
             )
             await asyncio.wait_for(m.start(), 16)
-            if gen != self.generation or not self.enabled or self.closing:
+            if not self.current(gen):
                 return
             self.pending.clear()
             self.available = asyncio.Event()
@@ -584,7 +586,7 @@ class Engine(QObject):
             self.idle_frame = None
             self.frames.clear()
             self.discard_pending()
-            self.say("off", "연결을 종료하는 중입니다.")
+            self.say("off", "연결을 종료하는 중입니다.", gen)
             for task in tasks:
                 task.cancel()
 
@@ -592,7 +594,9 @@ class Engine(QObject):
                 await asyncio.gather(*tasks, return_exceptions=True)
                 released = await m.close()
                 if released is False and not self.closing:
-                    self.reason = STOP_UNCONFIRMED
+                    with self._selection_lock:
+                        if self.current(gen) or (not self.enabled and target == self.target):
+                            self.reason = STOP_UNCONFIRMED
                 elif released and target and m.owned:
                     self.share_pending.emit(target, False)
 
@@ -633,121 +637,67 @@ class Engine(QObject):
         if self.generation == gen and not self.enabled and not self.closing:
             self.discovered.emit(gen, phones, hint)
 
-    async def inspect(self, gen, wifi):
-        self.say("loading", "화면 공유 상태를 확인하고 있습니다.")
-        info = await asyncio.wait_for(probe(wifi, self.target), 20)
-        if self.generation != gen:
-            return
-        if info["sessions"]:
-            message = (
-                "활성 미디어 세션 "
-                + str(info["sessions"])
-                + "개가 있습니다. iPhone에서 연결 기록을 확인하세요."
-            )
-        elif info["running"]:
-            message = "화면 서비스가 실행 중입니다. iPhone에서 연결 기록을 확인하세요."
-        else:
-            message = "현재 기기 허브 화면 공유가 없습니다."
-            if self.target:
-                self.share_pending.emit(self.target, False)
-        self.reason = time.strftime("%H:%M:%S") + "  ·  " + message
-
     async def session(self, gen):
-        if self.transport in ("check_usb", "check_wifi"):
-            await self.inspect(gen, self.transport == "check_wifi")
-            return
-        if self.transport == "address":
-            target, value = self.target, self.address
-            self.say("loading", "IP 주소를 확인하고 있습니다.")
-            await wireless.verify_address(target, value)
-            if self.generation == gen and self.enabled and not self.closing:
-                wireless.save_address(target, value)
-                self.reason = (
-                    "이 PC에 주소를 저장했습니다. Wi-Fi 연결을 누르세요."
-                    if value
-                    else "저장한 주소를 지웠습니다. 자동 검색은 계속됩니다."
-                )
-            return
-        if self.transport == "allow":
-            self.say("loading", "USB로 연결한 iPhone을 확인하고 있습니다.")
-            await asyncio.wait_for(wireless.add_usb(self.target), 7)
-            if self.generation == gen:
-                self.reason = "iPhone을 추가했습니다. 연결 방식을 선택하세요."
-            return
-        if self.transport == "register":
-            self.say("loading", "USB로 연결한 iPhone을 Wi-Fi에 등록하고 있습니다.")
-            name = await asyncio.wait_for(wireless.register(self.target), 30)
-            if self.generation == gen:
-                if name:
-                    self.verified_name.emit(self.target, name)
-                self.reason = "등록했습니다. 이제 Wi-Fi로 연결할 수 있습니다."
-                self.transport = "wifi"
-            return
-        if self.transport == "wifi":
-            self.say("loading", "선택한 iPhone의 Wi-Fi 연결을 확인하고 있습니다.")
-            async with wireless.connect(self.target) as rsd:
-                # Only read the user-facing name after the selected peer has authenticated.
-                if self.target:
-                    with contextlib.suppress(Exception):
-                        name = wireless.display_name(
-                            await asyncio.wait_for(rsd.get_value(key="DeviceName"), 1)
-                        )
-                        if name and gen == self.generation:
-                            self.verified_name.emit(self.target, name)
-                await self.stream(rsd, gen, rsd.product_version)
-            return
-        serial = await asyncio.wait_for(find_phone(self.target), 4)
-        self.say("loading", "iPhone에 연결하는 중입니다.")
-        version = await asyncio.wait_for(check_phone(serial), 6)
-        for attempt in range(2):
-            conn = tunnel(serial)
-            try:
-                rsd = await asyncio.wait_for(conn.aopen(), 10)
-                if DisplayService.SERVICE_NAME not in rsd.peer_info["Services"]:
-                    if attempt or await CryptexdService(rsd)._installed_ddi() is not None:
-                        raise NotReady("개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.")
-                    self.say("loading", "Apple 개발자 이미지를 준비하고 있습니다.")
-                    await asyncio.wait_for(auto_mount(rsd, replace=False), 60)
-                    await asyncio.sleep(1)
-                    continue
-                await self.stream(rsd, gen, version)
-                return
-            finally:
-                with contextlib.suppress(Exception):
-                    await asyncio.wait_for(conn.aclose(), 4)
+        with self._selection_lock:
+            request = ConnectionAttempt(self, gen)
+        message = await request.run()
+        if message:
+            with self._selection_lock:
+                if self.current(gen):
+                    self.reason = message
+                    if request.transport == "register":
+                        self.transport = "wifi"
 
-    async def main(self):
-        self.stop = asyncio.Event()
-        self.loop = asyncio.get_running_loop()
-        while not self.closing:
-            self.stop.clear()
-            if not self.enabled:
-                self.last_status = None
-                self.say("pause", self.reason or READY)
-                await self.stop.wait()
-                if self.scan_task is not None:
-                    self.scan_task.cancel()
-                    await asyncio.gather(self.scan_task, return_exceptions=True)
-                    self.scan_task = None
-                continue
-            gen = self.generation
-            session = asyncio.create_task(self.session(gen))
-            stopper = asyncio.create_task(self.stop.wait())
-            done, _ = await asyncio.wait([session, stopper], return_when=asyncio.FIRST_COMPLETED)
-            if stopper in done:
-                if not session.done():
-                    session.cancel()
-                await asyncio.gather(session, return_exceptions=True)
-                continue
-            stopper.cancel()
-            await asyncio.gather(stopper, return_exceptions=True)
-            try:
+    async def _wait_for_change(self, gen):
+        # A delayed call_soon_threadsafe from an older selection can wake the
+        # worker after the new one has started. Only the generation is authoritative.
+        while gen == self.generation and not self.closing:
+            await self.wakeup.wait()
+            self.wakeup.clear()
+
+    async def _wait_at_picker(self, gen):
+        self.last_status = None
+        self.say("pause", self.reason or READY, gen)
+        try:
+            await self._wait_for_change(gen)
+        finally:
+            if self.scan_task is not None:
+                self.scan_task.cancel()
+                await asyncio.gather(self.scan_task, return_exceptions=True)
+                self.scan_task = None
+
+    async def _run_session(self, gen):
+        failure = None
+        session = asyncio.create_task(self.session(gen))
+        changed = asyncio.create_task(self._wait_for_change(gen))
+        try:
+            done, _ = await asyncio.wait((session, changed), return_when=asyncio.FIRST_COMPLETED)
+            if session in done and self.current(gen):
                 await session
-            except Exception as exc:  # noqa: BLE001 - report failures at the session boundary without device data
-                if self.generation == gen and not self.reason:
-                    self.reason = status_for(exc, self.transport)
+        except Exception as exc:  # noqa: BLE001 - show only sanitized session failures
+            if self.current(gen):
+                failure = status_for(exc, self.transport)
+        finally:
+            # Even cancellation of the worker itself must drain the tunnel and stream.
+            session.cancel()
+            changed.cancel()
+            await asyncio.gather(session, changed, return_exceptions=True)
+        with self._selection_lock:
             if self.generation == gen:
                 self.enabled = False
+                if failure and not self.reason:
+                    self.reason = failure
+
+    async def main(self):
+        self.wakeup = asyncio.Event()
+        self.loop = asyncio.get_running_loop()
+        while not self.closing:
+            with self._selection_lock:
+                gen, enabled = self.generation, self.enabled
+            if enabled:
+                await self._run_session(gen)
+            else:
+                await self._wait_at_picker(gen)
 
     def run(self):
         try:

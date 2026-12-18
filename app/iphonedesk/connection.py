@@ -1,0 +1,135 @@
+"""Resolve one user selection and hand its authenticated tunnel to the streaming worker."""
+
+import asyncio
+import contextlib
+import time
+
+from pymobiledevice3.services.cryptexd import CryptexdService
+from pymobiledevice3.services.mobile_image_mounter import auto_mount
+
+from iphonedesk.device import wireless
+from iphonedesk.device.link import DisplayService, NotReady, check_phone, find_phone, tunnel
+from iphonedesk.device.probe import probe
+
+
+class _Superseded(Exception):
+    """The window changed its selection while a device operation was pending."""
+
+
+class ConnectionAttempt:
+    """Keep a request's target and transport fixed even when its reply arrives late."""
+
+    def __init__(self, engine, generation):
+        self.engine = engine
+        self.generation = generation
+        self.target = engine.target
+        self.transport = engine.transport
+        self.address = engine.address
+
+    def check(self):
+        # The Qt thread can revoke a request before asyncio delivers cancellation.
+        if not self.engine.current(self.generation):
+            raise _Superseded
+
+    def loading(self, message):
+        self.check()
+        self.engine.say("loading", message, self.generation)
+
+    async def run(self):
+        try:
+            self.check()
+            if self.transport in ("check_usb", "check_wifi"):
+                return await self.inspect()
+            elif self.transport == "address":
+                return await self.set_address()
+            elif self.transport == "allow":
+                self.loading("USB로 연결한 iPhone을 확인하고 있습니다.")
+                await asyncio.wait_for(wireless.add_usb(self.target, check=self.check), 7)
+                self.check()
+                return "iPhone을 추가했습니다. 연결 방식을 선택하세요."
+            elif self.transport == "register":
+                return await self.register()
+            elif self.transport == "wifi":
+                await self.wifi()
+            elif self.transport == "usb":
+                await self.usb()
+            else:
+                raise ValueError("Unknown connection request")
+        except _Superseded:
+            # The context managers have released the old request's resources.
+            return
+
+    async def inspect(self):
+        self.loading("화면 공유 상태를 확인하고 있습니다.")
+        wifi = self.transport == "check_wifi"
+        info = await asyncio.wait_for(probe(wifi, self.target, check=self.check), 20)
+        self.check()
+        if info["sessions"]:
+            message = (
+                "활성 미디어 세션 "
+                + str(info["sessions"])
+                + "개가 있습니다. iPhone에서 연결 기록을 확인하세요."
+            )
+        elif info["running"]:
+            message = "화면 서비스가 실행 중입니다. iPhone에서 연결 기록을 확인하세요."
+        else:
+            message = "현재 기기 허브 화면 공유가 없습니다."
+            if self.target:
+                self.engine.share_pending.emit(self.target, False)
+        return time.strftime("%H:%M:%S") + "  ·  " + message
+
+    async def set_address(self):
+        self.loading("IP 주소를 확인하고 있습니다.")
+        await wireless.verify_address(self.target, self.address, check=self.check)
+        self.check()
+        wireless.save_address(self.target, self.address)
+        return (
+            "이 PC에 주소를 저장했습니다. Wi-Fi 연결을 누르세요."
+            if self.address
+            else "저장한 주소를 지웠습니다. 자동 검색은 계속됩니다."
+        )
+
+    async def register(self):
+        self.loading("USB로 연결한 iPhone을 Wi-Fi에 등록하고 있습니다.")
+        name = await asyncio.wait_for(wireless.register(self.target, check=self.check), 30)
+        self.check()
+        if name:
+            self.engine.verified_name.emit(self.target, name)
+        return "등록했습니다. 이제 Wi-Fi로 연결할 수 있습니다."
+
+    async def wifi(self):
+        self.loading("선택한 iPhone의 Wi-Fi 연결을 확인하고 있습니다.")
+        async with wireless.connect(self.target, check=self.check) as rsd:
+            self.check()
+            # A label is optional. Identity comes from the authenticated tunnel.
+            if self.target:
+                name = ""
+                with contextlib.suppress(Exception):
+                    name = wireless.display_name(await asyncio.wait_for(rsd.get_value(key="DeviceName"), 1))
+                self.check()
+                if name:
+                    self.engine.verified_name.emit(self.target, name)
+            await self.engine.stream(rsd, self.generation, rsd.product_version)
+
+    async def usb(self):
+        serial = await asyncio.wait_for(find_phone(self.target), 4)
+        self.loading("iPhone에 연결하는 중입니다.")
+        version = await asyncio.wait_for(check_phone(serial), 6)
+        for attempt in range(2):
+            self.check()
+            conn = tunnel(serial)
+            try:
+                rsd = await asyncio.wait_for(conn.aopen(), 10)
+                self.check()
+                if DisplayService.SERVICE_NAME in rsd.peer_info["Services"]:
+                    await self.engine.stream(rsd, self.generation, version)
+                    return
+                if attempt or await CryptexdService(rsd)._installed_ddi() is not None:
+                    raise NotReady("개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.")
+                self.loading("Apple 개발자 이미지를 준비하고 있습니다.")
+                await asyncio.wait_for(auto_mount(rsd, replace=False), 60)
+                self.check()
+                await asyncio.sleep(1)
+            finally:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(conn.aclose(), 4)

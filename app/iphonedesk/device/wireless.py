@@ -99,7 +99,11 @@ def selected_phone(target=None):
     return choose(matching_records(registered_phones()), target, SETUP_REQUIRED)
 
 
-async def verify_address(target, value):
+def standalone():
+    """Standalone tools have no window selection that can supersede their request."""
+
+
+async def verify_address(target, value, *, check=standalone):
     """Only check the selected phone's service. Do not pair, open a tunnel or start sharing."""
     if not target or not isinstance(value, str):
         raise NotReady("기기 목록을 새로고침해 주세요.")
@@ -113,6 +117,7 @@ async def verify_address(target, value):
         raise NotReady("이 PC와 같은 네트워크에 있는 iPhone의 IP 주소를 입력하세요.")
     key = record_key(serial)
     for _ in range(2):
+        check()
         if await wifi_address.resolve(target, value, key, routes):
             return
     raise NotReady("이 주소에서 등록한 iPhone을 확인하지 못했습니다. 주소와 Wi-Fi를 확인하세요.")
@@ -185,32 +190,41 @@ async def usb_name(serial):
         return display_name(ld.all_values.get("DeviceName")) or display_name(ld.display_name)
 
 
-async def add_usb(target):
+async def add_usb(target, *, check=standalone):
     """Expand an existing allowlist only after the user approves this specific USB device."""
     if allowed_phones() is None or not target:
         raise NotReady("기기 목록을 새로고침해 주세요.")
     serial = choose(await usb_devices(), target, "추가할 iPhone을 USB로 연결해 주세요.")
+    check()
     await usb_name(serial)
+    check()
     remember(TARGET, target)
 
 
-async def register(target=None):
+async def register(target=None, *, check=standalone):
     """Pair only during an explicit request, with an already trusted USB device."""
+    check()
     serial = await find_phone(target)
+    check()
     await check_phone(serial)
+    check()
     async with await create_using_usbmux(serial=serial, connection_type="USB", autopair=False) as ld:
         if ld.udid != serial or not ld.paired or not str(ld.product_type).startswith("iPhone"):
             raise NotReady("USB로 연결한 iPhone과 신뢰 상태를 확인해 주세요.")
         name = display_name(ld.all_values.get("DeviceName")) or display_name(ld.display_name)
+        check()
         service = await RemotePairingLockdownService.create(ld)
         try:
+            check()
             await service.connect(autopair=True)
         except RemotePairingCompletedError:
             # A successful new registration closes its control channel.
             pass
         finally:
             await service.close()
+    check()
     record_key(serial)
+    check()
     remember(WIFI_TARGET, device_hash(serial), wifi=True)
     return name
 
@@ -424,11 +438,13 @@ async def discover(on_usb=None):
 
 
 @contextlib.asynccontextmanager
-async def connect(target=None):
+async def connect(target=None, *, check=standalone):
     """Select one pre-paired phone. Never substitute a USB or unrelated network device."""
+    check()
     serial = selected_phone(target)
     async with contextlib.aclosing(addresses(serial)) as candidates:
         async for address in candidates:
+            check()
             conn = UserspaceRsdTunnel(
                 serial=serial,
                 autopair=False,
@@ -440,7 +456,9 @@ async def connect(target=None):
                 try:
                     rsd = await asyncio.wait_for(conn.aopen(), 7)
                 except (OSError, asyncio.IncompleteReadError, PyMobileDevice3Exception):
+                    check()
                     continue
+                check()
                 if rsd.udid != serial or not str(rsd.product_type).startswith("iPhone"):
                     raise NotReady("등록한 iPhone과 달라서 Wi-Fi 연결을 중단했습니다.")
                 supported_version(rsd.product_version)
@@ -449,6 +467,7 @@ async def connect(target=None):
                 if DisplayService.SERVICE_NAME not in rsd.peer_info["Services"]:
                     raise NotReady("개발자 모드를 확인하고 USB로 한 번 연결한 뒤 다시 시도해 주세요.")
                 await candidates.aclose()
+                check()
                 update_saved_address(serial, address[0])
                 yield rsd
                 return

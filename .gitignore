@@ -31,6 +31,7 @@
 !/app/iphonedesk/
 /app/iphonedesk/*
 !/app/iphonedesk/__init__.py
+!/app/iphonedesk/connection.py
 !/app/iphonedesk/engine.py
 !/app/iphonedesk/update_key.py
 !/app/iphonedesk/updates.py
@@ -74,6 +75,7 @@
 !/tests/test_link.py
 !/tests/test_picker.py
 !/tests/test_picture.py
+!/tests/test_sessions.py
 !/tests/test_setup.py
 !/tests/test_stability.py
 !/tests/test_taskbar.py
