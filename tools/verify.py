@@ -26,34 +26,19 @@ def main():
         raise RuntimeError("Expected a portable runtime")
     if not sys.flags.isolated and support.ROOT != ROOT:
         raise RuntimeError("Expected the application in this checkout")
-    for name in support.APP_MODULES:
+    for name, relative_path in support.app_sources().items():
         module = import_module(name)
-        if Path(module.__file__).resolve().parent != support.ROOT:
+        if Path(module.__file__).resolve() != support.ROOT / relative_path:
             raise RuntimeError(f"Mixed application directories: {name}")
 
-    import wifi_address
+    from iphonedesk.device import wifi_address
 
     flags = ["-I"] if support.PORTABLE else []
     python = [sys.executable, *flags, "-B", "-X", "utf8"]
     subprocess.run([*python, str(support.ROOT / "selfcheck.py")], check=True, timeout=180)
     if support.PORTABLE:
         sys.path.append(str(ROOT))
-    tests = unittest.defaultTestLoader.loadTestsFromNames(
-        [
-            "test_desk",
-            "test_link",
-            "test_picker",
-            "test_wireless",
-            "test_stability",
-            "test_clipboard",
-            "test_wifi_address",
-            "test_picture",
-            "test_commands",
-            "test_taskbar",
-            "test_updates",
-            "test_setup",
-        ]
-    )
+    tests = unittest.defaultTestLoader.discover(str(ROOT / "tests"), top_level_dir=str(ROOT))
     # A portable test run shares an installation with the user's desktop app.
     # Never read or modify the real per-phone address preferences.
     with (

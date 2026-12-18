@@ -12,10 +12,10 @@ from av.video.reformatter import VideoReformatter
 from PySide6.QtCore import QBuffer, QIODevice
 from PySide6.QtGui import QImage, QTransform
 
-import local_pipe
-from deskctl import validate
-from link import NotReady, hid
-from picture import Picture, fit, scale_rgb
+from iphonedesk.commands import local_pipe
+from iphonedesk.commands.cli import validate
+from iphonedesk.device.link import NotReady, hid
+from iphonedesk.device.picture import Picture, fit, scale_rgb
 
 BLOCKED = "Phone unavailable. Check sharing, lock state and the incoming video."
 STALE = "Screen changed or view expired. Read the screen again before acting."

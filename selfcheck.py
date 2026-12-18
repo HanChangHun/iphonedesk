@@ -67,7 +67,7 @@ def check_manifest(base):
 
 
 def check_video():
-    from picture import Render
+    from iphonedesk.device.picture import Render
 
     image, width, height, rotation = Render().draw([b"\0\0\0\0\2" + SAMPLE], (128, 96), 0)
     if (width, height, rotation, image.format.name) != (128, 96, 0, "bgra"):
@@ -84,15 +84,16 @@ def check_ui():
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
-    import desk
-    import wireless
+    from iphonedesk.device import wireless
+    from iphonedesk.engine import Engine
+    from iphonedesk.ui import window as desk
 
     app = QApplication.instance() or QApplication(["iPhone Desk"])
     app.setStyle("Fusion")
     with patch.object(desk, "QSettings") as config, patch.object(wireless, "registered", return_value=False):
         config.return_value.contains.return_value = False
         config.return_value.value.return_value = False
-        worker = desk.Engine()
+        worker = Engine()
         window = desk.Window(worker)
         window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         try:

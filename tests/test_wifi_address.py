@@ -15,12 +15,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from pymobiledevice3 import bonjour
 from pymobiledevice3.remote.siphash import compute_auth_tag
 
-import desk
-import wifi_address
-import wireless
-from engine import Engine
-from link import NotReady, device_hash
-from offline_fixtures import WindowTestCase
+from iphonedesk.device import wifi_address, wireless
+from iphonedesk.device.link import NotReady, device_hash
+from iphonedesk.engine import Engine
+from iphonedesk.ui import window as desk
+from tests.fixtures import WindowTestCase
 
 PHONE = device_hash("sample")
 OTHER = device_hash("another")

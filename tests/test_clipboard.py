@@ -11,11 +11,11 @@ from pymobiledevice3.remote.core_device.pasteboard_service import data_item, tex
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QImage
 
-import desk_picker
-import phone_clipboard as sync
-import wireless
-from link import Mirror, NotReady, device_hash
-from offline_fixtures import WindowTestCase, app_screen, service_context, stop_task
+from iphonedesk.device import clipboard as sync
+from iphonedesk.device import wireless
+from iphonedesk.device.link import Mirror, NotReady, device_hash
+from iphonedesk.ui import picker as desk_picker
+from tests.fixtures import WindowTestCase, app_screen, service_context, stop_task
 
 
 def snapshot(change, item=None, **flags):
@@ -56,7 +56,7 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
         self.ctx, self.pb = service_context()
         self.prev, self.ours = clipboard("before", 4), clipboard("한글 test", 5)
         self.pb.set_text.return_value = self.ours
-        self.enterContext(patch("link.PasteboardService", return_value=self.ctx))
+        self.enterContext(patch("iphonedesk.device.link.PasteboardService", return_value=self.ctx))
 
     async def test_duplicate_content_with_new_version_cannot_be_pasted_or_restored(self):
         for replacement in (clipboard("third party", 6), clipboard("한글 test", 6)):
@@ -475,7 +475,7 @@ class PreferenceTests(WindowTestCase):
         device = wireless.Phone(self.a, "Test", wifi=True, ip="192.0.2.5")
         offline = wireless.Phone(self.a, "Test", wifi=True)
         with (
-            patch("engine.Mirror", return_value=mirror),
+            patch("iphonedesk.engine.Mirror", return_value=mirror),
             patch.object(desk_picker, "REDISCOVERY_MS", (20, 40)),
             patch.object(
                 wireless,

@@ -10,14 +10,13 @@ from unittest.mock import AsyncMock, Mock, patch
 import av
 from PySide6.QtWidgets import QApplication
 
-import engine
-import link
-import wireless
-from desk import Window
-from engine import Engine
-from link import NotReady
-from offline_fixtures import app_screen, stop_task, video_frame
-from picture import Render
+from iphonedesk import engine
+from iphonedesk.device import link, wireless
+from iphonedesk.device.link import NotReady
+from iphonedesk.device.picture import Render
+from iphonedesk.engine import Engine
+from iphonedesk.ui.window import Window
+from tests.fixtures import app_screen, stop_task, video_frame
 
 
 def sender_report(source, timestamp, count):
@@ -214,7 +213,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             yield b""
 
         m.q.get = stream().__anext__
-        with patch("engine.time", NS(monotonic=lambda: now)):
+        with patch("iphonedesk.engine.time", NS(monotonic=lambda: now)):
             await e.pump(m, e.generation, "27.2")
 
     async def test_keepalive_and_refresh_request_cannot_authorize_stale_input(self):
@@ -243,7 +242,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             yield b""
 
         m.q.get = stream().__anext__
-        with patch("engine.time", NS(monotonic=lambda: now)):
+        with patch("iphonedesk.engine.time", NS(monotonic=lambda: now)):
             await e.pump(m, e.generation, "27.2")
 
     async def test_idle_picture_keeps_stream_but_requires_matching_sender_reports_for_control(self):
@@ -285,7 +284,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             yield b""
 
         m.q.get = stream().__anext__
-        with patch("engine.time", NS(monotonic=lambda: now)):
+        with patch("iphonedesk.engine.time", NS(monotonic=lambda: now)):
             await e.pump(m, e.generation, "27.2")
 
     async def test_static_session_needs_no_user_activity_and_does_not_ignore_disconnect(self):
@@ -308,7 +307,10 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             yield b""
 
         m.q.get = stream().__anext__
-        with patch("engine.time", NS(monotonic=lambda: now)), self.assertRaisesRegex(NotReady, "끊겼습니다"):
+        with (
+            patch("iphonedesk.engine.time", NS(monotonic=lambda: now)),
+            self.assertRaisesRegex(NotReady, "끊겼습니다"),
+        ):
             await e.pump(m, e.generation, "27.2")
 
     async def test_media_loss_after_long_idle_gets_its_own_recovery_window(self):
@@ -332,7 +334,10 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             yield b""
 
         m.q.get = stream().__anext__
-        with patch("engine.time", NS(monotonic=lambda: now)), self.assertRaisesRegex(NotReady, "영상 수신"):
+        with (
+            patch("iphonedesk.engine.time", NS(monotonic=lambda: now)),
+            self.assertRaisesRegex(NotReady, "영상 수신"),
+        ):
             await e.pump(m, e.generation, "27.2")
 
     async def test_sender_report_validation_and_pass_through(self):
@@ -364,7 +369,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         for _ in range(100):
             m.q.put_nowait(b"\0")
         clock = NS(monotonic=Mock(side_effect=[1.0, 3.1, 5.4, 8.1]))
-        with patch("engine.time", clock), self.assertRaisesRegex(NotReady, "새 화면"):
+        with patch("iphonedesk.engine.time", clock), self.assertRaisesRegex(NotReady, "새 화면"):
             await e.pump(m, e.generation, "27.2")
         self.assertEqual(e.received, 0)
         self.assertLessEqual(m.s._request_recovery_idr.call_count, 3)
@@ -590,7 +595,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         m.start = AsyncMock(side_effect=lambda: m.on_open())
         e.pump = AsyncMock()
         e.awake = asyncio.Event().wait
-        with patch("engine.Mirror", return_value=m):
+        with patch("iphonedesk.engine.Mirror", return_value=m):
             session_task = asyncio.create_task(e.stream(None, e.generation, "27.2"))
             await asyncio.wait_for(started.wait(), 1)
             session_task.cancel()
@@ -608,7 +613,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         cleared = []
         e.share_pending.connect(lambda key, pending: cleared.append((key, pending)))
         for active, count in ((True, 2), (True, 0), (False, 0)):
-            with patch("engine.probe", return_value={"sessions": count, "running": active}):
+            with patch("iphonedesk.engine.probe", return_value={"sessions": count, "running": active}):
                 await e.inspect(e.generation, True)
             if active:
                 self.assertFalse(cleared)
@@ -622,7 +627,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         e.awake = AsyncMock()
         e.inputs = AsyncMock()
         e.view_only = True
-        with patch("engine.Mirror", return_value=m):
+        with patch("iphonedesk.engine.Mirror", return_value=m):
             await e.stream(None, 0, "27.2")
         self.assertIn("기기 허브", e.reason)
         e.inputs.assert_not_awaited()
@@ -706,7 +711,10 @@ class ProfileTests(unittest.TestCase):
         pending.replace.assert_not_called()
 
     def test_startup_does_not_restore_malformed_geometry(self):
-        with patch("desk.QSettings") as prefs, patch("wireless.registered", return_value=False):
+        with (
+            patch("iphonedesk.ui.window.QSettings") as prefs,
+            patch("iphonedesk.device.wireless.registered", return_value=False),
+        ):
             prefs.return_value.contains.return_value = True
             prefs.return_value.value.return_value = "not a geometry"
             app = QApplication.instance() or QApplication([])

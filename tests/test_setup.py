@@ -8,8 +8,8 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from runtime_files import include_file
 from tools import bootstrap as b
+from tools.runtime_files import include_file
 
 
 class SetupTests(unittest.TestCase):
@@ -56,29 +56,54 @@ class SetupTests(unittest.TestCase):
     def test_bundle_contains_exactly_the_local_imports_of_its_entry_points(self):
         from tools.build_portable import APP_FILES, ROOT, app_source
 
-        # Follow local imports even on optional paths that selfcheck does not execute.
-        pending = {"desk", "deskctl", "selfcheck"}
+        # Walk optional imports as well as those reached by the startup check.
+        pending = {"desk.py", "deskctl.py", "probe.py", "selfcheck.py"}
         required = set()
         while pending:
             name = pending.pop()
             required.add(name)
-            source = (ROOT / f"{name}.py").read_text(encoding="utf-8")
+            source = (ROOT / name).read_text(encoding="utf-8")
             for node in ast.walk(ast.parse(source)):
                 if isinstance(node, ast.Import):
                     imports = [alias.name for alias in node.names]
                 elif isinstance(node, ast.ImportFrom) and node.module:
-                    imports = [node.module]
+                    imports = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
                 else:
                     continue
                 for module in imports:
-                    local = module.partition(".")[0]
-                    if local not in required and (ROOT / f"{local}.py").is_file():
-                        pending.add(local)
+                    parts = module.split(".")
+                    candidates = ["/".join(parts) + ".py"]
+                    for depth in range(1, len(parts) + 1):
+                        candidates.append("/".join(parts[:depth]) + "/__init__.py")
+                    for path in candidates:
+                        if path not in required and (ROOT / path).is_file():
+                            pending.add(path)
 
-        expected = {f"{name}.py" for name in required} | {"iPhoneDesk.ico", "requirements.lock"}
+        expected = required | {"iPhoneDesk.ico", "requirements.lock"}
         self.assertCountEqual(APP_FILES, expected)
         for name in APP_FILES:
             self.assertTrue(app_source(name).is_file(), name)
+
+    def test_wheel_selection_prefers_the_embedded_python_and_enforces_hashes(self):
+        from tools.build_release import select_wheel
+
+        def wheel(tags, digest):
+            return {"filename": f"example-1.0-{tags}.whl", "digests": {"sha256": digest}}
+
+        generic = wheel("py3-none-any", "portable")
+        older = wheel("cp39-abi3-win_amd64", "older")
+        newer = wheel("cp311-abi3-win_amd64", "newer")
+        native = wheel("cp313-cp313-win_amd64", "native")
+        wrong = wheel("cp313-cp313-win_arm64", "arm")
+        choices = [generic, older, newer, native, wrong]
+        for entries in (choices, choices[::-1]):
+            self.assertIs(select_wheel(entries, {"native", "newer", "portable", "arm"}), native)
+            self.assertIs(select_wheel(entries, {"older", "newer", "portable"}), newer)
+            self.assertIs(select_wheel(entries, {"portable"}), generic)
+            with self.assertRaises(ValueError):
+                select_wheel(entries, {"arm", "unknown"})
+        with self.assertRaises(ValueError):
+            select_wheel([native, native], {"native"})
 
     def test_locked_packages_and_hosts(self):
         self.assertEqual(b.locked([self.file], self.lock), [self.file])

@@ -4,12 +4,11 @@ from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-import wifi_address
-import wireless
-from desk_style import icon
-from desk_widgets import DeskDialog, PhoneList, SetupSteps, ViewOnlyCheck, button
-from engine import READY, STOP_UNCONFIRMED
-from link import NotReady
+from iphonedesk.device import wifi_address, wireless
+from iphonedesk.device.link import NotReady
+from iphonedesk.engine import READY, STOP_UNCONFIRMED
+from iphonedesk.ui.style import icon
+from iphonedesk.ui.widgets import DeskDialog, PhoneList, SetupSteps, ViewOnlyCheck, button
 
 REDISCOVERY_MS = (2000, 5000, 10000, 20000)
 

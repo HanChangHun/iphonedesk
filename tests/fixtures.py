@@ -8,9 +8,9 @@ import av
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from desk import Window
-from engine import Engine
-from link import CoverState
+from iphonedesk.device.link import CoverState
+from iphonedesk.engine import Engine
+from iphonedesk.ui.window import Window
 
 
 def app_screen():
@@ -45,9 +45,9 @@ class WindowTestCase(unittest.TestCase):
         cls.app.setStyle("Fusion")
 
     def setUp(self):
-        self.enterContext(patch("language.windows_language", return_value="ko"))
-        self.enterContext(patch("wireless.registered", return_value=False))
-        self.settings = self.enterContext(patch("desk.QSettings")).return_value
+        self.enterContext(patch("iphonedesk.ui.language.windows_language", return_value="ko"))
+        self.enterContext(patch("iphonedesk.device.wireless.registered", return_value=False))
+        self.settings = self.enterContext(patch("iphonedesk.ui.window.QSettings")).return_value
         self.settings.contains.return_value = False
         self.settings.value.return_value = None
         self.engine = Engine()

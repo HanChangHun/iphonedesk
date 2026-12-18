@@ -7,17 +7,16 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 
-import desk
-import desk_picker
-import engine
-import link
-import wireless
-from desk import Window
-from desk_input import CTRL, SHIFT, K
-from desk_screen import LEFT, MIDDLE, RIGHT
-from engine import Engine
-from link import device_hash
-from offline_fixtures import InputWindowTestCase, WindowTestCase, video_frame
+from iphonedesk import engine
+from iphonedesk.device import link, wireless
+from iphonedesk.device.link import device_hash
+from iphonedesk.engine import Engine
+from iphonedesk.ui import picker as desk_picker
+from iphonedesk.ui import window as desk
+from iphonedesk.ui.keyboard import CTRL, SHIFT, K
+from iphonedesk.ui.screen import LEFT, MIDDLE, RIGHT
+from iphonedesk.ui.window import Window
+from tests.fixtures import InputWindowTestCase, WindowTestCase, video_frame
 
 
 class PickerTests(InputWindowTestCase):
@@ -120,7 +119,7 @@ class PickerTests(InputWindowTestCase):
         self.assertEqual(self.engine.transport, "wifi")
 
     def test_only_confirmed_device_can_expand_usb_list(self):
-        from desk import DeskDialog, QDialog
+        from iphonedesk.ui.window import DeskDialog, QDialog
 
         extra = wireless.Phone(device_hash("c"), "USB phone", True, False, "", False)
         self.window.picker.show_phones(0, [extra], "")
@@ -138,7 +137,7 @@ class PickerTests(InputWindowTestCase):
             self.assertEqual(self.engine.transport, "allow")
 
     def test_dialog_escapes_names_and_defaults_to_cancel(self):
-        from desk import DeskDialog, QDialog, QLabel
+        from iphonedesk.ui.window import DeskDialog, QDialog, QLabel
 
         name = "<b>iPhone</b>"
         dlg = DeskDialog(self.window, "Wi-Fi 등록", ["Confirm"], device=name, accept="Wi-Fi 등록")
@@ -198,14 +197,17 @@ class PickerTests(InputWindowTestCase):
             self.assertTrue(item.isVisible())
             self.assertLessEqual(item.fontMetrics().horizontalAdvance(item.text()), item.width())
             self.assertLessEqual(item.mapTo(self.window, item.rect().bottomRight()).x(), self.window.width())
-        with patch("language.windows_language", return_value="ko"):
+        with patch("iphonedesk.ui.language.windows_language", return_value="ko"):
             self.window.set_language("auto")
         self.assertEqual(self.window.picker.view_check.text(), "보기 전용")
         self.assertEqual(self.window.picker.selected_phone(), phone)
         self.assertFalse(self.engine.enabled)
 
     def test_manual_language_survives_reopen(self):
-        with patch("desk.QSettings") as saved, patch("language.windows_language", return_value="ko"):
+        with (
+            patch("iphonedesk.ui.window.QSettings") as saved,
+            patch("iphonedesk.ui.language.windows_language", return_value="ko"),
+        ):
             saved.return_value.value.side_effect = lambda key, *a, **kw: "en" if key == "language" else None
             saved.return_value.contains.return_value = False
             second = Window(Engine())
@@ -218,7 +220,7 @@ class PickerTests(InputWindowTestCase):
             second.deleteLater()
 
     def test_network_choice_and_cancel(self):
-        with patch("wireless.registered", return_value=True):
+        with patch("iphonedesk.device.wireless.registered", return_value=True):
             self.window.status("pause", "Ready")
             phone = wireless.Phone(device_hash("test"), "Example", True, True, "192.168.0.21")
             self.window.picker.show_phones(self.engine.generation, [phone], "")
@@ -235,9 +237,12 @@ class PickerTests(InputWindowTestCase):
             self.assertEqual(self.engine.transport, "usb")
 
     def test_wifi_needs_explicit_approval(self):
-        from desk import DeskDialog, QDialog
+        from iphonedesk.ui.window import DeskDialog, QDialog
 
-        with patch("wireless.registered", return_value=False), patch.object(DeskDialog, "exec") as ask:
+        with (
+            patch("iphonedesk.device.wireless.registered", return_value=False),
+            patch.object(DeskDialog, "exec") as ask,
+        ):
             self.window.status("pause", "Ready")
             self.window.picker.show_phones(0, [wireless.Phone(device_hash("test"), "Example", True)], "")
             self.assertEqual(self.window.picker.wifi_btn.text(), "Wi-Fi 등록")
@@ -516,7 +521,10 @@ class PreviewTests(WindowTestCase):
     def test_offline_wifi_removal_is_explicit_and_never_starts_a_session(self):
         remote = wireless.Phone(self.phone.digest, "Sample", False, True)
         self.window.picker.show_phones(0, [remote], "")
-        with patch.object(desk.DeskDialog, "exec") as ask, patch("wireless.forget_wifi") as forget:
+        with (
+            patch.object(desk.DeskDialog, "exec") as ask,
+            patch("iphonedesk.device.wireless.forget_wifi") as forget,
+        ):
             ask.return_value = desk.QDialog.DialogCode.Rejected
             self.window.picker.forget_wifi()
             forget.assert_not_called()

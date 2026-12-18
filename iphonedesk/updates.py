@@ -21,8 +21,8 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from iphonedesk.update_key import PUBLIC_KEY
 from support import INSTALL, ROOT, STATE, VERSION
-from update_key import PUBLIC_KEY
 
 PROJECT = "HanChangHun/iphonedesk"
 LIST = f"https://api.github.com/repos/{PROJECT}/releases?per_page=30"

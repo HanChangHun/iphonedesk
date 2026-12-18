@@ -26,8 +26,8 @@ from pymobiledevice3.remote.tunnel_service import (
 )
 from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
 
-import wifi_address
-from link import (
+from iphonedesk.device import wifi_address
+from iphonedesk.device.link import (
     TARGET,
     DisplayService,
     NotReady,

@@ -18,16 +18,16 @@ Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소
 
 모의 입력과 영상, 기기 서비스로 제스처, 글 입력, 클립보드 전송, 앱과 알림 센터, 잠금 화면 간의 전환을 검사합니다. 하단 버튼 간격, 창 크기 조절과 FancyZones에 필요한 Windows 창 속성도 검사합니다. Wi-Fi 테스트에서는 등록, 기기 일치 여부, 로컬 네트워크 선택과 연결 취소를 확인합니다. 기기 선택 테스트에서는 이름이 같은 두 기기, IP 주소 변경, USB와 Wi-Fi 중복 표시, 선택한 기기가 사라지는 경우를 확인합니다. 개별 앱이 입력을 받아들이는지는 실제 기기에서 확인해야 합니다.
 
-[검사 도구](../tools/verify.py)는 [실행 환경 검사](../selfcheck.py)와 오프라인 테스트를 실행합니다. 기기 선택 화면만 검사하려면 프로젝트 루트에서 `.\.venv\Scripts\python.exe -B -m unittest test_picker`를 실행하세요.
+[검사 도구](../tools/verify.py)는 [실행 환경 검사](../selfcheck.py)와 오프라인 테스트를 실행합니다. 기기 선택 화면만 검사하려면 프로젝트 루트에서 `.\.venv\Scripts\python.exe -B -m unittest tests.test_picker`를 실행하세요.
 
 | 검사 대상 | 테스트 |
 | --- | --- |
-| Windows 화면 | [창과 입력](../test_desk.py), [기기 선택과 보기 전용](../test_picker.py), [작업 표시줄](../test_taskbar.py) |
-| 기기 연결 | [USB와 CoreDevice](../test_link.py), [Wi-Fi 탐색](../test_wireless.py), [저장 주소](../test_wifi_address.py) |
-| 화면 공유 | [입력 대기열과 연결 복구](../test_stability.py), [화질](../test_picture.py), [클립보드 전송](../test_clipboard.py), [로컬 명령](../test_commands.py) |
-| 배포 | [설치와 배포 파일 구성](../test_setup.py), [업데이트](../test_updates.py) |
+| Windows 화면 | [창과 입력](../tests/test_desk.py), [기기 선택과 보기 전용](../tests/test_picker.py), [작업 표시줄](../tests/test_taskbar.py) |
+| 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py) |
+| 화면 공유 | [입력 대기열과 연결 복구](../tests/test_stability.py), [화질](../tests/test_picture.py), [클립보드 전송](../tests/test_clipboard.py), [로컬 명령](../tests/test_commands.py) |
+| 배포 | [설치와 배포 파일 구성](../tests/test_setup.py), [업데이트](../tests/test_updates.py) |
 
-[공통 테스트 코드](../offline_fixtures.py)는 화면에 표시하지 않는 Qt 창, 합성 영상 프레임, 모의 서비스를 준비합니다. 클립보드 검사는 iPhone과 Windows 양쪽을 모의 환경에서 진행합니다. 테스트 파일을 추가하면 [tools/verify.py](../tools/verify.py)에도 등록하세요.
+[공통 테스트 코드](../tests/fixtures.py)는 화면에 표시하지 않는 Qt 창, 합성 영상 프레임, 모의 서비스를 준비합니다. 클립보드 검사는 iPhone과 Windows 양쪽을 모의 환경에서 진행합니다. [검사 도구](../tools/verify.py)는 [tests/](../tests/)에서 `test_*.py` 파일을 자동으로 찾습니다.
 
 앱 모듈을 추가할 때는 [APP_MODULES](../support.py)에 모듈 이름을 넣고 [.gitignore](../.gitignore)에서 파일을 허용하세요. Windows 설치판과 포터블 검수판은 이 목록을 함께 사용합니다. 검사 도구는 각 모듈을 불러온 경로를 확인합니다. 설치 테스트는 앱, CLI, 실행 환경 검사에서 참조하는 소스와 배포 목록을 대조합니다.
 
@@ -37,15 +37,15 @@ Ruff를 설치했다면 프로젝트 루트에서 `ruff check .`과 `ruff format
 
 ## Windows 설치 파일 빌드
 
-Windows x64에서 Python 3.13과 64비트 .NET Framework C# 컴파일러가 필요합니다. 출력 폴더는 아직 없는 경로를 쓰세요. 캐시와 결과물은 모두 저장소 밖에 둡니다.
+Windows x64에서 Python 3.13과 64비트 .NET Framework C# 컴파일러가 필요합니다. 프로젝트 가상환경에서 빌드하면 지정된 버전의 `packaging`을 사용해 내장 Python과 호환되는 의존성 파일을 선택합니다. 출력 폴더는 아직 없는 경로를 쓰세요. 캐시와 결과물은 모두 저장소 밖에 둡니다.
 
 ```powershell
-py -3.13 -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
+.\.venv\Scripts\python.exe -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
 ```
 
 [빌드 도구](../tools/build_release.py)는 CPython 내장용 배포본의 해시와 각 의존성 파일의 출처, 버전, SHA-256을 검사합니다. [설치 코드](../tools/bootstrap.py)는 새 버전을 별도 폴더에서 검사하고 성공하면 실행 경로를 바꿉니다. 이전 버전의 라이브러리 목록과 파일이 검증된 경우에만 재사용합니다. 의존성을 바꾸면 깨끗하게 설치한 뒤 `package_inventory`로 새 목록을 검토하고 `REUSE_HASH`를 갱신하세요. 값이 다르면 설치 파일이 원본 패키지를 다시 받습니다.
 
-[업데이트 검증](../updates.py)과 [서명 도구](../tools/sign_release.py)는 별개입니다. 설치 파일 빌드에는 서명 키가 필요 없습니다. 포크를 배포한다면 프로젝트 주소와 공개 키를 직접 관리하고, 독자적인 업데이트 체계를 마련하기 전까지 자동 업데이트를 끄세요. [설치 테스트](../test_setup.py)와 [업데이트 테스트](../test_updates.py)는 임시 폴더와 일회용 키를 씁니다.
+[업데이트 검증](../iphonedesk/updates.py)과 [서명 도구](../tools/sign_release.py)는 별개입니다. 설치 파일 빌드에는 서명 키가 필요 없습니다. 포크를 배포한다면 프로젝트 주소와 공개 키를 직접 관리하고, 독자적인 업데이트 체계를 마련하기 전까지 자동 업데이트를 끄세요. [설치 테스트](../tests/test_setup.py)와 [업데이트 테스트](../tests/test_updates.py)는 임시 폴더와 일회용 키를 씁니다.
 
 1.0.0 이후에도 `update.json`에는 버전, 주소, 크기, SHA-256만 기록하고 최초 키로 `update.sig`를 서명합니다. 별도 파일인 `update-proof.json`에 원본 목록의 해시, 발급·만료 시각과 배포 키 세대를 서명합니다. 최초 키가 위임한 배포 키를 쓰더라도 이전 설치판이 신뢰하는 서명은 유지합니다. [다운로드 검증 방법](../SECURITY.md#한국어)을 참고하세요. 빌드와 테스트에는 게시자의 키 파일이나 오프라인 백업을 사용하지 마세요.
 
@@ -59,7 +59,7 @@ py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 & '..\desk-review\iPhone Desk\runtime\python.exe' -I -B tools\verify.py --soak
 ```
 
-[빌드 도구](../tools/build_portable.py)는 지정된 앱 파일, Python 런타임과 표준 라이브러리, 해시를 대조한 휠로 폴더를 구성합니다. [실행 파일](../tools/Launcher.cs)과 Python으로 각각 자체 검사를 실행한 뒤 ZIP과 SHA-256 파일을 만듭니다. 설정, 페어링 기록, Apple 개발자 이미지와 소스 폴더의 가상 환경은 복사하지 않습니다.
+[빌드 도구](../tools/build_portable.py)는 지정된 앱 파일, Python 런타임과 표준 라이브러리, 해시를 대조한 휠로 폴더를 구성합니다. [실행 파일](../tools/windows/Launcher.cs)과 Python으로 각각 자체 검사를 실행한 뒤 ZIP과 SHA-256 파일을 만듭니다. 설정, 페어링 기록, Apple 개발자 이미지와 소스 폴더의 가상 환경은 복사하지 않습니다.
 
 포터블 검수판은 자동 업데이트를 사용하지 않습니다. ZIP의 해시는 파일 대조용입니다. [검수 순서](REVIEW.ko.md)에 따라 실제 기기에서 확인하세요.
 
@@ -108,18 +108,32 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 
 ## 코드 구성
 
-- [language.py](../language.py)는 Windows 표시 언어와 메뉴에서 선택한 언어를 적용합니다.
-- [desk.py](../desk.py)는 기본 창에서 연결 상태, 메뉴와 Windows 이벤트를 관리합니다.
-- [desk_picker.py](../desk_picker.py)는 기기 선택 화면, Wi-Fi 재탐색과 등록 확인을 담당합니다.
-- [desk_widgets.py](../desk_widgets.py)는 기기 목록, 첫 연결 안내, 제목 표시줄과 대화 상자를 구성합니다. [desk_style.py](../desk_style.py)는 아이콘, 색상과 Qt 스타일을 정의합니다.
-- [desk_input.py](../desk_input.py)는 Windows 키 입력과 한글 조합을 처리합니다. [desk_screen.py](../desk_screen.py)는 화면을 그리고 마우스와 휠 입력을 iPhone 제스처로 변환합니다.
-- [engine.py](../engine.py)는 기기 연결, 입력 순서와 영상 복구 요청을 관리합니다.
-- [picture.py](../picture.py)는 HEVC 영상을 디코딩하고 여백을 찾아 모니터 픽셀에 맞게 크기를 조절합니다. 움직임이 멎은 뒤 새 화면을 요청할 시점도 계산합니다.
-- [deskctl.py](../deskctl.py)는 CLI와 표준 입출력 기반 MCP를 제공합니다. [local_pipe.py](../local_pipe.py)는 현재 로그인 세션 안에서 새 난수, 프로세스 ID, 클라이언트 종류와 요청 본문에 대한 서명을 매번 확인합니다. [phone_commands.py](../phone_commands.py)는 사용자가 승인한 도구와 권한, 5분 제한, 공유 상태, 영상과 일회용 화면 ID를 검사합니다. 조작은 기존 입력 대기열을 거칩니다. 테스트에는 임의의 파이프 이름과 모의 기기를 사용합니다.
-- [phone_clipboard.py](../phone_clipboard.py)는 사용자가 복사나 붙여넣기를 실행할 때 PC 클립보드를 읽고, 자동 복사를 켠 기기의 새 복사 알림을 처리합니다. PC 입력 중 앱이 바꾼 내용은 건너뛰고, Windows 클립보드가 전송 도중 바뀌면 덮어쓰지 않습니다.
-- [link.py](../link.py)는 USB 연결, 화면 공유, 입력과 클립보드 전송을 담당합니다.
-- [wifi_address.py](../wifi_address.py)는 사용자가 지정한 사설 IPv4 주소를 기기별로 저장합니다. 멀티캐스트 자동 검색과 함께 저장한 주소에 DNS-SD 질의를 보내고, 응답을 페어링 기록과 대조합니다. 응답 누락, 주소 변경, 다른 기기의 응답, 검색 취소, 설정 분리를 검사합니다.
-- [wireless.py](../wireless.py)는 USB로 신뢰한 iPhone과 무선으로 등록한 기기를 찾습니다. 목록을 조회할 때는 화면을 공유하지 않습니다. Wi-Fi로 연결할 때는 Bonjour 응답과 네트워크 경로, 기기 식별자를 확인합니다. USB 테더링을 제외하며 USB로 자동 전환하지 않습니다.
+| 위치 | 역할 |
+| --- | --- |
+| [desk.py](../desk.py), [deskctl.py](../deskctl.py), [probe.py](../probe.py), [selfcheck.py](../selfcheck.py) | 앱, CLI, 기기 상태 조회, 오프라인 환경 검사를 실행합니다. |
+| [support.py](../support.py) | 버전, 로컬 설정 경로와 Windows 배포 파일 목록을 관리합니다. |
+| [iphonedesk/](../iphonedesk/) | 연결 작업과 업데이트 검증 코드를 담고 있습니다. |
+| [iphonedesk/ui/](../iphonedesk/ui/) | Qt 창, 키보드, 화면 표시와 작업 표시줄 연동을 담당합니다. |
+| [iphonedesk/device/](../iphonedesk/device/) | USB와 Wi-Fi 연결, 영상과 클립보드 전송을 처리합니다. |
+| [iphonedesk/commands/](../iphonedesk/commands/) | CLI, MCP, 명령 권한 확인과 로컬 파이프 통신을 담당합니다. |
+| [tests/](../tests/) | 기능별 오프라인 테스트와 공통 모의 데이터를 관리합니다. |
+| [tools/](../tools/), [tools/windows/](../tools/windows/) | 검증과 빌드에 쓰는 Python 도구와 Windows 실행기·설치 프로그램의 C# 소스를 담고 있습니다. |
+| [docs/](./) | 한국어와 영어 문서, 홈페이지와 시연 자료를 관리합니다. |
+
+### 주요 파일
+
+- [language.py](../iphonedesk/ui/language.py)는 Windows 표시 언어와 메뉴에서 선택한 언어를 적용합니다.
+- [window.py](../iphonedesk/ui/window.py)는 기본 창에서 연결 상태, 메뉴와 Windows 이벤트를 관리합니다.
+- [picker.py](../iphonedesk/ui/picker.py)는 기기 선택 화면, Wi-Fi 재탐색과 등록 확인을 담당합니다.
+- [widgets.py](../iphonedesk/ui/widgets.py)는 기기 목록, 첫 연결 안내, 제목 표시줄과 대화 상자를 구성합니다. [style.py](../iphonedesk/ui/style.py)는 아이콘, 색상과 Qt 스타일을 정의합니다.
+- [keyboard.py](../iphonedesk/ui/keyboard.py)는 Windows 키 입력과 한글 조합을 처리합니다. [screen.py](../iphonedesk/ui/screen.py)는 화면을 그리고 마우스와 휠 입력을 iPhone 제스처로 변환합니다.
+- [engine.py](../iphonedesk/engine.py)는 기기 연결, 입력 순서와 영상 복구 요청을 관리합니다.
+- [picture.py](../iphonedesk/device/picture.py)는 HEVC 영상을 디코딩하고 여백을 찾아 모니터 픽셀에 맞게 크기를 조절합니다. 움직임이 멎은 뒤 새 화면을 요청할 시점도 계산합니다.
+- [cli.py](../iphonedesk/commands/cli.py)는 CLI와 표준 입출력 기반 MCP를 제공합니다. [local_pipe.py](../iphonedesk/commands/local_pipe.py)는 현재 로그인 세션 안에서 새 난수, 프로세스 ID, 클라이언트 종류와 요청 본문에 대한 서명을 매번 확인합니다. [control.py](../iphonedesk/commands/control.py)는 사용자가 승인한 도구와 권한, 5분 제한, 공유 상태, 영상과 일회용 화면 ID를 검사합니다. 조작은 기존 입력 대기열을 거칩니다. 테스트에는 임의의 파이프 이름과 모의 기기를 사용합니다.
+- [clipboard.py](../iphonedesk/device/clipboard.py)는 사용자가 복사나 붙여넣기를 실행할 때 PC 클립보드를 읽고, 자동 복사를 켠 기기의 새 복사 알림을 처리합니다. PC 입력 중 앱이 바꾼 내용은 건너뛰고, Windows 클립보드가 전송 도중 바뀌면 덮어쓰지 않습니다.
+- [link.py](../iphonedesk/device/link.py)는 USB 연결, 화면 공유, 입력과 클립보드 전송을 담당합니다.
+- [wifi_address.py](../iphonedesk/device/wifi_address.py)는 사용자가 지정한 사설 IPv4 주소를 기기별로 저장합니다. 멀티캐스트 자동 검색과 함께 저장한 주소에 DNS-SD 질의를 보내고, 응답을 페어링 기록과 대조합니다. 응답 누락, 주소 변경, 다른 기기의 응답, 검색 취소, 설정 분리를 검사합니다.
+- [wireless.py](../iphonedesk/device/wireless.py)는 USB로 신뢰한 iPhone과 무선으로 등록한 기기를 찾습니다. 목록을 조회할 때는 화면을 공유하지 않습니다. Wi-Fi로 연결할 때는 Bonjour 응답과 네트워크 경로, 기기 식별자를 확인합니다. USB 테더링을 제외하며 USB로 자동 전환하지 않습니다.
 
 [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1)의 내부 API를 사용하므로 버전을 바꿀 때는 실제 기기에서 확인하세요. 주요 의존성은 [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/), [Pillow](https://python-pillow.org/)입니다.
 

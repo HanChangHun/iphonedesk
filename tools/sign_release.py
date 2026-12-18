@@ -50,7 +50,7 @@ class Identity:
 
     def check(self, initial_pin=None):
         if initial_pin is None:
-            from updates import release_key
+            from iphonedesk.updates import release_key
 
             public = release_key(self.generation, self.public, self.certificate)
         elif self.generation == 0 and not self.certificate and self.public == initial_pin:
@@ -183,7 +183,7 @@ def provision(identity, path, previous=None, *, initial_pin=None):
 
 
 def init(path):
-    pin = ROOT / "update_key.py"
+    pin = ROOT / "iphonedesk" / "update_key.py"
     if KEY_FILE.exists() or pin.exists():
         raise RuntimeError("A signing identity already exists. Never replace it as part of a build.")
     identity = Identity(Ed25519PrivateKey.generate())
@@ -225,7 +225,7 @@ def read_local(path, protected=None):
 
 
 def rotate(path):
-    from updates import delegation, encode
+    from iphonedesk.updates import delegation, encode
 
     root = read_local(KEY_FILE)
     active = KEY_FILE.with_name("release-key.dpapi")
@@ -239,7 +239,7 @@ def rotate(path):
 
 
 def release_proof(data, identity):
-    from updates import PROOF_DOMAIN, PROOF_LIFETIME, canonical, encode, verify_proof
+    from iphonedesk.updates import PROOF_DOMAIN, PROOF_LIFETIME, canonical, encode, verify_proof
 
     issued = int(time.time())
     fields = {
@@ -258,7 +258,7 @@ def release_proof(data, identity):
 
 def verify_installer(setup):
     """Verify a download locally with only the public key. Never execute the installer."""
-    from updates import (
+    from iphonedesk.updates import (
         LAST_LEGACY,
         PROOF_FILE,
         check_binary,
@@ -295,7 +295,7 @@ def verify_installer(setup):
 
 
 def sign(folder):
-    from updates import (
+    from iphonedesk.updates import (
         MAX_SIZE,
         PROOF_FILE,
         Download,
@@ -364,7 +364,7 @@ def main():
         rotate(args.rotate)
     else:
         init(args.init)
-        print("New signing identity created and backed up. Only update_key.py belongs in Git.")
+        print("New signing identity created and backed up. Only iphonedesk/update_key.py belongs in Git.")
 
 
 if __name__ == "__main__":

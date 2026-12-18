@@ -17,13 +17,13 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from runtime_files import SKIP_DIRS, packages
-from support import APP_MODULES, VERSION, dependencies, package_name
+from support import VERSION, app_sources, dependencies, package_name
+from tools.runtime_files import SKIP_DIRS, packages
 
 # During a portable verification run support.ROOT points to the installed app.
 # Always read build inputs from this checkout.
 ROOT = Path(__file__).resolve().parents[1]
-APP_FILES = tuple(f"{name}.py" for name in APP_MODULES) + ("iPhoneDesk.ico", "requirements.lock")
+APP_FILES = (*app_sources().values(), "iPhoneDesk.ico", "requirements.lock")
 RUNTIME_FILES = {
     "python.exe",
     "pythonw.exe",
@@ -106,7 +106,7 @@ def interpreter(runtime):
 
 def launcher(output, folder):
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    code = (ROOT / "tools/Launcher.cs").read_text(encoding="utf-8")
+    code = (ROOT / "tools/windows/Launcher.cs").read_text(encoding="utf-8")
     code = code.replace("VERSION_STRING", VERSION).replace("VERSION_NUMBER", VERSION.split("-")[0] + ".0")
     source = output / "Launcher.cs"
     source.write_text(code, encoding="utf-8-sig")
@@ -121,7 +121,7 @@ def launcher(output, folder):
             "/win32icon:" + str(ROOT / "iPhoneDesk.ico"),
             "/out:" + str(folder / "iPhone Desk.exe"),
             str(source),
-            str(ROOT / "tools/Paths.cs"),
+            str(ROOT / "tools/windows/Paths.cs"),
         ],
         check=True,
         timeout=60,
@@ -136,8 +136,8 @@ def launcher(output, folder):
             "/debug-",
             "/win32icon:" + str(ROOT / "iPhoneDesk.ico"),
             "/out:" + str(folder / "deskctl.exe"),
-            str(ROOT / "tools/Console.cs"),
-            str(ROOT / "tools/Paths.cs"),
+            str(ROOT / "tools/windows/Console.cs"),
+            str(ROOT / "tools/windows/Paths.cs"),
         ],
         check=True,
         timeout=60,
@@ -168,7 +168,9 @@ def build(output, wheel_dir):
     runtime = folder / "runtime"
     app.mkdir(parents=True)
     for name in APP_FILES:
-        shutil.copyfile(app_source(name), app / name)
+        target = app / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(app_source(name), target)
     shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE")
     launcher(output, folder)
     interpreter(runtime)

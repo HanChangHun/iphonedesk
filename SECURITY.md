@@ -24,7 +24,7 @@ To verify the publisher signature offline, use a separately trusted copy of the 
 
 Installed copies check GitHub about once a day while running. The request contains no iPhone name, identifier or screen data. As with any web request, the host can see the connecting IP address. Choose **⋯ → Updates** to disable automatic updates or check manually. The first setup and dependency changes require access to PyPI.
 
-The app checks the [Ed25519 public key](update_key.py) against a signature over the version, exact download URL, size and SHA-256 digest. It verifies the installer again before launching it on normal exit. A release candidate can receive newer candidates and stable releases. Stable versions skip candidates. Setup checks the new files before switching versions and keeps the previous installation for recovery. A failed update leaves the current version selected.
+The app checks the [Ed25519 public key](iphonedesk/update_key.py) against a signature over the version, exact download URL, size and SHA-256 digest. It verifies the installer again before launching it on normal exit. A release candidate can receive newer candidates and stable releases. Stable versions skip candidates. Setup checks the new files before switching versions and keeps the previous installation for recovery. A failed update leaves the current version selected.
 
 **Development builds** also require a signed proof for releases above 1.0.0. The updater checks the signing authority and a lifetime of at most 180 days before download and again before launch. It retains a signed record of the highest verified version and signing generation in the local update cache. Shipped clients still check only the original signature.
 

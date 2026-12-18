@@ -46,7 +46,7 @@ iPhone Desk는 이 공개 저장소의 `main`에서 개발합니다. 이슈와 �
 ```powershell
 git switch -c fix/short-description
 .\Setup.cmd
-.\.venv\Scripts\python.exe -B -m unittest test_commands.ProtocolTests
+.\.venv\Scripts\python.exe -B -m unittest tests.test_commands.ProtocolTests
 ```
 
 처음 설치할 때는 인터넷에 연결해야 합니다. 설치 스크립트가 전용 환경을 만들고 패키지의 버전과 해시를 확인합니다. 예시 테스트는 iPhone을 연결하지 않아도 됩니다. 수정한 부분과 가까운 테스트부터 실행하고, 가능하면 전체 오프라인 검사도 진행하세요.

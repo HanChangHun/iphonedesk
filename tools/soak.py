@@ -17,7 +17,7 @@ import psutil
 if not sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from engine import Engine
+from iphonedesk.engine import Engine
 from support import PORTABLE, VERSION
 
 

@@ -1,0 +1,916 @@
+"""Main window, session state and Windows events."""
+
+import ctypes
+import time
+from ctypes import wintypes
+
+from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import QActionGroup, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QLabel,
+    QLineEdit,
+    QMenu,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from iphonedesk.device import clipboard as phone_clipboard
+from iphonedesk.device.clipboard import pc_content
+from iphonedesk.engine import READY
+from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
+from iphonedesk.ui.language import Language
+from iphonedesk.ui.picker import PhonePicker
+from iphonedesk.ui.screen import Screen
+from iphonedesk.ui.style import ACCENT, SUBTLE, WINDOW_STYLE, icon
+from iphonedesk.ui.widgets import DeskDialog, TitleBar, border_hit, button, row
+from support import STATE, VERSION
+
+FRAME_POLL_MS = 8
+
+
+class Window(QWidget):
+    def __init__(self, engine):
+        super().__init__()
+        self.engine = engine
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self.was_maximized = False
+        self.connection = ""
+        self.setWindowTitle("iPhone Desk")
+        self.setWindowIcon(icon("logo"))
+        self.setObjectName("Desk")
+        self.setMinimumSize(322, 442)
+        self.offset = 0
+        self.state = "pause"
+        self.started = None
+        self.last_session = ""
+        self.closing = False
+        self.transferring = False
+        self.pc_mode = True
+        self.wts = False
+        self.session_change = 0
+        self.command_timer = QTimer(self)
+        self.command_timer.setInterval(250)
+        self.command_timer.timeout.connect(self.update_brand)
+        self.last_pairing = None
+        self.command_flash_after = 0.0
+        self.shortcuts = []
+        self.settings = QSettings(str(STATE / "window.ini"), QSettings.Format.IniFormat)
+        self.ui = Language(self.settings.value("language", "auto"))
+        self.updater = None
+        self.toast_source = ""
+        self.build()
+        self._restore_geometry()
+        self._connect_engine()
+        self._start_timers()
+        self._register_shortcuts()
+        self.update_labels()
+        self.status("pause", READY)
+
+    def _restore_geometry(self):
+        available = QApplication.primaryScreen().availableGeometry()
+        height = min(1100, int(available.height() * 0.87))
+        self.resize(max(364, int((height - 108) * 402 / 874) + 12), height)
+        saved = self.settings.value("geometry") if self.settings.contains("geometry") else None
+        if not isinstance(saved, QByteArray) or not self.restoreGeometry(saved):
+            self.move(available.right() - self.width() - 44, available.center().y() - height // 2)
+
+    def _connect_engine(self):
+        self.engine.status.connect(self.status)
+        self.engine.note.connect(self.toast)
+        self.engine.pasted.connect(self.paste_ok)
+        self.engine.transfer_done.connect(self.transfer_result)
+        self.engine.phone_copy.connect(self.receive_copy)
+        self.engine.receiving_error.connect(self.receiving_failed)
+        self.engine.finished.connect(self.done)
+
+    def _start_timers(self):
+        self.tick = QTimer(self)
+        self.tick.setTimerType(Qt.TimerType.PreciseTimer)
+        self.tick.timeout.connect(self.refresh)
+        self.tick.start(FRAME_POLL_MS)
+        self.toast_timer = QTimer(self)
+        self.toast_timer.setSingleShot(True)
+        self.toast_timer.timeout.connect(self.message.hide)
+
+    def _register_shortcuts(self):
+        for key, cb in [
+            ("Ctrl+H", self.home),
+            ("Ctrl+K", self.compose),
+            ("Ctrl+R", self.rotate),
+            ("Ctrl+Up", self.switcher),
+            ("Ctrl+Down", self.notifications),
+            ("Ctrl+Shift+V", self.copy_only),
+            ("F1", self.guide),
+            ("F5", self.reset_input),
+            ("F11", self.full),
+            ("Alt+Left", self.back),
+        ]:
+            sc = QShortcut(QKeySequence(key), self)
+            sc.activated.connect(cb)
+            sc.setAutoRepeat(False)
+            self.shortcuts.append(sc)
+
+    def set_language(self, choice):
+        self.ui = Language(choice)
+        self.settings.setValue("language", self.ui.choice)
+        self.settings.sync()
+        self.update_labels()
+        if self.state != "live":
+            self.picker.connection_choices()
+        if not self.message.isHidden():
+            self.toast(self.toast_source)
+
+    def update_labels(self):
+        ui = self.ui
+        for control in self.findChildren(QPushButton):
+            source = control.property("sourceTip")
+            if source:
+                caption = ui(source)
+                control.setToolTip(caption)
+                control.setAccessibleName(caption.split("  ")[0])
+        self.sync_window_buttons()
+        self.pc.update_labels()
+        self.view.setAccessibleName(ui("iPhone 화면"))
+        self.picker.update_labels(ui)
+        self.field.setAccessibleName(ui("iPhone에 입력할 텍스트"))
+        self.field.setPlaceholderText(ui("한글·텍스트 입력 후 Enter"))
+        self.update_brand()
+        self.view.update()
+
+    def build(self):
+        self.setStyleSheet(WINDOW_STYLE)
+        self.stack = QVBoxLayout(self)
+        self.stack.setSpacing(0)
+        self.stack.setContentsMargins(0, 0, 0, 0)
+        self._build_title_bar()
+        self.view = Screen(self)
+        self.stack.addWidget(self.view, 1)
+        self.picker = PhonePicker(self)
+        self.stack.addWidget(self.picker, 1)
+        self._build_input_bar()
+        self._build_controls()
+        self.message = QLabel(self)
+        self.message.setObjectName("toast")
+        self.message.setWordWrap(True)
+        self.message.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.message.hide()
+
+    def _build_title_bar(self):
+        self.head = TitleBar(self)
+        bar = row(self.head, (11, 5, 5, 5), 1)
+        mark = QLabel()
+        mark.setFixedSize(24, 24)
+        mark.setPixmap(self.windowIcon().pixmap(QSize(24, 24)))
+        self.brand = QLabel("iPhone Desk")
+        self.brand.setObjectName("brand")
+        for item in (mark, self.brand):
+            item.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            bar.addWidget(item)
+            bar.addSpacing(5)
+        self.dot = QLabel()
+        self.dot.setFixedSize(6, 6)
+        bar.addWidget(self.dot)
+        bar.addStretch(1)
+        self.pin = button("pin", "항상 위에 표시", self.toggle_pin, color=SUBTLE)
+        self.pin.setObjectName("pin")
+        self.pin.setCheckable(True)
+        self.more = button("more", "메뉴 및 단축키", self.menu, color=SUBTLE)
+        self.min_btn = button("minimize", "최소화  ·  연결 유지", self.showMinimized, color=SUBTLE)
+        self.max_btn = button("maximize", "최대화", self.toggle_maximized, color=SUBTLE)
+        self.close_btn = button("close", "닫기  ·  Alt+F4", self.close, color=SUBTLE)
+        self.close_btn.setObjectName("close")
+        for b in (self.pin, self.more, self.min_btn, self.max_btn, self.close_btn):
+            if b is self.min_btn:
+                sep = QLabel()
+                sep.setObjectName("divider")
+                sep.setFixedSize(1, 15)
+                sep.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                bar.addSpacing(5)
+                bar.addWidget(sep)
+                bar.addSpacing(5)
+            b.setFixedSize(32, 30)
+            b.setIconSize(QSize(18, 18) if b in (self.pin, self.more) else QSize(16, 16))
+            bar.addWidget(b)
+        self.stack.addWidget(self.head)
+
+    def _build_input_bar(self):
+        # A sibling of the video surface, deliberately outside the window layout.
+        # Typing must never resize the phone or shift its touch coordinates.
+        self.input_bar = QWidget(self)
+        self.input_bar.setObjectName("inputOverlay")
+        self.input_bar.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
+        self.input_bar.setFixedHeight(0)
+        editors = row(self.input_bar, (1, 1, 1, 1), gap=0)
+        self.pc = PCKeyboard(self)
+        self.pc.textChanged.connect(self.update_composition)
+        editors.addWidget(self.pc, 1)
+        self.composer = QWidget()
+        inp = row(self.composer, (0, 0, 2, 0))
+        self.field = QLineEdit()
+        self.field.setObjectName("draft")
+        self.field.setClearButtonEnabled(True)
+        self.field.setMaxLength(EDITOR_LIMIT)
+        self.field.setFixedHeight(36)
+        self.field.returnPressed.connect(self.submit)
+        self.field.installEventFilter(self)
+        self.submit_btn = button("enter", "선택한 iPhone 입력란에 붙여넣기", self.submit, color=ACCENT)
+        inp.addWidget(self.field, 1)
+        inp.addWidget(self.submit_btn)
+        editors.addWidget(self.composer, 1)
+        self.composer.hide()
+        self.view.installEventFilter(self)
+
+    def _build_controls(self):
+        self.bottom = QWidget()
+        self.bottom.setObjectName("bottom")
+        self.bottom.setFixedHeight(52)
+        controls = QWidget()
+        controls.setMaximumWidth(516)
+        row(self.bottom).addWidget(controls)
+        bottom = row(controls, (8, 6, 8, 6), 0)
+        self.bell_btn = button("bell", "알림 센터  ·  Ctrl+↓", self.notifications, True)
+        self.full_btn = button("full", "전체 화면  ·  F11", self.full, True)
+        self.home_btn = button("home", "홈  ·  휠 클릭 / Ctrl+H", self.home, True, "#d6b9ff")
+        self.home_btn.setObjectName("home")
+        self.switch_btn = button("apps", "앱 전환기  ·  Ctrl+↑", self.switcher, True)
+        self.text_btn = button("text", "문장 작성  ·  Ctrl+K", self.compose, True)
+        for b in (self.bell_btn, self.full_btn, self.home_btn, self.switch_btn, self.text_btn):
+            bottom.addWidget(b, 1, Qt.AlignmentFlag.AlignCenter)
+        self.stack.addWidget(self.bottom)
+
+    def eventFilter(self, obj, event):
+        if obj is self.view and event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show):
+            self.position_input_bar()
+        if obj == self.field and event.type() == QEvent.Type.KeyPress and event.key() == K.Key_Escape:
+            self.hide_editor()
+            return True
+        return super().eventFilter(obj, event)
+
+    def position_input_bar(self):
+        view = self.view.geometry()
+        width = min(516, max(0, view.width() - 20))
+        height = self.input_bar.height()
+        x = view.x() + (view.width() - width) // 2
+        # Leave a strip below the editor for swipes from the bottom edge.
+        gap = max(12, min(28, round(view.height() / 40)))
+        y = view.y() + view.height() - height - gap
+        self.input_bar.setGeometry(x, y, width, height)
+
+    def update_composition(self):
+        live = self.state == "live" and not self.engine.view_only
+        manual = live and not self.composer.isHidden()
+        automatic = live and self.pc_mode and not manual
+        target = self.field if manual else self.pc if automatic else None
+        if self.view.focusProxy() is not target:
+            self.view.setFocusProxy(target)
+        # Keep the IME target focused at zero height so Windows can start the
+        # next composition. An empty preview must not obscure the home indicator.
+        self.pc.setVisible(automatic)
+        pending = automatic and bool(self.pc.text() or self.pc.preedit)
+        height = 38 if manual or pending else 0
+        if self.input_bar.height() != height:
+            self.input_bar.setFixedHeight(height)
+            self.position_input_bar()
+
+    def status(self, state, message):
+        if self.closing:
+            return
+        self.state = state
+        self.picker.reset_scan()
+        live = state == "live"
+        if live and not self.engine.enabled:
+            self.engine.change(False)
+            return
+        preview = live and self.engine.view_only
+        self.update_brand()
+        if live:
+            self._show_session(message, preview)
+        else:
+            self._show_picker(state, message)
+        self.update_composition()
+        self.dot.setStyleSheet(
+            "border-radius:3px;background:"
+            + (ACCENT if live else "#e9b872" if state == "loading" else "#758291")
+            + ";"
+        )
+
+    def _show_session(self, message, preview):
+        target = self.engine.target
+        self.engine.set_receiving(
+            not preview
+            and target
+            and self.settings.value("receiveClipboard/" + target, False, type=bool) is True
+        )
+        self.update_composition()
+        self.picker.preferred = self.engine.transport
+        self.started = time.strftime("%H:%M:%S")
+        self.connection = message
+        self.dot.setToolTip(message + "  ·  " + self.started)
+        if not self.isMinimized():
+            self.tick.start(FRAME_POLL_MS)
+        self.offset = 0
+        self.picker.hide()
+        self.view.show()
+        self.bottom.setVisible(not preview)
+        if not self.isMinimized():
+            self.view.setFocus()
+
+    def _show_picker(self, state, message):
+        if self.started:
+            self.last_session = self.started + " ~ " + time.strftime("%H:%M:%S")
+            self.started = None
+        self.pc.reset()
+        self.view.lost()
+        self.view.hide()
+        self.message.hide()
+        self.bottom.hide()
+        self.hide_editor()
+        self.field.clear()
+        self.field.setReadOnly(False)
+        self.transferring = False
+        self.tick.stop()
+        self.picker.show()
+        self.connection = ""
+        self.dot.setToolTip("")
+        self.picker.present(state, message)
+
+    def refresh(self):
+        if not self.isMinimized() and self.engine.running and self.engine.frames and self.state == "live":
+            try:
+                frame = self.engine.frames.pop()
+            except IndexError:
+                return
+            self.view.frame(frame)
+
+    def toggle(self, transport=None):
+        if self.closing or self.state == "off" or self.picker.confirming:
+            return
+        if self.engine.enabled:
+            self.status("off", "화면 공유를 종료하는 중입니다.")
+            self.engine.change(False)
+            return
+        phone = self.picker.selected_phone()
+        if self.state != "pause" or self.isMinimized() or not phone:
+            return
+        mode = transport or self.picker.preferred_mode(phone)
+        if mode == "allow":
+            if phone.allowed or not phone.usb:
+                return
+        elif not phone.available or (not phone.ip if mode in ("wifi", "check_wifi") else not phone.usb):
+            return
+        self.status("loading", "iPhone을 확인하고 있습니다.")
+        self.engine.change(
+            True, mode, phone.digest, view_only=mode in ("wifi", "usb") and self.picker.view_check.isChecked()
+        )
+
+    def flush_pc(self):
+        return not self.isMinimized() and not self.engine.view_only and (not self.pc_mode or self.pc.flush())
+
+    def set_pc_mode(self, enabled):
+        if not self.flush_pc():
+            return
+        self.pc_mode = enabled
+        self.update_composition()
+        self.view.setFocus()
+        self.toast(
+            "Windows 한/영 키로 입력합니다." if enabled else "iPhone 하드웨어 키보드 배열을 사용합니다."
+        )
+
+    def reset_input(self):
+        if self.state == "pause":
+            self.picker.scan_phones()
+            return
+        if not self.engine.running or self.engine.view_only or self.isMinimized():
+            return
+        self.view.release()
+        self.toast("터치와 키보드를 다시 연결하고 있습니다.")
+        self.engine.send("reset")
+
+    def home(self):
+        if self.flush_pc():
+            self.engine.send("home")
+
+    def back(self):
+        if self.flush_pc():
+            self.view.gesture([(0.001, 0.48, 0.76, 0.48)], 0.29)
+
+    def notifications(self):
+        if self.engine.running and not self.view.pressed and self.flush_pc():
+            self.engine.send("notifications")
+
+    def switcher(self):
+        if self.engine.running and not self.view.pressed and self.flush_pc():
+            self.engine.send("switcher")
+
+    def toggle_maximized(self):
+        if self.isFullScreen():
+            self.full()
+        elif self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
+
+    def full(self):
+        if self.isFullScreen():
+            # Restore the normal placement first. On Windows a direct
+            # full-screen -> maximized transition can lose the maximized state.
+            self.showNormal()
+            if self.was_maximized:
+                self.showMaximized()
+        else:
+            self.was_maximized = self.isMaximized()
+            self.showFullScreen()
+
+    def sync_window_buttons(self):
+        large = self.isMaximized() or self.isFullScreen()
+        self.max_btn.setIcon(icon("restore" if large else "maximize", SUBTLE))
+        caption = self.ui("이전 크기로" if large else "최대화")
+        self.max_btn.setToolTip(caption)
+        self.max_btn.setAccessibleName(caption)
+        self.full_btn.setIcon(icon("exitfull" if self.isFullScreen() else "full"))
+        text = self.ui("전체 화면 종료" if self.isFullScreen() else "전체 화면")
+        self.full_btn.setToolTip(text + "  ·  F11")
+        self.full_btn.setAccessibleName(text)
+
+    def rotate(self):
+        if not self.engine.running:
+            return
+        self.view.release()
+        self.offset = (self.offset + 90) % 360
+        if not self.isMaximized() and not self.isFullScreen():
+            available = self.screen().availableGeometry()
+            prev = self.geometry()
+            self.resize(
+                min(available.width() - 48, self.height() - 95),
+                min(available.height() - 80, self.width() + 95),
+            )
+            self.move(
+                max(
+                    available.left() + 12,
+                    min(available.right() - self.width() - 12, prev.center().x() - self.width() // 2),
+                ),
+                max(
+                    available.top() + 48,
+                    min(available.bottom() - self.height() - 12, prev.center().y() - self.height() // 2),
+                ),
+            )
+        self.view.update()
+
+    def toggle_pin(self):
+        ctypes.windll.user32.SetWindowPos(
+            ctypes.c_void_p(int(self.winId())), -1 if self.pin.isChecked() else -2, 0, 0, 0, 0, 0x13
+        )
+
+    def compose(self):
+        if not self.engine.running or self.engine.view_only:
+            return
+        if self.composer.isVisible():
+            self.hide_editor()
+        elif self.flush_pc():
+            self.show_editor()
+
+    def show_editor(self):
+        self.composer.show()
+        self.update_composition()
+        self.field.setFocus()
+
+    def hide_editor(self):
+        self.composer.hide()
+        self.update_composition()
+        self.view.setFocus()
+
+    def paste(self):
+        self.transfer_pc("clipboard")
+
+    def copy_only(self):
+        self.transfer_pc("copy")
+
+    def transfer_pc(self, action):
+        if not self.engine.running or self.transferring or not self.flush_pc():
+            return
+        try:
+            payload = pc_content(QGuiApplication.clipboard().mimeData())
+        except ValueError as e:
+            self.toast(str(e))
+            return
+        if not payload:
+            self.toast("PC에서 텍스트나 이미지를 복사해 주세요.")
+            return
+        self.view.setFocus()
+        self.send_clip(action, payload)
+
+    def update_brand(self):
+        control = self.engine.control
+        active = self.state == "live" and control is not None and control.enabled
+        text = "iPhone Desk"
+        style = ""
+        if active:
+            if not self.command_timer.isActive():
+                self.command_timer.start()
+            pairing, grant = control.pairing, control.permission
+            op, until = control.activity
+            prefix = "MCP " if self.width() < 350 else "MCP · "
+            text = prefix + self.ui("대기")
+            style = "color:#ffcf87;"
+            if pairing is not None:
+                text = "MCP " + pairing.code
+                if self.last_pairing is not pairing:
+                    self.toast("입력 설정에서 확인 번호를 대조하고 권한을 선택하세요.")
+                    self.last_pairing = pairing
+            elif grant is not None:
+                text = prefix + self.ui("조작" if grant.control else "열람")
+                style = "color:#d4bcff;" if grant.control else "color:#95e4db;"
+                now = time.monotonic()
+                if op and now < until:
+                    label = {"screen": "화면", "tap": "탭", "swipe": "쓸기", "type": "입력", "button": "버튼"}
+                    text = prefix + self.ui(label[op])
+                    style = "color:#15101c;background:#ffd697;border-radius:4px;padding:1px 2px;"
+                    if self.isMinimized() and now >= self.command_flash_after:
+                        # Draw attention without activating the window or taking keyboard focus.
+                        QApplication.alert(self, 1500)
+                        self.command_flash_after = now + 5.0
+        else:
+            self.last_pairing = None
+            self.command_flash_after = 0.0
+            if self.command_timer.isActive():
+                self.command_timer.stop()
+                if self.state == "live" and not self.closing:
+                    self.toast("로컬 명령을 껐습니다.")
+        if self.state == "live" and self.engine.view_only:
+            text = self.ui("보기 전용")
+        if self.brand.styleSheet() != style:
+            self.brand.setStyleSheet(style)
+        self.brand.setText(text)
+        self.brand.setAccessibleName(text)
+        self.setWindowTitle("iPhone Desk · MCP" if active else "iPhone Desk")
+
+    def set_commands(self, enabled):
+        control = self.engine.control
+        if self.state != "live" or self.engine.view_only or not control or self.closing:
+            return
+        if not enabled:
+            control.disable()
+            self.update_brand()
+            return
+        if not self.wts:
+            self.toast("Windows 잠금 상태를 확인할 수 없어 로컬 명령을 시작할 수 없습니다.")
+            return
+        session = self.session_change
+        dialog = DeskDialog(
+            self,
+            "로컬 명령 요청을 받을까요?",
+            [
+                "1분 안에 사용할 도구에서 iphone_status 또는 deskctl status를 실행하세요.",
+                "도구와 앱에 표시된 확인 번호가 같을 때만 입력 설정에서 권한을 선택하세요. 승인 전에는 화면과 입력이 차단됩니다.",
+            ],
+            accept="요청 받기",
+        )
+        try:
+            result = dialog.exec()
+        finally:
+            dialog.deleteLater()
+        if (
+            result != QDialog.DialogCode.Accepted
+            or self.closing
+            or session != self.session_change
+            or self.isMinimized()
+            or self.state != "live"
+            or self.engine.view_only
+            or self.engine.control is not control
+        ):
+            return
+        if not control.enable():
+            self.toast("로컬 명령을 시작하지 못했습니다. 다른 iPhone Desk 창이 있는지 확인하세요.")
+        self.update_brand()
+
+    def approve_commands(self, control, pairing, allow_input):
+        if self.engine.control is not control or pairing is not control.pairing or not control.enabled:
+            return
+        detail = (
+            "이 도구가 화면을 읽고 터치와 글 입력을 보낼 수 있습니다. 최소화 중에도 작동합니다."
+            if allow_input
+            else "이 도구는 화면만 읽을 수 있습니다. 터치와 글 입력은 차단됩니다."
+        )
+        dialog = DeskDialog(
+            self,
+            "확인 번호가 일치하나요?",
+            [
+                "직접 요청한 도구에 같은 번호가 표시됐는지 확인하세요. AI 도구로 화면을 읽으면 대화에 이미지가 전달됩니다.",
+                detail,
+                "5분 동안 도구에서 입력을 보내지 않거나 Windows를 잠그면 권한이 해제됩니다.",
+            ],
+            device=f"{pairing.peer.mode.upper()}  ·  {pairing.code}",
+            accept="화면과 조작 허용" if allow_input else "화면만 허용",
+        )
+        try:
+            result = dialog.exec()
+        finally:
+            dialog.deleteLater()
+        if self.engine.control is not control or pairing is not control.pairing:
+            return
+        if (
+            result != QDialog.DialogCode.Accepted
+            or self.closing
+            or self.isMinimized()
+            or self.state != "live"
+            or self.engine.view_only
+            or not self.wts
+        ):
+            control.disable()
+        else:
+            control.approve(pairing, control=allow_input)
+        self.update_brand()
+
+    def set_receiving(self, enabled):
+        target = self.engine.target
+        if not target or self.state != "live" or self.engine.view_only or not self.engine.running:
+            return
+        self.settings.setValue("receiveClipboard/" + target, bool(enabled))
+        self.settings.sync()
+        self.engine.set_receiving(enabled)
+        self.toast(
+            "이 iPhone에서 새로 복사한 내용을 최소화 중에도 PC로 가져옵니다."
+            if enabled
+            else "iPhone에서 PC로 자동 복사를 껐습니다."
+        )
+
+    def accepts_copy(self, scope):
+        receiver = self.engine.receiver
+        return bool(
+            self.state == "live"
+            and not self.closing
+            and self.engine.running
+            and not self.engine.view_only
+            and self.engine.receive_token is not None
+            and receiver
+            and receiver.scope() == scope
+        )
+
+    def receiving_failed(self, scope):
+        if self.accepts_copy(scope) and not self.isMinimized():
+            self.toast("iPhone 클립보드에 다시 연결하고 있습니다.")
+
+    def receive_copy(self, item, attempt=0):
+        if not self.accepts_copy(item.scope) or time.monotonic() - item.started > 5:
+            return
+        receiver = self.engine.receiver
+        if receiver is None or receiver.latest != item.started:
+            return
+        try:
+            phone_clipboard.publish(item, int(self.winId()))
+        except phone_clipboard.winclip.error:
+            if attempt < 3:
+                QTimer.singleShot(45, lambda: self.receive_copy(item, attempt + 1))
+            elif not self.isMinimized():
+                self.toast("PC 클립보드가 사용 중입니다. iPhone에서 다시 복사하세요.")
+
+    def send_clip(self, action, payload):
+        self.transferring = True
+        self.toast("iPhone으로 복사하고 있습니다.")
+        self.engine.send(action, payload)
+
+    def transfer_result(self, ok, msg):
+        self.transferring = False
+        if not ok:
+            self.field.setReadOnly(False)
+        if self.engine.running:
+            self.toast(msg)
+
+    def submit(self):
+        if self.isMinimized() or not self.engine.running or self.field.isReadOnly() or self.transferring:
+            return
+        text = self.field.text()
+        if text:
+            self.field.setReadOnly(True)
+            self.send_clip("paste", text)
+
+    def paste_ok(self):
+        if self.field.isReadOnly():
+            self.field.clear()
+            self.field.setReadOnly(False)
+            self.hide_editor()
+
+    def toast(self, txt):
+        self.toast_source = txt
+        self.message.setText(self.ui(txt))
+        self.message.setFixedWidth(min(420, self.width() - 26))
+        self.message.adjustSize()
+        self.message.move((self.width() - self.message.width()) // 2, 58)
+        self.message.raise_()
+        self.message.show()
+        self.toast_timer.start(3200)
+
+    def make_menu(self):
+        menu = QMenu(self)
+        ui = self.ui
+        live = self.engine.running and self.state == "live"
+        if live:
+            menu.addAction(ui("화면 회전\tCtrl+R"), self.rotate)
+            if self.engine.view_only:
+                menu.addAction(ui("전체 화면\tF11"), self.full)
+        if live and not self.engine.view_only:
+            self._add_input_menu(menu)
+        elif self.state == "pause":
+            self.picker.add_wifi_menu(menu)
+        self._add_language_menu(menu)
+        if self.updater is not None:
+            self.updater.add_menu(menu)
+        menu.addAction(ui("사용법과 단축키\tF1"), self.guide)
+        if live:
+            menu.addSeparator()
+            menu.addAction(ui("화면 공유 종료"), self.toggle)
+        return menu
+
+    def _add_input_menu(self, menu):
+        ui = self.ui
+        controls = menu.addMenu(ui("입력 설정"))
+        mode = controls.addAction(ui("PC 키보드로 입력"))
+        mode.setCheckable(True)
+        mode.setChecked(self.pc_mode)
+        mode.triggered.connect(self.set_pc_mode)
+        controls.addAction(ui("iPhone 화면 키보드 복원"), lambda: self.engine.send("keyboard"))
+        controls.addAction(ui("입력 다시 연결\tF5"), self.reset_input)
+        control = self.engine.control
+        commands = controls.addAction(ui("로컬 명령 허용 · MCP"))
+        commands.setCheckable(True)
+        commands.setChecked(bool(control and control.enabled))
+        commands.setEnabled(control is not None)
+        commands.triggered.connect(self.set_commands)
+        if control and control.enabled and (pairing := control.pairing) is not None:
+            controls.addAction(ui("확인 번호") + "  " + pairing.code).setEnabled(False)
+            controls.addAction(ui("화면만 허용"), lambda: self.approve_commands(control, pairing, False))
+            controls.addAction(ui("화면과 조작 허용"), lambda: self.approve_commands(control, pairing, True))
+        controls.addSeparator()
+        receive = controls.addAction(ui("iPhone → PC 자동 복사"))
+        receive.setCheckable(True)
+        receive.setChecked(self.engine.receive_token is not None)
+        receive.setEnabled(bool(self.engine.target))
+        receive.triggered.connect(self.set_receiving)
+        controls.addAction(ui("PC에서 붙여넣기\tCtrl+V"), self.paste).setEnabled(not self.transferring)
+        controls.addAction(ui("iPhone에 복사만 하기\tCtrl+Shift+V"), self.copy_only).setEnabled(
+            not self.transferring
+        )
+
+    def _add_language_menu(self, menu):
+        ui = self.ui
+        languages = menu.addMenu(ui("언어 / Language"))
+        choices = QActionGroup(languages)
+        for code, label in (("auto", ui("Windows 기본값")), ("en", "English"), ("ko", "한국어")):
+            entry = languages.addAction(label)
+            entry.setCheckable(True)
+            entry.setData(code)
+            choices.addAction(entry)
+            entry.setChecked(code == ui.choice)
+        choices.triggered.connect(lambda entry: self.set_language(entry.data()))
+
+    def menu(self):
+        m = self.make_menu()
+        anchor = self.more.mapToGlobal(self.more.rect().bottomRight())
+        anchor.setX(anchor.x() - m.sizeHint().width() + 1)
+        m.exec(anchor)
+        m.deleteLater()
+
+    def guide(self):
+        dialog = DeskDialog(
+            self,
+            "사용법과 단축키",
+            [
+                "iPhone 입력란을 클릭하고 PC로 입력하면 하단에 글자가 보입니다. 잠시 멈추면 iPhone 클립보드를 통해 글이 들어갑니다.",
+                "최소화해도 연결은 유지됩니다. 공유를 끝내려면 ⋯ 메뉴에서 화면 공유 종료를 선택하거나 창을 닫으세요.",
+                "입력 설정에서 로컬 명령을 켜고 확인 번호를 대조한 뒤 화면 열람이나 조작을 허용하세요. 5분간 입력이 없으면 꺼집니다.",
+                "암호 입력과 결제는 iPhone에서 직접 처리하세요.",
+                "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 기기 허브에는 이 PC가 Mac으로 표시될 수 있습니다.",
+                "화면만 보려면 연결 전에 보기 전용을 선택하세요. 조작하려면 공유를 끝내고 선택을 해제한 뒤 다시 연결하세요.",
+                "iPhone Desk  " + VERSION,
+            ],
+            shortcuts=[
+                ("기기 새로고침 · 입력 다시 연결", "F5"),
+                ("홈 · 앱 전환기", "Ctrl + H  /  Ctrl + ↑"),
+                ("알림 센터", "Ctrl + ↓"),
+                ("뒤로 가기", "우클릭  /  Alt + ←"),
+                ("확대 · 축소", "Ctrl + 휠"),
+                ("화면 회전 · 전체 화면", "Ctrl + R  /  F11"),
+                ("문장 작성", "Ctrl + K"),
+                ("붙여넣기 · 복사만 하기", "Ctrl + V  /  Ctrl + Shift + V"),
+            ],
+        )
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if QApplication.platformName() != "windows" or self.isFullScreen():
+            return
+        # Qt's frameless windows use WS_POPUP. Keep the custom caption but
+        # restore the native size loop and eligibility for PowerToys FancyZones.
+        user32 = ctypes.windll.user32
+        hwnd = ctypes.c_void_p(int(self.winId()))
+        GWL_STYLE, WS_THICKFRAME = -16, 0x00040000
+        style = user32.GetWindowLongW(hwnd, GWL_STYLE)
+        if not style & WS_THICKFRAME:
+            user32.SetWindowLongW(hwnd, GWL_STYLE, style | WS_THICKFRAME)
+            # Refresh the frame without activating, moving, resizing or reordering it.
+            SWP_FRAMECHANGED, SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE = 32, 1, 2, 4, 16
+            flags = SWP_FRAMECHANGED | SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+            user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, flags)
+
+    def monitor_session(self):
+        # Register only for this Windows user's session while this window exists.
+        self.wts = bool(
+            ctypes.windll.wtsapi32.WTSRegisterSessionNotification(ctypes.c_void_p(int(self.winId())), 0)
+        )
+
+    def revoke_session(self):
+        self.session_change += 1
+        control = self.engine.control
+        if control is not None:
+            control.disable()
+        QTimer.singleShot(0, self.deactivate)
+
+    def nativeEvent(self, etype, msg):
+        event = wintypes.MSG.from_address(int(msg))
+        if event.message == 0x84 and not self.isMaximized() and not self.isFullScreen():  # WM_NCHITTEST
+            hwnd = ctypes.c_void_p(int(event.hWnd))
+            bounds = wintypes.RECT()
+            if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(bounds)):
+                x = ctypes.c_short(event.lParam & 0xFFFF).value - bounds.left
+                y = ctypes.c_short((event.lParam >> 16) & 0xFFFF).value - bounds.top
+                hit = border_hit(
+                    x,
+                    y,
+                    bounds.right - bounds.left,
+                    bounds.bottom - bounds.top,
+                    round(8 * self.devicePixelRatioF()),
+                )
+                if hit:
+                    return True, hit
+        if event.message == 0x02E0 and hasattr(self, "shell_identity"):  # WM_DPICHANGED
+            QTimer.singleShot(0, self.shell_identity.refresh)
+        if event.message == 0x219 and event.wParam == 7 and self.state == "pause":  # USB device change
+            self.picker.device_changed()
+        if (event.message == 0x02B1 and event.wParam in (2, 4, 6, 7)) or (
+            event.message == 0x218 and event.wParam == 4
+        ):
+            # Session lock, logoff, console/remote disconnect or system sleep.
+            self.revoke_session()
+        return super().nativeEvent(etype, msg)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "max_btn"):
+            self.sync_window_buttons()
+            if self.isMinimized():
+                self.picker.pause_retries()
+                self.engine.set_minimized(True)
+                self.tick.stop()
+                self.message.hide()
+                self.pc.timer.stop()
+                self.pc.paused = bool(self.pc.text() or self.pc.preedit)
+                self.view.release()
+            elif event.oldState() & Qt.WindowState.WindowMinimized:
+                self.engine.set_minimized(False)
+                if self.state == "live":
+                    self.refresh()
+                    self.tick.start(FRAME_POLL_MS)
+                    if not self.composer.isVisible():
+                        self.view.setFocus()
+                elif self.state == "pause":
+                    self.picker.scan_phones()
+
+    def deactivate(self):
+        if self.engine.enabled and not self.closing:
+            self.status("off", "화면 공유를 종료하는 중입니다.")
+            self.engine.change(False)
+
+    def closeEvent(self, event):
+        if self.closing and not self.engine.thread.is_alive():
+            event.accept()
+            return
+        event.ignore()
+        if self.closing:
+            return
+        if not self.isFullScreen() and not self.isMinimized():
+            self.settings.setValue("geometry", self.saveGeometry())
+            self.settings.sync()
+        self.closing = True
+        self.picker.stop_timers()
+        if self.wts:
+            ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))
+        self.view.lost()
+        self.hide()
+        self.engine.closing = True
+        self.engine.change(False)
+        QTimer.singleShot(12000, QApplication.instance().quit)
+
+    def done(self):
+        if self.closing:
+            QApplication.instance().quit()
+        else:
+            self.status("pause", "연결 도구가 종료되었습니다. 창을 다시 열어 주세요.")
+            self.picker.setEnabled(False)

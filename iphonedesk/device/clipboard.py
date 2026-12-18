@@ -16,7 +16,7 @@ from pymobiledevice3.services.notification_proxy import NotificationProxyService
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QImage, QImageReader, QPixmap
 
-from link import MAX_IMAGE, MAX_TEXT, clip_revision
+from iphonedesk.device.link import MAX_IMAGE, MAX_TEXT, clip_revision
 
 TEXT_TYPES = ("public.utf8-plain-text", "public.plain-text", "public.text", "public.url")
 IMAGE_TYPES = {"public.png": b"png", "public.jpeg": b"jpeg"}

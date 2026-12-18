@@ -11,7 +11,7 @@ from PySide6.QtGui import QIcon, QImage
 from PySide6.QtWidgets import QApplication, QWidget
 from win32com.propsys import propsys, pscon
 
-import taskbar
+from iphonedesk.ui import taskbar
 
 
 @unittest.skipUnless(os.name == "nt", "Windows shell")

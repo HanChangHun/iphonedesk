@@ -9,9 +9,18 @@ import av
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-import engine
-from desk_screen import Screen
-from picture import SETTLE, DetailRefresh, Motion, Picture, Render, fit, output_size, scale_rgb
+from iphonedesk import engine
+from iphonedesk.device.picture import (
+    SETTLE,
+    DetailRefresh,
+    Motion,
+    Picture,
+    Render,
+    fit,
+    output_size,
+    scale_rgb,
+)
+from iphonedesk.ui.screen import Screen
 
 
 def raw_frame(level=62, w=420, h=880):
@@ -142,8 +151,8 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         q.get = packets().__anext__
         frames = [raw_frame(50), raw_frame(210)]
         with (
-            patch("engine.time", SimpleNamespace(monotonic=lambda: now)),
-            patch("picture.Video.decode", side_effect=lambda _: frames[e.received % 2]),
+            patch("iphonedesk.engine.time", SimpleNamespace(monotonic=lambda: now)),
+            patch("iphonedesk.device.picture.Video.decode", side_effect=lambda _: frames[e.received % 2]),
         ):
             await e.pump(mirror, e.generation, "test")
         self.assertFalse(e.frames)

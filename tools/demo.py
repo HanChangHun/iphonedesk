@@ -32,8 +32,9 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
-import desk
-import wireless
+from iphonedesk.device import wireless
+from iphonedesk.engine import Engine
+from iphonedesk.ui import window as desk
 from support import ROOT
 
 WIDTH, HEIGHT = 928, 660
@@ -613,7 +614,7 @@ def render_picker(language="ko"):
     with patch.object(desk, "QSettings") as cfg, patch.object(wireless, "registered", return_value=True):
         cfg.return_value.contains.return_value = False
         cfg.return_value.value.side_effect = lambda key, *a, **kw: language if key == "language" else None
-        window = desk.Window(desk.Engine())
+        window = desk.Window(Engine())
         window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         window.resize(406, 454)
         window.show()
@@ -636,7 +637,7 @@ def render_picker(language="ko"):
 class Demo:
     def __init__(self):
         # Only use the Qt widgets, with a detached worker and fake display.
-        self.engine = desk.Engine()
+        self.engine = Engine()
         self.engine.send = lambda *args: None
         with patch.object(desk, "QSettings") as cfg:
             cfg.return_value.contains.return_value = False

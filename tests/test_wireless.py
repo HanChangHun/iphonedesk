@@ -5,9 +5,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-import wireless
-from engine import Engine
-from link import NotReady, device_hash, find_phone
+from iphonedesk.device import wireless
+from iphonedesk.device.link import NotReady, device_hash, find_phone
+from iphonedesk.engine import Engine
 
 
 class WirelessTests(unittest.IsolatedAsyncioTestCase):
@@ -16,8 +16,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         second = SimpleNamespace(serial="two", connection_type="USB")
         network = SimpleNamespace(serial="three", connection_type="Network")
         with (
-            patch("link.list_devices", return_value=[first, second, network]) as ls,
-            patch("link.allowed_phones", return_value=None) as pins,
+            patch("iphonedesk.device.link.list_devices", return_value=[first, second, network]) as ls,
+            patch("iphonedesk.device.link.allowed_phones", return_value=None) as pins,
         ):
             self.assertEqual(await find_phone(device_hash("two")), "two")
             with self.assertRaises(NotReady):
@@ -32,7 +32,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
     def test_pin_files_round_trip_and_reject_malformed_records(self):
         from unittest.mock import MagicMock
 
-        from link import read_hashes, remember
+        from iphonedesk.device.link import read_hashes, remember
 
         path = MagicMock()
         path.is_file.return_value = True
@@ -51,8 +51,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_usb_listing_uses_only_trusted_iphone_names(self):
         with (
-            patch("wireless.usb_devices", return_value={"a": "alpha"}),
-            patch("wireless.create_using_usbmux") as client,
+            patch("iphonedesk.device.wireless.usb_devices", return_value={"a": "alpha"}),
+            patch("iphonedesk.device.wireless.create_using_usbmux") as client,
         ):
             ld = client.return_value.__aenter__.return_value
             ld.all_values = {"DeviceName": " \u202eMy\n iPhone  "}
@@ -71,10 +71,10 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         first = device_hash("one")
         second = device_hash("two")
         with (
-            patch("wireless.allowed_phones", return_value={first}),
-            patch("wireless.usb_devices", return_value={second: "two"}),
-            patch("wireless.usb_name", side_effect=NotReady("missing trust")) as check,
-            patch("wireless.remember") as save,
+            patch("iphonedesk.device.wireless.allowed_phones", return_value={first}),
+            patch("iphonedesk.device.wireless.usb_devices", return_value={second: "two"}),
+            patch("iphonedesk.device.wireless.usb_name", side_effect=NotReady("missing trust")) as check,
+            patch("iphonedesk.device.wireless.remember") as save,
         ):
             with self.assertRaises(NotReady):
                 await wireless.add_usb(first)
@@ -104,16 +104,19 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             answer("A", "192.168.0.9"),
         ]
         with (
-            patch("wireless.allowed_phones", return_value=pins),
-            patch("wireless.registered_phones", return_value=pins),
-            patch("wireless.iter_remote_paired_identifiers", return_value=["one", "two", "three"]),
-            patch("wireless.usb_listing", return_value=({a: "Test", c: "Test"}, False)),
-            patch("wireless.record_key", side_effect=lambda s: {"one": "A", "two": "B"}[s]),
-            patch("wireless.lan_interfaces", return_value={"local": True}),
-            patch("wireless.browse_remotepairing", return_value=replies) as browse,
-            patch("wireless.validate_auth_tag", side_effect=lambda key, i, tag: key == tag),
-            patch("wireless.local_route", return_value=True) as route,
-            patch("wireless.UserspaceRsdTunnel") as tunnel,
+            patch("iphonedesk.device.wireless.allowed_phones", return_value=pins),
+            patch("iphonedesk.device.wireless.registered_phones", return_value=pins),
+            patch(
+                "iphonedesk.device.wireless.iter_remote_paired_identifiers",
+                return_value=["one", "two", "three"],
+            ),
+            patch("iphonedesk.device.wireless.usb_listing", return_value=({a: "Test", c: "Test"}, False)),
+            patch("iphonedesk.device.wireless.record_key", side_effect=lambda s: {"one": "A", "two": "B"}[s]),
+            patch("iphonedesk.device.wireless.lan_interfaces", return_value={"local": True}),
+            patch("iphonedesk.device.wireless.browse_remotepairing", return_value=replies) as browse,
+            patch("iphonedesk.device.wireless.validate_auth_tag", side_effect=lambda key, i, tag: key == tag),
+            patch("iphonedesk.device.wireless.local_route", return_value=True) as route,
+            patch("iphonedesk.device.wireless.UserspaceRsdTunnel") as tunnel,
         ):
             phones, hint = await wireless.discover()
             self.assertFalse(hint)
@@ -134,9 +137,9 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_wifi_listing_works_without_apple_usb_service(self):
         with (
-            patch("wireless.usb_listing", side_effect=ConnectionRefusedError),
-            patch("wireless.allowed_phones", return_value=None),
-            patch("wireless.wifi_listing", return_value=({"a"}, {"a": "192.168.0.10"}, {})),
+            patch("iphonedesk.device.wireless.usb_listing", side_effect=ConnectionRefusedError),
+            patch("iphonedesk.device.wireless.allowed_phones", return_value=None),
+            patch("iphonedesk.device.wireless.wifi_listing", return_value=({"a"}, {"a": "192.168.0.10"}, {})),
         ):
             phones, hint = await wireless.discover()
             self.assertFalse(hint)
@@ -145,9 +148,9 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_picker_never_probes_network_before_registration(self):
         with (
-            patch("wireless.registered_phones", return_value=set()),
-            patch("wireless.browse_remotepairing") as browse,
-            patch("wireless.iter_remote_paired_identifiers") as records,
+            patch("iphonedesk.device.wireless.registered_phones", return_value=set()),
+            patch("iphonedesk.device.wireless.browse_remotepairing") as browse,
+            patch("iphonedesk.device.wireless.iter_remote_paired_identifiers") as records,
         ):
             self.assertEqual(await wireless.wifi_listing(), (set(), {}, {}))
             browse.assert_not_awaited()
@@ -155,8 +158,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_inspect_only_selected_phone_without_stream(self):
         with (
-            patch("engine.probe", return_value={"sessions": 0, "running": False}) as check,
-            patch("engine.Mirror") as media,
+            patch("iphonedesk.engine.probe", return_value={"sessions": 0, "running": False}) as check,
+            patch("iphonedesk.engine.Mirror") as media,
         ):
             e = Engine()
             e.change(True, "check_wifi", "selection")
@@ -171,7 +174,10 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         names = []
         e.verified_name.connect(lambda key, name: names.append((key, name)))
         e.change(True, "wifi", digest)
-        with patch("wireless.connect") as wifi, patch.object(e, "stream", new_callable=AsyncMock) as stream:
+        with (
+            patch("iphonedesk.device.wireless.connect") as wifi,
+            patch.object(e, "stream", new_callable=AsyncMock) as stream,
+        ):
             rsd = wifi.return_value.__aenter__.return_value
             rsd.product_version = "27"
             rsd.get_value.return_value = "Test\nPhone"
@@ -180,12 +186,14 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             stream.assert_awaited_once_with(rsd, e.generation, "27")
             self.assertEqual(names, [(digest, "Test Phone")])
 
-    @patch("link.PIN_REQUIRED", False)
+    @patch("iphonedesk.device.link.PIN_REQUIRED", False)
     def test_wifi_requires_explicit_selection_and_respects_usb_pin(self):
         with (
-            patch("wireless.WIFI_TARGET") as wifi,
-            patch("link.TARGET") as usb,
-            patch("wireless.iter_remote_paired_identifiers", return_value=["other", "target"]) as records,
+            patch("iphonedesk.device.wireless.WIFI_TARGET") as wifi,
+            patch("iphonedesk.device.link.TARGET") as usb,
+            patch(
+                "iphonedesk.device.wireless.iter_remote_paired_identifiers", return_value=["other", "target"]
+            ) as records,
         ):
             wifi.is_file.return_value = False
             with self.assertRaises(NotReady):
@@ -206,13 +214,13 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_wifi_register_only_over_trusted_usb(self):
         with (
-            patch("wireless.find_phone", return_value="phone"),
-            patch("wireless.check_phone", return_value="27.2"),
-            patch("wireless.create_using_usbmux") as usb,
-            patch("wireless.RemotePairingLockdownService.create") as channel,
-            patch("wireless.record_key") as key,
-            patch("wireless.remember") as remember,
-            patch("wireless.WIFI_TARGET") as pin,
+            patch("iphonedesk.device.wireless.find_phone", return_value="phone"),
+            patch("iphonedesk.device.wireless.check_phone", return_value="27.2"),
+            patch("iphonedesk.device.wireless.create_using_usbmux") as usb,
+            patch("iphonedesk.device.wireless.RemotePairingLockdownService.create") as channel,
+            patch("iphonedesk.device.wireless.record_key") as key,
+            patch("iphonedesk.device.wireless.remember") as remember,
+            patch("iphonedesk.device.wireless.WIFI_TARGET") as pin,
         ):
             ld = usb.return_value.__aenter__.return_value
             ld.all_values = {"DeviceName": "Label"}
@@ -237,10 +245,10 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_pairing_preserves_the_selection(self):
         with (
-            patch("wireless.find_phone", return_value="new"),
-            patch("wireless.check_phone", side_effect=NotReady("not trusted")),
-            patch("wireless.create_using_usbmux") as usb,
-            patch("wireless.WIFI_TARGET") as pin,
+            patch("iphonedesk.device.wireless.find_phone", return_value="new"),
+            patch("iphonedesk.device.wireless.check_phone", side_effect=NotReady("not trusted")),
+            patch("iphonedesk.device.wireless.create_using_usbmux") as usb,
+            patch("iphonedesk.device.wireless.WIFI_TARGET") as pin,
         ):
             with self.assertRaises(NotReady):
                 await wireless.register()
@@ -257,10 +265,10 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             adapter("Intel Ethernet", "192.168.10.12"),
             adapter("Bluetooth PAN", "192.168.11.10"),
         ]
-        with patch("wireless.ifaddr.get_adapters", return_value=adapters):
+        with patch("iphonedesk.device.wireless.ifaddr.get_adapters", return_value=adapters):
             routes = wireless.lan_interfaces()
         self.assertEqual(len(routes), 1)
-        with patch("wireless.socket.socket") as s:
+        with patch("iphonedesk.device.wireless.socket.socket") as s:
             for ip in (
                 "127.0.0.1",
                 "192.168.10.12",
@@ -289,8 +297,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         keys = {"bad": b"bad", "other": b"other", "phone": b"key"}
         seen = {("phone", "192.168.0.7", 49153)}
         with (
-            patch("wireless.validate_auth_tag", side_effect=[ValueError, False, True]),
-            patch("wireless.local_route", return_value=True) as route,
+            patch("iphonedesk.device.wireless.validate_auth_tag", side_effect=[ValueError, False, True]),
+            patch("iphonedesk.device.wireless.local_route", return_value=True) as route,
         ):
             result = wireless.bonjour_matches([reply], keys, {}, seen)
         self.assertEqual(result, [("phone", "192.168.0.4", 49153), ("phone", "fd00::3", 49153)])
@@ -308,13 +316,16 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         wrong = answer("other", "192.168.0.199")
         phone = answer("correct", "192.168.0.8")
         with (
-            patch("wireless.record_key", return_value=b"test"),
-            patch("wireless.lan_interfaces", return_value={"lan": True}),
+            patch("iphonedesk.device.wireless.record_key", return_value=b"test"),
+            patch("iphonedesk.device.wireless.lan_interfaces", return_value={"lan": True}),
             patch(
-                "wireless.browse_remotepairing", side_effect=[[wrong, cable], [cable, phone, phone]]
+                "iphonedesk.device.wireless.browse_remotepairing",
+                side_effect=[[wrong, cable], [cable, phone, phone]],
             ) as browse,
-            patch("wireless.validate_auth_tag", side_effect=lambda k, i, t: t == "correct"),
-            patch("wireless.local_route", side_effect=lambda ip, r: ip.startswith("192.168.")) as route,
+            patch("iphonedesk.device.wireless.validate_auth_tag", side_effect=lambda k, i, t: t == "correct"),
+            patch(
+                "iphonedesk.device.wireless.local_route", side_effect=lambda ip, r: ip.startswith("192.168.")
+            ) as route,
         ):
             addresses = [a async for a in wireless.addresses("phone")]
             self.assertEqual(addresses, [("192.168.0.8", 49153)])
@@ -328,10 +339,12 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             addresses=[SimpleNamespace(ip="192.168.0.1")],
         )
         with (
-            patch("wireless.lan_interfaces", return_value={"lan": True}),
-            patch("wireless.browse_remotepairing", side_effect=[[], [], [phone], [], [], []]) as browse,
-            patch("wireless.validate_auth_tag", return_value=True),
-            patch("wireless.local_route", return_value=True),
+            patch("iphonedesk.device.wireless.lan_interfaces", return_value={"lan": True}),
+            patch(
+                "iphonedesk.device.wireless.browse_remotepairing", side_effect=[[], [], [phone], [], [], []]
+            ) as browse,
+            patch("iphonedesk.device.wireless.validate_auth_tag", return_value=True),
+            patch("iphonedesk.device.wireless.local_route", return_value=True),
         ):
             found = [peer async for peer in wireless.endpoints({"device": b"key"}, listing=True)]
             self.assertEqual(found, [("device", "192.168.0.1", 49153)])
@@ -351,10 +364,10 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             yield endpoint
 
         with (
-            patch("wireless.selected_phone", return_value="phone"),
-            patch("wireless.addresses", candidates),
-            patch("wireless.UserspaceRsdTunnel") as make,
-            patch("wireless.create_using_usbmux") as usb,
+            patch("iphonedesk.device.wireless.selected_phone", return_value="phone"),
+            patch("iphonedesk.device.wireless.addresses", candidates),
+            patch("iphonedesk.device.wireless.UserspaceRsdTunnel") as make,
+            patch("iphonedesk.device.wireless.create_using_usbmux") as usb,
         ):
             conn = AsyncMock()
             make.return_value = conn
@@ -394,8 +407,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         e = Engine()
         e.change(True, "usb")
         with (
-            patch("engine.find_phone", side_effect=NotReady("USB absent")),
-            patch("wireless.connect") as wifi,
+            patch("iphonedesk.engine.find_phone", side_effect=NotReady("USB absent")),
+            patch("iphonedesk.device.wireless.connect") as wifi,
         ):
             with self.assertRaises(NotReady):
                 await e.session(e.generation)
@@ -405,8 +418,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         e = Engine()
         e.change(True, "wifi")
         with (
-            patch("engine.find_phone") as usb,
-            patch("wireless.connect") as wifi,
+            patch("iphonedesk.engine.find_phone") as usb,
+            patch("iphonedesk.device.wireless.connect") as wifi,
             patch.object(e, "stream", side_effect=asyncio.CancelledError) as stream,
         ):
             rsd = wifi.return_value.__aenter__.return_value

@@ -8,21 +8,21 @@ from unittest.mock import AsyncMock, patch
 
 from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt
 from PySide6.QtGui import QInputMethodEvent, QWheelEvent
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 
-import wireless
-from desk_input import CTRL, SHIFT, K, key_usages
-from desk_screen import LEFT, MIDDLE, RIGHT
-from desk_style import icon
-from desk_widgets import border_hit
-from link import Mirror, device_hash, hid
-from offline_fixtures import InputWindowTestCase, app_screen, video_frame
-from picture import annex_b
+from iphonedesk.device import wireless
+from iphonedesk.device.link import Mirror, device_hash, hid
+from iphonedesk.device.picture import annex_b
+from iphonedesk.ui.keyboard import CTRL, SHIFT, K, key_usages
+from iphonedesk.ui.screen import LEFT, MIDDLE, RIGHT
+from iphonedesk.ui.style import icon
+from iphonedesk.ui.widgets import border_hit
+from tests.fixtures import InputWindowTestCase, app_screen, video_frame
 
 
 class CoreTests(unittest.TestCase):
     def test_windows_default_and_app_language_override(self):
-        import language
+        from iphonedesk.ui import language
 
         with patch.object(language.ctypes, "windll") as dll:
             for langid, expected in ((0x0412, "ko"), (0x0409, "en"), (0x040C, "en"), (0, "en")):
@@ -35,9 +35,8 @@ class CoreTests(unittest.TestCase):
     def test_catalog_covers_app_messages_and_dynamic_status(self):
         import ast
         import re
-        from pathlib import Path
 
-        from language import Language
+        from iphonedesk.ui.language import Language
         from support import ROOT
 
         en = Language("en")
@@ -49,18 +48,19 @@ class CoreTests(unittest.TestCase):
             "개가 있습니다. iPhone에서 연결 기록을 확인하세요.",
         }
         for file in (
-            "desk",
-            "desk_input",
-            "desk_picker",
-            "desk_screen",
-            "desk_widgets",
-            "phone_clipboard",
-            "wireless",
-            "link",
-            "probe",
-            "engine",
+            "iphonedesk/device/clipboard.py",
+            "iphonedesk/device/link.py",
+            "iphonedesk/device/probe.py",
+            "iphonedesk/device/wireless.py",
+            "iphonedesk/engine.py",
+            "iphonedesk/ui/keyboard.py",
+            "iphonedesk/ui/picker.py",
+            "iphonedesk/ui/screen.py",
+            "iphonedesk/ui/widgets.py",
+            "iphonedesk/ui/window.py",
+            "probe.py",
         ):
-            tree = ast.parse(Path(ROOT, file + ".py").read_text(encoding="utf-8"))
+            tree = ast.parse((ROOT / file).read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
                     continue
@@ -91,7 +91,7 @@ class CoreTests(unittest.TestCase):
     def test_windows_ime_completes_only_the_expected_hangul(self):
         from unittest.mock import Mock
 
-        from desk_input import finish_hangul
+        from iphonedesk.ui.keyboard import finish_hangul
 
         native = Mock()
         native.ImmGetContext.return_value = 123
@@ -158,7 +158,7 @@ class CoreTests(unittest.TestCase):
                 snap("new", 3) if changed else snap("테스트", 2),
             ]
             pb.set_text.return_value = snap("테스트", 2)
-            with patch("link.PasteboardService", return_value=ctx):
+            with patch("iphonedesk.device.link.PasteboardService", return_value=ctx):
                 asyncio.run(Mirror.paste(monitor, "테스트"))
             monitor.paste_keys.assert_awaited_once()
             if changed:
@@ -376,7 +376,7 @@ class GuiTests(InputWindowTestCase):
         self.engine.typed.emit(True, "")
         mime = QMimeData()
         mime.setText("본문")
-        with patch("desk.QGuiApplication") as gui:
+        with patch("iphonedesk.ui.window.QGuiApplication") as gui:
             gui.clipboard.return_value.mimeData.return_value = mime
             QTest.keyClick(kb, K.Key_V, CTRL)
             self.window.transfer_result(True, "ok")
@@ -425,7 +425,7 @@ class GuiTests(InputWindowTestCase):
     def test_pc_preedit_commit_once(self):
         kb = self.pc_focus()
         self.ime(pre="안")
-        with patch("desk_input.QGuiApplication") as app:
+        with patch("iphonedesk.ui.keyboard.QGuiApplication") as app:
             app.inputMethod.return_value.commit.side_effect = lambda: self.ime("안")
             kb.auto_send()
         QTest.qWait(310)
@@ -436,7 +436,10 @@ class GuiTests(InputWindowTestCase):
         kb = self.pc_focus()
         self.ime("서", "울")
         self.assertEqual(kb.timer.interval(), 420)
-        with patch("desk_input.QGuiApplication"), patch.object(kb, "request_hangul_commit") as ask:
+        with (
+            patch("iphonedesk.ui.keyboard.QGuiApplication"),
+            patch.object(kb, "request_hangul_commit") as ask,
+        ):
             ask.side_effect = lambda syllable: self.ime(syllable)
             self.assertTrue(kb.timer.isActive())
             kb.timer.timeout.emit()
@@ -449,7 +452,7 @@ class GuiTests(InputWindowTestCase):
     def test_delayed_ime_waits_for_confirmed_text_without_covering_the_phone(self):
         kb = self.pc_focus()
         self.ime("서", "울")
-        with patch("desk_input.QGuiApplication"), patch.object(kb, "request_hangul_commit"):
+        with patch("iphonedesk.ui.keyboard.QGuiApplication"), patch.object(kb, "request_hangul_commit"):
             kb.auto_send()
         self.assertFalse(kb.timer.isActive())
         self.assertTrue(kb.waiting_commit)
@@ -469,7 +472,7 @@ class GuiTests(InputWindowTestCase):
             self.ime(pre=unfinished)
             self.assertFalse(kb.timer.isActive())
         self.ime(pre="한")
-        with patch("desk_input.QGuiApplication"), patch.object(kb, "request_hangul_commit"):
+        with patch("iphonedesk.ui.keyboard.QGuiApplication"), patch.object(kb, "request_hangul_commit"):
             kb.auto_send()
             QTest.keyClick(kb, K.Key_Escape)
         self.assertFalse(kb.waiting_commit)
@@ -527,7 +530,9 @@ class GuiTests(InputWindowTestCase):
         self.events.clear()
         QTest.mousePress(self.view, LEFT, pos=p)
         QTest.mouseMove(self.view, mid)
-        QTest.qWait(225)
+        hold = self.view.edge_rest
+        self.assertEqual(hold.interval(), 170)
+        self.assertTrue(QSignalSpy(hold.timeout).wait(2000))
         self.assertEqual(self.view.edge_mode, "switcher")
         self.view.grab()
         QTest.mouseRelease(self.view, LEFT, pos=mid)
@@ -550,7 +555,7 @@ class GuiTests(InputWindowTestCase):
         self.live()
         mime = QMimeData()
         mime.setText("테스트")
-        with patch("desk.QGuiApplication") as gui:
+        with patch("iphonedesk.ui.window.QGuiApplication") as gui:
             gui.clipboard.return_value.mimeData.return_value = mime
             QTest.keyClick(self.view, K.Key_V, CTRL)
             self.assertEqual(self.events, [("clipboard", "테스트")])
@@ -869,7 +874,7 @@ class GuiTests(InputWindowTestCase):
         self.ime("서울")
         self.window.showMinimized()
         self.app.processEvents()
-        with patch("desk.QGuiApplication") as gui:
+        with patch("iphonedesk.ui.window.QGuiApplication") as gui:
             self.window.home()
             self.window.paste()
             self.window.switcher()

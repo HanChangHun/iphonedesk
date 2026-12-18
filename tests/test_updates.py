@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-import updates as u
+from iphonedesk import updates as u
 from tools import sign_release as publisher
 
 

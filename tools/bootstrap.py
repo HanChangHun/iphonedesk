@@ -14,8 +14,13 @@ import urllib.request
 from contextlib import suppress
 from pathlib import Path
 
-from runtime_files import packages
 from support import ROOT, VERSION, dependencies, package_name
+
+if __package__:
+    from .runtime_files import packages
+else:
+    # Setup runs bootstrap.py and runtime_files.py side by side in app/.
+    from runtime_files import packages
 
 SLOT = ROOT.parent
 HOME = SLOT.parent.parent
@@ -277,8 +282,8 @@ def main():
     importlib.invalidate_caches()
     from win32com.shell import shell, shellcon
 
-    from taskbar import shortcut
-    from updates import order
+    from iphonedesk.ui.taskbar import shortcut
+    from iphonedesk.updates import order
 
     if old is not None and order(old.name.rsplit("-", 1)[0]) > order(VERSION):
         raise ValueError("A newer version is installed")

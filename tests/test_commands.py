@@ -19,13 +19,13 @@ import win32security
 from cryptography.exceptions import InvalidSignature
 from PySide6.QtGui import QImage
 
-import desk
-import deskctl
-import local_pipe
-from engine import Engine
-from link import CoverState, Mirror, hid
-from phone_commands import IDLE_SECONDS, Commands, image_data
-from picture import Picture, scale_rgb
+from iphonedesk.commands import cli as deskctl
+from iphonedesk.commands import local_pipe
+from iphonedesk.commands.control import IDLE_SECONDS, Commands, image_data
+from iphonedesk.device.link import CoverState, Mirror, hid
+from iphonedesk.device.picture import Picture, scale_rgb
+from iphonedesk.engine import Engine
+from iphonedesk.ui import window as desk
 
 
 def random_endpoint():
@@ -206,8 +206,8 @@ class PipeTests(unittest.TestCase):
         ):
             local_pipe.receive(None, local_pipe.MAX_REQUEST, None, 1)
         with (
-            patch("local_pipe.win32pipe.GetNamedPipeServerProcessId", return_value=123),
-            patch("local_pipe.psutil.Process") as proc,
+            patch("iphonedesk.commands.local_pipe.win32pipe.GetNamedPipeServerProcessId", return_value=123),
+            patch("iphonedesk.commands.local_pipe.psutil.Process") as proc,
         ):
             proc.return_value.exe.return_value = r"C:\Other\unrelated.exe"
             with self.assertRaises(local_pipe.PipeError):
@@ -365,7 +365,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(self.c.deadline, before + 300)
         self.assertEqual(self.c.activity[0], "tap")
         view = await self.view()
-        with patch("phone_commands.time", NS(monotonic=lambda: self.c.deadline)):
+        with patch("iphonedesk.commands.control.time", NS(monotonic=lambda: self.c.deadline)):
             self.assertFalse((await self.command("button", view=view, button="home"))["ok"])
         self.assertFalse(self.c.enabled)
         self.assertIsNone(self.c.permission)
@@ -391,7 +391,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             self.c.deadline = time.monotonic() - 1
             return image_data(item)
 
-        with patch("phone_commands.asyncio.to_thread", side_effect=expire):
+        with patch("iphonedesk.commands.control.asyncio.to_thread", side_effect=expire):
             self.assertFalse((await self.command("screen"))["ok"])
         self.assertIsNone(self.c.view)
         await self.restart()
@@ -405,8 +405,8 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         await asyncio.sleep(0)
         with (
-            patch("phone_clipboard.publish") as publish,
-            patch("desk.pc_content") as clipboard,
+            patch("iphonedesk.device.clipboard.publish") as publish,
+            patch("iphonedesk.ui.window.pc_content") as clipboard,
             patch.object(self.e, "send") as local,
         ):
             status = await self.request("status")
@@ -478,7 +478,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             if kind == "movement":
                 self.c.observe(frame(), True, self.m.cover.revision)
             if kind == "expired":
-                with patch("phone_commands.time", NS(monotonic=lambda: self.c.view.expires + 1)):
+                with patch("iphonedesk.commands.control.time", NS(monotonic=lambda: self.c.view.expires + 1)):
                     self.assertFalse(self.c.current(self.c.view))
                 self.c.changed()
             if kind == "manual":
@@ -496,13 +496,13 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             self.c.observe(frame(90), True, self.m.cover.revision)
             return image_data(item)
 
-        with patch("phone_commands.asyncio.to_thread", side_effect=animate) as convert:
+        with patch("iphonedesk.commands.control.asyncio.to_thread", side_effect=animate) as convert:
             stale = await self.command("screen")
             self.assertFalse(stale["ok"])
             self.assertEqual(convert.await_count, 3)
             self.assertIsNone(self.c.view)
         self.c.observe(frame(), True, self.m.cover.revision)
-        with patch("phone_commands.asyncio.to_thread") as convert:
+        with patch("iphonedesk.commands.control.asyncio.to_thread") as convert:
 
             async def settle(_func, item):
                 if item[3] == 0:
@@ -521,7 +521,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             self.c.observe(frame(), False, self.m.cover.revision)
             return image_data(item)
 
-        with patch("phone_commands.asyncio.to_thread", side_effect=relock) as convert:
+        with patch("iphonedesk.commands.control.asyncio.to_thread", side_effect=relock) as convert:
             self.assertFalse((await self.command("screen"))["ok"])
             self.assertEqual(convert.await_count, 1)
             self.assertIsNone(self.c.view)
@@ -587,9 +587,9 @@ class ControlMenuTests(unittest.TestCase):
 
     def test_user_approval_required_and_indicator_not_persisted(self):
         with (
-            patch("desk.QSettings") as prefs,
-            patch("wireless.registered", return_value=False),
-            patch("language.windows_language", return_value="ko"),
+            patch("iphonedesk.ui.window.QSettings") as prefs,
+            patch("iphonedesk.device.wireless.registered", return_value=False),
+            patch("iphonedesk.ui.language.windows_language", return_value="ko"),
         ):
             prefs.return_value.value.return_value = False
             prefs.return_value.contains.return_value = False
@@ -651,9 +651,9 @@ class ControlMenuTests(unittest.TestCase):
 
     def test_pairing_ui_permissions_activity_and_immediate_windows_revocation(self):
         with (
-            patch("desk.QSettings") as prefs,
-            patch("wireless.registered", return_value=False),
-            patch("language.windows_language", return_value="ko"),
+            patch("iphonedesk.ui.window.QSettings") as prefs,
+            patch("iphonedesk.device.wireless.registered", return_value=False),
+            patch("iphonedesk.ui.language.windows_language", return_value="ko"),
             patch.object(local_pipe, "endpoint", return_value=random_endpoint()),
         ):
             prefs.return_value.value.return_value = False

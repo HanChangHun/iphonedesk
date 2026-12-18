@@ -11,28 +11,43 @@ ROOT = Path(__file__).resolve().parent
 # Both Windows builds and the isolated verifier share this explicit allowlist.
 APP_MODULES = (
     "desk",
-    "desk_input",
-    "desk_picker",
-    "desk_screen",
-    "desk_style",
-    "desk_widgets",
     "deskctl",
-    "engine",
-    "language",
-    "link",
-    "local_pipe",
-    "phone_clipboard",
-    "phone_commands",
-    "picture",
     "probe",
     "selfcheck",
     "support",
-    "taskbar",
-    "update_key",
-    "updates",
-    "wifi_address",
-    "wireless",
+    "iphonedesk.commands.cli",
+    "iphonedesk.commands.control",
+    "iphonedesk.commands.local_pipe",
+    "iphonedesk.device.clipboard",
+    "iphonedesk.device.link",
+    "iphonedesk.device.picture",
+    "iphonedesk.device.probe",
+    "iphonedesk.device.wifi_address",
+    "iphonedesk.device.wireless",
+    "iphonedesk.engine",
+    "iphonedesk.ui.keyboard",
+    "iphonedesk.ui.language",
+    "iphonedesk.ui.picker",
+    "iphonedesk.ui.screen",
+    "iphonedesk.ui.style",
+    "iphonedesk.ui.taskbar",
+    "iphonedesk.ui.widgets",
+    "iphonedesk.ui.window",
+    "iphonedesk.update_key",
+    "iphonedesk.updates",
 )
+
+
+def app_sources():
+    """Map each allowed import, including package initializers, to its path under app/."""
+    files = {}
+    for name in APP_MODULES:
+        parts = name.split(".")
+        for depth in range(1, len(parts)):
+            package = parts[:depth]
+            files[".".join(package)] = "/".join(package) + "/__init__.py"
+        files[name] = "/".join(parts) + ".py"
+    return files
 
 
 def portable_layout(root, runtime):

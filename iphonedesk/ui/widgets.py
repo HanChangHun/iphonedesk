@@ -22,8 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-import wifi_address
-from desk_style import FG, icon
+from iphonedesk.device import wifi_address
+from iphonedesk.ui.style import FG, icon
 
 
 def button(symbol, tip, fn, wide=False, color=FG):

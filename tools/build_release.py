@@ -13,9 +13,14 @@ import urllib.request
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from build_portable import APP_FILES, ROOT, app_source, launcher
+from packaging.tags import compatible_tags, cpython_tags
+from packaging.utils import parse_wheel_filename
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from support import VERSION, dependencies
+from tools.build_portable import APP_FILES, ROOT, app_source, launcher
 
 PYTHON = "3.13.17"
 PY_FILE = f"python-{PYTHON}-embed-amd64.zip"
@@ -34,12 +39,36 @@ PTH = (
 ROOT_FILES = ("iPhone Desk.exe", "deskctl.exe", "Check.cmd")
 
 
+# Match the embedded interpreter, independent of the machine running the build.
+WINDOWS_TAGS = (
+    *cpython_tags((3, 13), abis=["cp313"], platforms=["win_amd64"]),
+    *compatible_tags((3, 13), interpreter="cp313", platforms=["win_amd64"]),
+)
+
+
+def select_wheel(candidates, hashes):
+    """Use the best compatible locked wheel, regardless of the order returned by PyPI."""
+    matches = {}
+    for entry in candidates:
+        filename = entry["filename"]
+        if not filename.endswith(".whl") or entry["digests"]["sha256"] not in hashes:
+            continue
+        for tag in parse_wheel_filename(filename)[3]:
+            matches.setdefault(tag, []).append(entry)
+    for tag in WINDOWS_TAGS:
+        if tag in matches:
+            if len(matches[tag]) > 1:
+                raise ValueError(f"Ambiguous locked wheels for {tag}")
+            return matches[tag][0]
+    raise ValueError("No compatible locked wheel for Windows x64")
+
+
 def wheel(item):
     name, (version, hashes) = item
     url = f"https://pypi.org/pypi/{name}/{version}/json"
     with urllib.request.urlopen(url, timeout=40) as response:
         candidates = json.load(response)["urls"]
-    (entry,) = [x for x in candidates if x["digests"]["sha256"] in hashes and x["filename"].endswith(".whl")]
+    entry = select_wheel(candidates, hashes)
     return {
         "name": entry["filename"],
         "url": entry["url"],
@@ -65,7 +94,7 @@ def metadata(cache):
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             records = list(pool.map(wheel, sorted(dependencies().items())))
         cachepath.write_text(json.dumps(records, indent=1) + "\n", encoding="utf8")
-    from bootstrap import locked
+    from tools.bootstrap import locked
 
     entries = locked(json.loads(cachepath.read_bytes()), dependencies())
     return python, json.dumps(sorted(entries, key=lambda e: e["name"]), separators=(",", ":")).encode("ascii")
@@ -88,7 +117,7 @@ def payload(out, cache):
             for name in APP_FILES:
                 bundle.write(app_source(name), "app/" + name)
             bundle.write(ROOT / "tools/bootstrap.py", "app/bootstrap.py")
-            bundle.write(ROOT / "runtime_files.py", "app/runtime_files.py")
+            bundle.write(ROOT / "tools/runtime_files.py", "app/runtime_files.py")
             bundle.writestr("app/wheels.json", entries)
             for name in ROOT_FILES:
                 bundle.write(stage / name, name)
@@ -124,7 +153,7 @@ def main():
             raise ValueError("Invalid package")
     digest = hashlib.sha256(package.read_bytes()).hexdigest()
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    code = (ROOT / "tools/Setup.cs").read_text("utf-8")
+    code = (ROOT / "tools/windows/Setup.cs").read_text("utf-8")
     source = out / "Setup.cs"
     source.write_text(
         code.replace("VERSION_STRING", VERSION)

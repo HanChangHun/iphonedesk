@@ -18,16 +18,16 @@ Edit package versions and hashes only in `requirements.txt`. GitHub reads this f
 
 The tests simulate input, video frames and device services. They cover gestures, typing, clipboard transfers and transitions between apps, Notification Center and the Lock Screen. They also check toolbar spacing, Windows resizing and FancyZones styles, Wi-Fi registration, LAN selection and cancellation. The picker tests cover duplicate names, IP changes, USB and Wi-Fi entries for the same device, and a selected phone disappearing. Check individual iPhone apps on a physical device.
 
-[The verifier](../tools/verify.py) runs the [startup check](../selfcheck.py) and the offline suites. To run a single suite, try `.\.venv\Scripts\python.exe -B -m unittest test_picker`.
+[The verifier](../tools/verify.py) runs the [startup check](../selfcheck.py) and the offline suites. To run a single suite, try `.\.venv\Scripts\python.exe -B -m unittest tests.test_picker`.
 
 | Area | Tests |
 | --- | --- |
-| Desktop | [Window and input](../test_desk.py), [device picker and view-only mode](../test_picker.py), [taskbar](../test_taskbar.py) |
-| Connections | [USB and CoreDevice](../test_link.py), [Wi-Fi discovery](../test_wireless.py), [saved addresses](../test_wifi_address.py) |
-| Sharing | [Queues and recovery](../test_stability.py), [picture quality](../test_picture.py), [clipboard transfers](../test_clipboard.py), [local commands](../test_commands.py) |
-| Distribution | [Setup and package contents](../test_setup.py), [updates](../test_updates.py) |
+| Desktop | [Window and input](../tests/test_desk.py), [device picker and view-only mode](../tests/test_picker.py), [taskbar](../tests/test_taskbar.py) |
+| Connections | [USB and CoreDevice](../tests/test_link.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py) |
+| Sharing | [Queues and recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
+| Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py) |
 
-[Shared fixtures](../offline_fixtures.py) provide hidden Qt windows, synthetic frames and mock services. The clipboard tests use test doubles for both the iPhone and Windows. Register new test suites in [tools/verify.py](../tools/verify.py).
+[Shared fixtures](../tests/fixtures.py) provide hidden Qt windows, synthetic frames and mock services. The clipboard tests use test doubles for both the iPhone and Windows. [The verifier](../tools/verify.py) automatically discovers `test_*.py` files under [tests/](../tests/).
 
 When adding an application module, list it in [APP_MODULES](../support.py) and allow the file in [.gitignore](../.gitignore). Both Windows builds use that list. The verifier checks where each module loaded from. The setup tests compare the bundle with local imports reachable from the app, CLI and startup check.
 
@@ -37,15 +37,15 @@ The optional [decoder test](../tools/soak.py) generates 1206 × 2622 HEVC frames
 
 ## Build the Windows installer
 
-Use Windows x64, Python 3.13 and the 64-bit .NET Framework C# compiler. Pick a fresh output path and keep both output and cache outside the checkout.
+Use the project environment on Windows x64 with Python 3.13 and the 64-bit .NET Framework C# compiler. The builder uses the pinned `packaging` library to choose the best matching wheel for the embedded interpreter. Pick a fresh output path and keep both output and cache outside the checkout.
 
 ```powershell
-py -3.13 -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
+.\.venv\Scripts\python.exe -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
 ```
 
 The [builder](../tools/build_release.py) pins the embedded CPython archive and validates PyPI metadata against the lock. [Setup](../tools/bootstrap.py) verifies a fresh version directory before switching the launch pointer. Existing dependencies can be reused only after verifying both their inventory and their contents. When changing dependencies, review a clean install with `package_inventory` before replacing `REUSE_HASH`. A mismatch forces a fresh verified download.
 
-[Update verification](../updates.py) and the [publisher tool](../tools/sign_release.py) are separate. Building the installer requires no private key. Before distributing a fork, use your own project URL and verification key or disable updates. The [setup](../test_setup.py) and [update](../test_updates.py) tests use disposable folders and test keys.
+[Update verification](../iphonedesk/updates.py) and the [publisher tool](../tools/sign_release.py) are separate. Building the installer requires no private key. Before distributing a fork, use your own project URL and verification key or disable updates. The [setup](../tests/test_setup.py) and [update](../tests/test_updates.py) tests use disposable folders and test keys.
 
 After 1.0.0, keep the four fields in `update.json` and the original key for `update.sig`. The separate `update-proof.json` signs a digest of that exact manifest, issue and expiry times and the release-key generation. Delegation preserves the signature needed by installed clients. See [download verification](../SECURITY.md#verify-the-first-download). Builds and tests must never use publisher key files or offline backups.
 
@@ -59,7 +59,7 @@ py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 & '..\desk-review\iPhone Desk\runtime\python.exe' -I -B tools\verify.py --soak
 ```
 
-[The builder](../tools/build_portable.py) copies specific app files, the Python runtime, standard library and verified wheel contents. It tests both Python and the [Windows launcher](../tools/Launcher.cs) before generating a ZIP and SHA-256 file. It omits local app settings, pairings, Apple developer images and the development environment.
+[The builder](../tools/build_portable.py) copies specific app files, the Python runtime, standard library and verified wheel contents. It tests both Python and the [Windows launcher](../tools/windows/Launcher.cs) before generating a ZIP and SHA-256 file. It omits local app settings, pairings, Apple developer images and the development environment.
 
 The portable test build has no automatic updates. The ZIP checksum is for file comparison. Use the [review guide](REVIEW.md) to check real hardware.
 
@@ -108,18 +108,32 @@ For a manual check, open [iPhoneDesk.cmd](../iPhoneDesk.cmd). Try a tap and a dr
 
 ## Code
 
-- [language.py](../language.py) selects the interface language and translates status messages.
-- [desk.py](../desk.py) coordinates the main window, session state, menus and Windows events.
-- [desk_picker.py](../desk_picker.py) handles device selection, Wi-Fi rediscovery and registration prompts.
-- [desk_widgets.py](../desk_widgets.py) contains the device list, setup steps, title bar and dialogs. [desk_style.py](../desk_style.py) defines the icons, palette and Qt style sheet.
-- [desk_input.py](../desk_input.py) maps Windows keys and handles IME composition. [desk_screen.py](../desk_screen.py) paints frames and maps mouse and wheel events to iPhone gestures.
-- [engine.py](../engine.py) owns the connection worker, orders input and schedules video recovery.
-- [picture.py](../picture.py) decodes HEVC, detects padding, scales frames to physical pixels and tracks motion for detail refresh.
-- [deskctl.py](../deskctl.py) implements CLI and MCP over stdio. Within the current Windows logon, [local_pipe.py](../local_pipe.py) verifies a signature over a fresh challenge, process ID, client mode and command body on every request. [phone_commands.py](../phone_commands.py) checks the approved client, grant, five-minute deadline, session, frame and one-use view before queuing an action. Tests use randomized pipe names and a fake phone.
-- [phone_clipboard.py](../phone_clipboard.py) reads PC content on explicit commands and listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
-- [link.py](../link.py) manages the USB connection, display service, input and pasteboard.
-- [wifi_address.py](../wifi_address.py) keeps optional local IPv4 addresses per phone. A unicast DNS-SD query runs alongside multicast discovery. It asks for one service on the selected subnet and checks the reply against the local pairing record. Tests cover missing replies, changed addresses, unrelated responders, cancellation and private settings.
-- [wireless.py](../wireless.py) lists trusted USB phones and checks Bonjour advertisements against local registrations. Discovery does not start a screen stream. It checks the local route and device identity before starting a Wi-Fi session. It excludes the iPhone USB tether and never falls back to USB.
+| Location | Purpose |
+| --- | --- |
+| [desk.py](../desk.py), [deskctl.py](../deskctl.py), [probe.py](../probe.py), [selfcheck.py](../selfcheck.py) | Launch the app, CLI, status probe or offline startup check. |
+| [support.py](../support.py) | Version, local profile paths and the Windows application allowlist. |
+| [iphonedesk/](../iphonedesk/) | Connection worker and update verification. |
+| [iphonedesk/ui/](../iphonedesk/ui/) | Qt windows, keyboard, display and taskbar integration. |
+| [iphonedesk/device/](../iphonedesk/device/) | USB and Wi-Fi transport, video and clipboard. |
+| [iphonedesk/commands/](../iphonedesk/commands/) | CLI, MCP, command permissions and local pipe. |
+| [tests/](../tests/) | Offline tests and shared fixtures. |
+| [tools/](../tools/), [tools/windows/](../tools/windows/) | Python checks and build scripts, C# launchers and installer. |
+| [docs/](./) | Bilingual guides, website and demo assets. |
+
+### Key files
+
+- [language.py](../iphonedesk/ui/language.py) selects the interface language and translates status messages.
+- [window.py](../iphonedesk/ui/window.py) coordinates the main window, session state, menus and Windows events.
+- [picker.py](../iphonedesk/ui/picker.py) handles device selection, Wi-Fi rediscovery and registration prompts.
+- [widgets.py](../iphonedesk/ui/widgets.py) contains the device list, setup steps, title bar and dialogs. [style.py](../iphonedesk/ui/style.py) defines the icons, palette and Qt style sheet.
+- [keyboard.py](../iphonedesk/ui/keyboard.py) maps Windows keys and handles IME composition. [screen.py](../iphonedesk/ui/screen.py) paints frames and maps mouse and wheel events to iPhone gestures.
+- [engine.py](../iphonedesk/engine.py) owns the connection worker, orders input and schedules video recovery.
+- [picture.py](../iphonedesk/device/picture.py) decodes HEVC, detects padding, scales frames to physical pixels and tracks motion for detail refresh.
+- [cli.py](../iphonedesk/commands/cli.py) implements CLI and MCP over stdio. Within the current Windows logon, [local_pipe.py](../iphonedesk/commands/local_pipe.py) verifies a signature over a fresh challenge, process ID, client mode and command body on every request. [control.py](../iphonedesk/commands/control.py) checks the approved client, grant, five-minute deadline, session, frame and one-use view before queuing an action. Tests use randomized pipe names and a fake phone.
+- [clipboard.py](../iphonedesk/device/clipboard.py) reads PC content on explicit commands and listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
+- [link.py](../iphonedesk/device/link.py) manages the USB connection, display service, input and pasteboard.
+- [wifi_address.py](../iphonedesk/device/wifi_address.py) keeps optional local IPv4 addresses per phone. A unicast DNS-SD query runs alongside multicast discovery. It asks for one service on the selected subnet and checks the reply against the local pairing record. Tests cover missing replies, changed addresses, unrelated responders, cancellation and private settings.
+- [wireless.py](../iphonedesk/device/wireless.py) lists trusted USB phones and checks Bonjour advertisements against local registrations. Discovery does not start a screen stream. It checks the local route and device identity before starting a Wi-Fi session. It excludes the iPhone USB tether and never falls back to USB.
 
 The app relies on internal APIs in [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1). Test any version change on hardware. Other dependencies include [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/) and [Pillow](https://python-pillow.org/).
 

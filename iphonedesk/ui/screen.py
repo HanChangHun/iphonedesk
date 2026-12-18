@@ -5,10 +5,10 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from desk_input import CTRL, SHIFT, K, key_usages, tab_usages
-from desk_style import ACCENT
-from link import hid
-from picture import Picture, fit, output_size, scale_rgb
+from iphonedesk.device.link import hid
+from iphonedesk.device.picture import Picture, fit, output_size, scale_rgb
+from iphonedesk.ui.keyboard import CTRL, SHIFT, K, key_usages, tab_usages
+from iphonedesk.ui.style import ACCENT
 
 LEFT = Qt.MouseButton.LeftButton
 RIGHT = Qt.MouseButton.RightButton

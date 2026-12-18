@@ -9,11 +9,11 @@ from uuid import uuid4
 from PySide6.QtCore import QMimeData
 from PySide6.QtGui import QColor, QImage
 
-import link
-from engine import Engine
-from link import CoverState, Mirror, NotReady, device_hash, find_phone, tunnel
-from offline_fixtures import app_screen, service_context, stop_task
-from phone_clipboard import pc_content
+from iphonedesk.device import link
+from iphonedesk.device.clipboard import pc_content
+from iphonedesk.device.link import CoverState, Mirror, NotReady, device_hash, find_phone, tunnel
+from iphonedesk.engine import Engine
+from tests.fixtures import app_screen, service_context, stop_task
 
 
 def session(identifier):
@@ -21,12 +21,15 @@ def session(identifier):
 
 
 class BoundaryTests(unittest.IsolatedAsyncioTestCase):
-    @patch("link.PIN_REQUIRED", False)
+    @patch("iphonedesk.device.link.PIN_REQUIRED", False)
     async def test_usb_phone_only(self):
         usb = SimpleNamespace(serial="right", connection_type="USB")
         other = SimpleNamespace(serial="wrong", connection_type="USB")
         net = SimpleNamespace(serial="right", connection_type="Network")
-        with patch("link.TARGET") as target, patch("link.list_devices", new_callable=AsyncMock) as discover:
+        with (
+            patch("iphonedesk.device.link.TARGET") as target,
+            patch("iphonedesk.device.link.list_devices", new_callable=AsyncMock) as discover,
+        ):
             target.exists.return_value = True
             target.read_text.return_value = device_hash("right")
             discover.return_value = [net, other]
@@ -44,7 +47,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
                 await find_phone()
 
     async def test_registered_identity_is_an_iphone(self):
-        from link import check_phone
+        from iphonedesk.device.link import check_phone
 
         for paired, product, developer, accepted in [
             (False, "iPhone", True, False),
@@ -52,7 +55,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             (True, "iPhone17,1", False, False),
             (True, "iPhone17,1", True, True),
         ]:
-            with patch("link.create_using_usbmux", new_callable=AsyncMock) as connect:
+            with patch("iphonedesk.device.link.create_using_usbmux", new_callable=AsyncMock) as connect:
                 ld = connect.return_value.__aenter__.return_value
                 ld.udid = "fake"
                 ld.paired = paired
@@ -68,9 +71,12 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_required_pin_survives_file_loss(self):
         with (
-            patch("link.PIN_REQUIRED", True),
-            patch("link.TARGET") as target,
-            patch("link.list_devices", return_value=[SimpleNamespace(serial="right", connection_type="USB")]),
+            patch("iphonedesk.device.link.PIN_REQUIRED", True),
+            patch("iphonedesk.device.link.TARGET") as target,
+            patch(
+                "iphonedesk.device.link.list_devices",
+                return_value=[SimpleNamespace(serial="right", connection_type="USB")],
+            ),
         ):
             target.exists.return_value = False
             with self.assertRaises(NotReady):
@@ -78,8 +84,8 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_usb_provider(self):
         with (
-            patch("link.create_using_usbmux") as client,
-            patch("link.CoreDeviceTunnelProxy.create") as create,
+            patch("iphonedesk.device.link.create_using_usbmux") as client,
+            patch("iphonedesk.device.link.CoreDeviceTunnelProxy.create") as create,
         ):
             handle = tunnel("selected")
             provider = await handle.provider_factory()
@@ -89,7 +95,9 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(handle.remotepairing_fallback)
 
     async def test_no_automatic_retry(self):
-        with patch("engine.find_phone", new_callable=AsyncMock, side_effect=NotReady("offline")) as check:
+        with patch(
+            "iphonedesk.engine.find_phone", new_callable=AsyncMock, side_effect=NotReady("offline")
+        ) as check:
             e = Engine()
             worker = asyncio.create_task(e.main())
             await asyncio.sleep(0.02)
@@ -368,7 +376,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         m.paste_keys = AsyncMock()
         ctx = AsyncMock()
         pb = ctx.__aenter__.return_value
-        with patch("link.PasteboardService", return_value=ctx):
+        with patch("iphonedesk.device.link.PasteboardService", return_value=ctx):
             pb.get.return_value = {"pasteboard": {"items": [data_item("public.png", payload)]}}
             await m.transfer(payload, paste=False)
             m.paste_keys.assert_not_called()
@@ -387,7 +395,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         ctx = AsyncMock()
         ds = ctx.__aenter__.return_value
         ds.get_media_stream_server_status.return_value = {"running": True, "sessions": [{"connection": {}}]}
-        with patch("link.DisplayService", return_value=ctx), self.assertRaises(NotReady):
+        with patch("iphonedesk.device.link.DisplayService", return_value=ctx), self.assertRaises(NotReady):
             await Mirror.start(fake)
         ds.stop_media_stream.assert_not_awaited()
 
@@ -407,7 +415,7 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
         ):
             ctx, ds = service_context()
             ds.get_media_stream_server_status.return_value = {"sessions": rows}
-            with self.subTest(rows=rows), patch("link.DisplayService", return_value=ctx):
+            with self.subTest(rows=rows), patch("iphonedesk.device.link.DisplayService", return_value=ctx):
                 self.assertIs(await link.release_owned_stream(None, ours), answer)
                 ds.stop_media_stream.assert_not_awaited()
         self.assertFalse(await link.release_owned_stream(None, None))
@@ -424,7 +432,7 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
                 {"sessions": [session(ours)]},
                 *({"sessions": group} for group in rows),
             ]
-            with patch("link.DisplayService", return_value=ctx):
+            with patch("iphonedesk.device.link.DisplayService", return_value=ctx):
                 self.assertIs(await link.release_owned_stream(None, ours), answer)
             ds.stop_media_stream.assert_awaited_once_with(stop_all=True)
             self.assertGreaterEqual(ds.get_media_stream_server_status.await_count, 2)
@@ -437,7 +445,7 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
             ds.get_media_stream_server_status.return_value = {"sessions": [session(ours)]}
             other.get_media_stream_server_status.return_value = {"sessions": rows}
             ds.stop_media_stream.side_effect = ConnectionResetError()
-            with patch("link.DisplayService", side_effect=[ctx, retry]):
+            with patch("iphonedesk.device.link.DisplayService", side_effect=[ctx, retry]):
                 self.assertIs(await link.release_owned_stream(None, ours), ok)
             ds.stop_media_stream.assert_awaited_once()
             other.stop_media_stream.assert_not_awaited()
@@ -484,7 +492,7 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
             _stop_hid=AsyncMock(),
             _stop_active_stream=AsyncMock(),
         )
-        with patch("link.DeskStream", return_value=s):
+        with patch("iphonedesk.device.link.DeskStream", return_value=s):
             m = Mirror(None)
         m.watch_lock = asyncio.Event().wait
         m.attach_input = AsyncMock()
@@ -497,8 +505,8 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
         ctx, ds = service_context()
         ds.get_media_stream_server_status.return_value = {"sessions": []}
         with (
-            patch("link.DisplayService", return_value=ctx),
-            patch("link.release_owned_stream", return_value=True) as release,
+            patch("iphonedesk.device.link.DisplayService", return_value=ctx),
+            patch("iphonedesk.device.link.release_owned_stream", return_value=True) as release,
         ):
             await m.start()
             self.assertTrue(m.owned)
@@ -526,8 +534,8 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
 
         m.s._ensure_fresh_stream.side_effect = negotiate
         with (
-            patch("link.DisplayService", return_value=ctx),
-            patch("link.release_owned_stream", side_effect=OSError) as release,
+            patch("iphonedesk.device.link.DisplayService", return_value=ctx),
+            patch("iphonedesk.device.link.release_owned_stream", side_effect=OSError) as release,
         ):
             action = asyncio.create_task(m.start())
             await asyncio.wait_for(started.wait(), 1)
@@ -546,8 +554,8 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
             ctx, ds = service_context()
             ds.get_media_stream_server_status.return_value = result
             with (
-                patch("link.DisplayService", return_value=ctx),
-                patch("link.release_owned_stream") as release,
+                patch("iphonedesk.device.link.DisplayService", return_value=ctx),
+                patch("iphonedesk.device.link.release_owned_stream") as release,
             ):
                 with self.assertRaises(NotReady):
                     await m.start()
@@ -568,7 +576,7 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
             raise RuntimeError("malformed event")
 
         service.standby_state_updates = events
-        with patch("link.DeviceInfoService", return_value=ctx):
+        with patch("iphonedesk.device.link.DeviceInfoService", return_value=ctx):
             watch = asyncio.create_task(m.watch_lock())
             try:
                 await asyncio.wait_for(entered.wait(), 1)

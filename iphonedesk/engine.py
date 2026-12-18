@@ -18,12 +18,12 @@ from pymobiledevice3.services.mobile_image_mounter import auto_mount
 from pymobiledevice3.services.power_assertion import PowerAssertionService
 from PySide6.QtCore import QObject, Signal
 
-import wireless
-from link import VIDEO_QUEUE_SIZE, Mirror, NotReady, check_phone, find_phone, tunnel
-from phone_clipboard import Receiver
-from phone_commands import Commands
-from picture import DetailRefresh, Render
-from probe import probe
+from iphonedesk.commands.control import Commands
+from iphonedesk.device import wireless
+from iphonedesk.device.clipboard import Receiver
+from iphonedesk.device.link import VIDEO_QUEUE_SIZE, Mirror, NotReady, check_phone, find_phone, tunnel
+from iphonedesk.device.picture import DetailRefresh, Render
+from iphonedesk.device.probe import probe
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."

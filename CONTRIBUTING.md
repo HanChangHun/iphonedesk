@@ -46,7 +46,7 @@ Fork [HanChangHun/iphonedesk](https://github.com/HanChangHun/iphonedesk/fork), c
 ```powershell
 git switch -c fix/short-description
 .\Setup.cmd
-.\.venv\Scripts\python.exe -B -m unittest test_commands.ProtocolTests
+.\.venv\Scripts\python.exe -B -m unittest tests.test_commands.ProtocolTests
 ```
 
 Setup needs internet access the first time. It creates a local environment and verifies the pinned downloads. You can run the example with the phone unplugged. Run the closest tests for your change, then the full offline suite when possible.
