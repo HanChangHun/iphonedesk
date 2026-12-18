@@ -7,9 +7,11 @@ import io
 import json
 import os
 import struct
+import tempfile
 import time
 import unittest
 import uuid
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -39,6 +41,90 @@ def frame(angle=0):
     for p, c in zip(f.planes, (92, 164, 72), strict=True):
         p.update(bytes([c]) * p.buffer_size)
     return Picture(f, scale_rgb(f, (60, 120))), 240, 480, angle
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"IPHONE_DESK_CLI_KEY": os.urandom(32).hex()}))
+        self.call = self.enterContext(patch.object(local_pipe, "call", return_value={"ok": True}))
+
+    def cli(self, *args, stdin=b""):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            patch.object(deskctl.sys, "stdin", NS(buffer=io.BytesIO(stdin))),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            try:
+                code = deskctl.main(list(args))
+            except SystemExit as exit:
+                code = exit.code
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_full_utf8_limit_includes_a_bom_and_one_windows_line_ending(self):
+        text = "\U0001f4f1" * 2048
+        data = (text + "\r\n").encode("utf-8-sig")
+        code, stdout, _ = self.cli("type", "--view", "a" * 32, stdin=data)
+        self.assertEqual(code, 0)
+        self.assertTrue(json.loads(stdout)["ok"])
+        self.assertEqual(self.call.call_args.args[0]["args"]["text"], text)
+
+    def test_trailing_text_beyond_the_read_limit_never_sends_a_prefix(self):
+        text = "\U0001f4f1" * 2048
+        for data in ((text + "\r\nextra").encode(), "가".encode() * 2049, b"broken\xff", b""):
+            with self.subTest(size=len(data)):
+                self.call.reset_mock()
+                code, _, _ = self.cli("type", "--view", "a" * 32, stdin=data)
+                self.assertNotEqual(code, 0)
+                self.call.assert_not_called()
+
+    def test_line_endings_inside_a_draft_are_preserved(self):
+        data = "첫 줄\r\n다음 줄\n\n".encode()
+        code, _, _ = self.cli("type", "--view", "a" * 32, stdin=data)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.call.call_args.args[0]["args"]["text"], "첫 줄\r\n다음 줄\n")
+
+    def test_invalid_output_paths_do_not_request_a_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            existing = Path(tmp) / "existing.png"
+            existing.write_bytes(b"keep")
+            for path in (existing, Path(tmp) / "image.jpg", Path(tmp) / "missing" / "file.png"):
+                code, _, _ = self.cli("screen", "--out", str(path))
+                self.assertNotEqual(code, 0)
+            self.call.assert_not_called()
+            self.assertEqual(existing.read_bytes(), b"keep")
+
+    def test_screen_requires_a_new_file_and_a_png_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "screen.png"
+            for data in ("", "invalid", base64.b64encode(b"not an image").decode()):
+                with self.subTest(data=data):
+                    self.call.return_value = {"ok": True, "png": data}
+                    code, stdout, _ = self.cli("screen", "--out", str(path))
+                    self.assertEqual(code, 1)
+                    self.assertFalse(json.loads(stdout)["ok"])
+                    self.assertFalse(path.exists())
+
+            _, _, png = image_data(frame())
+            self.call.return_value = {"ok": True, "png": png}
+            code, stdout, _ = self.cli("screen", "--out", str(path))
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(stdout), {"ok": True, "file": str(path)})
+            self.assertEqual(path.read_bytes(), base64.b64decode(png))
+
+    def test_screen_never_overwrites_a_file_created_while_waiting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "screen.png"
+
+            def reply(*args, **kwargs):
+                path.write_bytes(b"keep")
+                return {"ok": True, "png": image_data(frame())[2]}
+
+            self.call.side_effect = reply
+            code, stdout, _ = self.cli("screen", "--out", str(path))
+            self.assertEqual(code, 1)
+            self.assertFalse(json.loads(stdout)["ok"])
+            self.assertEqual(path.read_bytes(), b"keep")
 
 
 class ProtocolTests(unittest.TestCase):
@@ -108,6 +194,19 @@ class ProtocolTests(unittest.TestCase):
         self.assertTrue(replies[6]["result"]["isError"])
         self.assertEqual(replies[7]["result"], {})
         self.assertEqual(replies[8]["error"]["code"], -32700)
+
+    def test_mcp_empty_screen_reply_is_an_error_and_has_no_view(self):
+        protocol = deskctl.Protocol()
+        protocol.handle({"jsonrpc": "2.0", "method": "initialize", "id": 1})
+        protocol.handle({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        with patch.object(local_pipe, "call", return_value={"ok": True, "view": "a" * 32, "png": ""}):
+            reply = protocol.handle(
+                {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "iphone_screen"}, "id": 2}
+            )
+        result = reply["result"]
+        self.assertTrue(result["isError"])
+        self.assertEqual(len(result["content"]), 1)
+        self.assertNotIn("view", json.loads(result["content"][0]["text"]))
 
     def test_invalid_arguments_never_reach_pipe(self):
         view = "0" * 32
@@ -490,6 +589,17 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                 (await self.command("tap", view=view, x=240 if kind == "bounds" else 5, y=13))["ok"]
             )
         self.assertFalse(self.m.trace)
+
+    async def test_handled_input_during_encoding_cannot_publish_a_stale_view(self):
+        async def during_encoding(_func, item):
+            self.m.point = (10, 20)
+            return image_data(item)
+
+        with patch("iphonedesk.commands.control.asyncio.to_thread", side_effect=during_encoding):
+            result = await self.command("screen")
+        self.assertFalse(result["ok"])
+        self.assertNotIn("png", result)
+        self.assertIsNone(self.c.view)
 
     async def test_screen_retries_only_the_read_and_never_across_cover_changes(self):
         async def animate(_func, item):

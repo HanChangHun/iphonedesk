@@ -67,7 +67,7 @@ Turn off local commands in the app as well. Delete the PNG when you no longer ne
 | `iphone_screen` | `screen --out FILE.png` | Read one image and its dimensions. Only control access includes a one-use `view`. MCP returns images in memory. |
 | `iphone_tap` | `tap X Y --view ID` | Tap at a pixel in the image. |
 | `iphone_swipe` | `swipe X Y TO_X TO_Y --ms 300 --view ID` | Swipe for 100 to 1200 ms. |
-| `iphone_type` | `type "Seoul" --view ID` | Enter up to 2048 characters in the focused phone field. Omit the text to read UTF-8 from standard input. |
+| `iphone_type` | `type "Seoul" --view ID` | Enter up to 2048 characters in the focused phone field. Omit the text to read UTF-8 from standard input. The CLI accepts a byte order mark, strips one final line ending and rejects overlong input in full. |
 | `iphone_button` | `button home --view ID` | Choose `home`, `switcher`, `back`, `backspace`, `return`, `space` or `tab`. Return can submit or send. |
 
 Coordinates start at the top left of the returned image, with the first pixel at (0, 0). Use its original dimensions even if a viewer scales the image. Get a fresh screen before each input. An ID expires after 45 seconds and can become invalid sooner after movement, another screen request or manual input. Only one client should drive the phone at a time.

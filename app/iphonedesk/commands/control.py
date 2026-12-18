@@ -228,6 +228,21 @@ class Commands:
         self.latest = frame
         self.revision = revision
 
+    def _pairing_status(self, peer):
+        """Called under the permission guard. Rechecking must not extend the deadline."""
+        if self.pairing is None:
+            self.pairing = Pairing(peer, f"{secrets.randbelow(1000000):06d}")
+            self.deadline = time.monotonic() + PAIR_SECONDS
+        if peer != self.pairing.peer:
+            return fail("Another client is waiting. Turn off local commands to start over.")
+        return {
+            "ok": True,
+            "access": False,
+            "ready": False,
+            "code": self.pairing.code,
+            "message": "Show the code to the user. Wait for them to compare it and approve access in Input settings.",
+        }
+
     def dispatch(self, gate, peer, body):
         """Windows pipe thread. Hand off once and never replay a timed-out input."""
         try:
@@ -241,18 +256,7 @@ class Commands:
             if token is None:
                 if op != "status":
                     return fail(UNAUTHORIZED)
-                if self.pairing is None:
-                    self.pairing = Pairing(peer, f"{secrets.randbelow(1000000):06d}")
-                    self.deadline = time.monotonic() + PAIR_SECONDS
-                if peer != self.pairing.peer:
-                    return fail("Another client is waiting. Turn off local commands to start over.")
-                return {
-                    "ok": True,
-                    "access": False,
-                    "ready": False,
-                    "code": self.pairing.code,
-                    "message": "Show the code to the user. Wait for them to compare it and approve access in Input settings.",
-                }
+                return self._pairing_status(peer)
             if token.peer != peer:
                 return fail(UNAUTHORIZED)
         coro = self.handle(token, body)
@@ -296,42 +300,7 @@ class Commands:
         if queue.busy:
             return fail(BUSY)
         if op == "screen":
-            self.view = None
-            revision = self.revision
-            # An app transition may finish while encoding. Retry a read only,
-            # never an input, and never cross a lock or permission change.
-            for delay in (0, 0.12, 0.20):
-                if delay:
-                    await asyncio.sleep(delay)
-                if not self.ready(token) or revision != self.revision:
-                    return fail(BLOCKED)
-                if queue.busy:
-                    return fail(BUSY)
-                frame, epoch = self.latest, self.epoch
-                width, height, png = await asyncio.to_thread(image_data, frame)
-                if not self.ready(token) or revision != self.revision:
-                    return fail(BLOCKED)
-                if self.epoch == epoch:
-                    break
-            else:
-                return fail(STALE)
-            with self.guard:
-                if not self.record(token, op):
-                    return fail(BLOCKED)
-                reply = {"ok": True, "width": width, "height": height, "png": png, "control": token.control}
-                if token.control:
-                    now = time.monotonic()
-                    self.view = View(
-                        secrets.token_hex(16),
-                        epoch,
-                        revision,
-                        frame[3],
-                        width,
-                        height,
-                        min(self.deadline, now + VIEW_SECONDS),
-                    )
-                    reply.update(view=self.view.token, expires_in=int(self.view.expires - now))
-                return reply
+            return await self._screen(token, queue)
         view = self.view
         if not view or not secrets.compare_digest(args["view"], view.token) or not self.current(view):
             return fail(STALE)
@@ -340,6 +309,46 @@ class Commands:
         job = Input(self, token, view, op, args, future)
         queue.submit(job)
         return await asyncio.wait_for(future, 7)
+
+    async def _screen(self, token, queue):
+        self.view = None
+        revision = self.revision
+        # An app transition may finish while encoding. Retry a read only,
+        # never an input, and never cross a lock or permission change.
+        for delay in (0, 0.12, 0.20):
+            if delay:
+                await asyncio.sleep(delay)
+            if not self.ready(token) or revision != self.revision:
+                return fail(BLOCKED)
+            if queue.busy:
+                return fail(BUSY)
+            frame, epoch = self.latest, self.epoch
+            width, height, png = await asyncio.to_thread(image_data, frame)
+            if not self.ready(token) or revision != self.revision:
+                return fail(BLOCKED)
+            if queue.busy:
+                return fail(BUSY)
+            if self.epoch == epoch:
+                break
+        else:
+            return fail(STALE)
+        with self.guard:
+            if not self.record(token, "screen"):
+                return fail(BLOCKED)
+            reply = {"ok": True, "width": width, "height": height, "png": png, "control": token.control}
+            if token.control:
+                now = time.monotonic()
+                self.view = View(
+                    secrets.token_hex(16),
+                    epoch,
+                    revision,
+                    frame[3],
+                    width,
+                    height,
+                    min(self.deadline, now + VIEW_SECONDS),
+                )
+                reply.update(view=self.view.token, expires_in=int(self.view.expires - now))
+            return reply
 
     def current(self, view):
         return (

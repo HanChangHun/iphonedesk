@@ -67,7 +67,7 @@ Remove-Item Env:IPHONE_DESK_CLI_KEY
 | `iphone_screen` | `screen --out FILE.png` | 화면과 크기를 받습니다. 조작을 허용한 경우에만 일회용 `view`를 받습니다. MCP는 이미지를 메모리로 전달합니다. |
 | `iphone_tap` | `tap X Y --view ID` | 이미지에서 지정한 위치를 누릅니다. |
 | `iphone_swipe` | `swipe X Y TO_X TO_Y --ms 300 --view ID` | 시작점에서 끝점까지 100~1200밀리초 동안 쓸어 넘깁니다. |
-| `iphone_type` | `type "서울" --view ID` | iPhone에서 선택한 입력란에 최대 2048자를 입력합니다. 문구를 생략하면 표준 입력에서 UTF-8로 읽습니다. |
+| `iphone_type` | `type "서울" --view ID` | iPhone에서 선택한 입력란에 최대 2048자를 입력합니다. 문구를 생략하면 표준 입력에서 UTF-8로 읽습니다. 파일 앞의 BOM과 맨 끝의 줄바꿈 한 번은 제외합니다. 2048자를 초과하면 한 글자도 전송하지 않습니다. |
 | `iphone_button` | `button home --view ID` | `home`, `switcher`, `back`, `backspace`, `return`, `space`, `tab`을 지원합니다. `return`은 메시지를 전송할 수 있습니다. |
 
 받은 이미지의 왼쪽 위 픽셀이 (0, 0)입니다. 뷰어에서 확대하거나 축소해도 좌표는 받은 이미지의 원래 크기를 기준으로 정하세요. 입력을 한 번 보낼 때마다 화면을 새로 읽어야 합니다. `view`는 45초 뒤 만료됩니다. 화면이 움직이거나 다른 요청이 화면을 읽거나 직접 조작하면 더 일찍 만료될 수 있습니다. 한 번에 한 곳에서만 조작하세요.

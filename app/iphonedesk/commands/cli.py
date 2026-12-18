@@ -3,6 +3,7 @@
 import argparse
 import base64
 import binascii
+import codecs
 import json
 import os
 import re
@@ -15,6 +16,9 @@ from support import VERSION
 BUTTONS = ("home", "switcher", "back", "backspace", "return", "space", "tab")
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MAX_LINE = 1024 * 1024
+MAX_CHARACTERS = 2048
+# A full UTF-8 draft can also include a byte order mark and a final Windows line ending.
+MAX_STDIN_BYTES = len(codecs.BOM_UTF8) + MAX_CHARACTERS * 4 + len(b"\r\n")
 VIEW = {
     "type": "string",
     "pattern": "^[a-f0-9]{32}$",
@@ -33,7 +37,7 @@ FIELDS = {
         "to_y": COORD,
         "ms": {"type": "integer", "minimum": 100, "maximum": 1200, "default": 300},
     },
-    "type": {"view": VIEW, "text": {"type": "string", "minLength": 1, "maxLength": 2048}},
+    "type": {"view": VIEW, "text": {"type": "string", "minLength": 1, "maxLength": MAX_CHARACTERS}},
     "button": {"view": VIEW, "button": {"type": "string", "enum": list(BUTTONS)}},
 }
 HELP = {
@@ -87,9 +91,12 @@ def validate(request):
                 raise ValueError
         elif (
             not isinstance(value, str)
-            or (k == "view" and not re.fullmatch("[a-f0-9]{32}", value))
+            or (k == "view" and not re.fullmatch(VIEW["pattern"], value))
             or (k == "button" and value not in BUTTONS)
-            or (k == "text" and (not 1 <= len(value) <= 2048 or "\0" in value or not value.encode("utf-8")))
+            or (
+                k == "text"
+                and (not 1 <= len(value) <= MAX_CHARACTERS or "\0" in value or not value.encode("utf-8"))
+            )
         ):
             raise ValueError
     return op, args
@@ -135,8 +142,11 @@ class Protocol:
         rid = msg["id"]
         if type(rid) not in (int, str):
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request ID"}}
-        reply = {"jsonrpc": "2.0", "id": rid}
-        params = msg.get("params", {})
+        reply = self._dispatch(method, msg.get("params", {}))
+        return {"jsonrpc": "2.0", "id": rid, **reply}
+
+    def _dispatch(self, method, params):
+        reply = {}
         if not isinstance(params, dict):
             reply["error"] = {"code": -32602, "message": "Invalid parameters"}
         elif method == "initialize" and not self.negotiated:
@@ -155,19 +165,24 @@ class Protocol:
         elif method == "tools/list":
             reply["result"] = {"tools": tools()}
         elif method == "tools/call":
-            name = params.get("name")
-            if not isinstance(name, str) or not name.startswith("iphone_") or name[7:] not in FIELDS:
-                reply["error"] = {"code": -32602, "message": "Unknown tool"}
-            else:
-                result = request(name[7:], params.get("arguments", {}), client=self.client)
-                data = result.pop("png", None)
-                content = [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]
-                if data and result.get("ok") and name == "iphone_screen":
-                    content.append({"type": "image", "data": data, "mimeType": "image/png"})
-                reply["result"] = {"content": content, "isError": not result.get("ok")}
+            return self._call_tool(params)
         else:
             reply["error"] = {"code": -32601, "message": "Method not found"}
         return reply
+
+    def _call_tool(self, params):
+        name = params.get("name")
+        if not isinstance(name, str) or not name.startswith("iphone_") or name[7:] not in FIELDS:
+            return {"error": {"code": -32602, "message": "Unknown tool"}}
+        result = request(name[7:], params.get("arguments", {}), client=self.client)
+        data = result.pop("png", None)
+        screen = name == "iphone_screen"
+        if screen and result.get("ok") and (not isinstance(data, str) or not data):
+            result = {"ok": False, "error": "No screen image returned."}
+        content = [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]
+        if screen and result.get("ok"):
+            content.append({"type": "image", "data": data, "mimeType": "image/png"})
+        return {"result": {"content": content, "isError": not result.get("ok")}}
 
 
 def serve(stdin, stdout):
@@ -202,7 +217,7 @@ def serve(stdin, stdout):
         line = msg = response = None
 
 
-def main(argv=None):
+def parser():
     cli = argparse.ArgumentParser(prog="deskctl", description="Control only the authorized iPhone share.")
     cli.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = cli.add_subparsers(dest="operation", required=True)
@@ -219,11 +234,38 @@ def main(argv=None):
             if k in ("x", "y", "to_x", "to_y"):
                 p.add_argument(k, type=int)
         if op == "swipe":
-            p.add_argument("--ms", type=int, default=300)
+            p.add_argument("--ms", type=int, default=props["ms"]["default"])
         if op == "button":
             p.add_argument("button", choices=BUTTONS)
         if op == "type":
             p.add_argument("text", nargs="?", help="If omitted, read UTF-8 from standard input")
+    return cli
+
+
+def read_draft(cli):
+    """Never forward a valid-looking prefix of an overlong input."""
+    raw = sys.stdin.buffer.read(MAX_STDIN_BYTES + 1)
+    if len(raw) > MAX_STDIN_BYTES:
+        cli.error(f"Expected at most {MAX_CHARACTERS} characters on standard input.")
+    try:
+        return raw.decode("utf-8-sig").removesuffix("\n").removesuffix("\r")
+    except UnicodeError:
+        cli.error("Expected UTF-8 on standard input.")
+
+
+def save_screen(path, data):
+    if not isinstance(data, str):
+        raise TypeError
+    content = base64.b64decode(data, validate=True)
+    if not content.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError
+    # Another application could create the file while the screen request is pending.
+    with path.open("xb") as target:
+        target.write(content)
+
+
+def main(argv=None):
+    cli = parser()
     args = vars(cli.parse_args(argv))
     op = args.pop("operation")
     if op == "mcp":
@@ -232,23 +274,14 @@ def main(argv=None):
     if path is not None and (path.suffix.lower() != ".png" or path.exists() or not path.parent.is_dir()):
         cli.error("Choose a new .png file in an existing folder.")
     if op == "type" and args["text"] is None:
-        try:
-            args["text"] = (
-                sys.stdin.buffer.read(8193).decode("utf-8-sig").removesuffix("\n").removesuffix("\r")
-            )
-        except UnicodeError:
-            cli.error("Expected UTF-8 on standard input.")
+        args["text"] = read_draft(cli)
     result = request(op, args)
     data = result.pop("png", None)
-    if data and path and result.get("ok"):
+    if path is not None and result.get("ok"):
         try:
-            content = base64.b64decode(data, validate=True)
-            if not content.startswith(b"\x89PNG\r\n\x1a\n"):
-                raise ValueError
-            with path.open("xb") as target:
-                target.write(content)
+            save_screen(path, data)
             result["file"] = str(path)
-        except (OSError, ValueError, binascii.Error):
+        except (OSError, TypeError, ValueError, binascii.Error):
             result = {"ok": False, "error": "Could not save a new PNG."}
     print(json.dumps(result, ensure_ascii=True))
     return 0 if result.get("ok") else 1
