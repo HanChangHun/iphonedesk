@@ -286,6 +286,22 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(found, [(PHONE, NEW, PORT)])
         self.write.assert_not_called()
 
+    async def test_one_quick_result_does_not_cut_short_the_other_registered_phone(self):
+        second_key = b"B" * 16
+        self.saved.update({PHONE: HOST, OTHER: NEW})
+        self.browser.side_effect = [[], [], [answer(NEW, second_key)]]
+
+        async def direct(digest, *args):
+            return (PHONE, HOST, PORT) if digest == PHONE else None
+
+        with patch.object(wifi_address, "resolve", side_effect=direct) as resolve:
+            found = [p async for p in wireless.endpoints({PHONE: KEY, OTHER: second_key}, listing=True)]
+        self.assertEqual(found, [(PHONE, HOST, PORT), (OTHER, NEW, PORT)])
+        attempts = [call.args[0] for call in resolve.await_args_list]
+        self.assertEqual(attempts.count(PHONE), 1)
+        self.assertEqual(attempts.count(OTHER), 3)
+        self.write.assert_not_called()
+
     async def test_both_paths_may_miss_once_or_reply_for_the_same_phone(self):
         self.saved[PHONE] = HOST
         self.browser.side_effect = [[], [answer(HOST), answer(NEW, b"B" * 16)]]
@@ -362,6 +378,23 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
             direct.assert_awaited_with(PHONE, HOST, KEY, LAN)
             tunnel.assert_not_called()
             self.write.assert_not_called()
+
+    async def test_switch_during_the_final_registration_check_cannot_save_the_old_address(self):
+        engine = Engine()
+        engine.change(True, "address", PHONE, address=HOST)
+
+        def register_check():
+            engine.change(True, "wifi", OTHER)
+            return {PHONE, OTHER}
+
+        with (
+            patch.object(wireless, "verify_address"),
+            patch.object(wireless, "registered_phones", side_effect=register_check),
+        ):
+            await engine.session(engine.generation)
+        self.assertEqual(engine.target, OTHER)
+        self.write.assert_not_called()
+        self.assertFalse(engine.reason)
 
     async def test_engine_does_not_pair_or_share_and_ignores_a_cancelled_save(self):
         engine = Engine()

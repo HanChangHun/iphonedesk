@@ -138,7 +138,7 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 - [clipboard.py](../app/iphonedesk/device/clipboard.py)는 사용자가 복사나 붙여넣기를 실행할 때 PC 클립보드를 읽고, 자동 복사를 켠 기기의 새 복사 알림을 처리합니다. PC 입력 중 앱이 바꾼 내용은 건너뛰고, Windows 클립보드가 전송 도중 바뀌면 덮어쓰지 않습니다.
 - [link.py](../app/iphonedesk/device/link.py)는 USB 연결, 화면 공유, 입력과 클립보드 전송을 담당합니다.
 - [wifi_address.py](../app/iphonedesk/device/wifi_address.py)는 사용자가 지정한 사설 IPv4 주소를 기기별로 저장합니다. 멀티캐스트 자동 검색과 함께 저장한 주소에 DNS-SD 질의를 보내고, 응답을 페어링 기록과 대조합니다. 응답 누락, 주소 변경, 다른 기기의 응답, 검색 취소, 설정 분리를 검사합니다.
-- [wireless.py](../app/iphonedesk/device/wireless.py)는 USB로 신뢰한 iPhone과 무선으로 등록한 기기를 찾습니다. 목록을 조회할 때는 저장한 주소를 바꾸거나 터널을 열지 않습니다. Wi-Fi로 연결할 때는 Bonjour 응답과 네트워크 경로, 기기 식별자를 확인합니다. USB 테더링을 제외하며 USB로 자동 전환하지 않습니다.
+- [wireless.py](../app/iphonedesk/device/wireless.py)는 USB로 신뢰한 iPhone과 무선으로 등록한 기기를 찾습니다. 목록을 조회할 때는 저장한 주소를 바꾸거나 터널을 열지 않습니다. 여러 대를 등록한 경우 검색 제한 시간 안에서 응답하지 않은 기기를 다시 찾습니다. Wi-Fi로 연결할 때는 Bonjour 응답과 네트워크 경로, 기기 식별자를 확인합니다. USB 테더링을 제외하며 USB로 자동 전환하지 않습니다.
 
 [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1)의 내부 API를 사용하므로 버전을 바꿀 때는 실제 기기에서 확인하세요. 주요 의존성은 [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/), [Pillow](https://python-pillow.org/)입니다.
 

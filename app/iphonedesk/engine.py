@@ -17,7 +17,7 @@ from iphonedesk.commands.control import Commands
 from iphonedesk.connection import ConnectionAttempt
 from iphonedesk.device import wireless
 from iphonedesk.device.clipboard import Receiver
-from iphonedesk.device.link import Mirror, NotReady
+from iphonedesk.device.link import Mirror, NotReady, finish_cleanup
 from iphonedesk.inputs import INPUT_TTL, InputQueue
 from iphonedesk.video import Playback
 
@@ -294,12 +294,7 @@ class Engine(QObject):
 
         # A stop arriving while a failing stream is already unwinding must
         # not interrupt the ownership check or orphan its input devices.
-        cleanup = asyncio.create_task(finish())
-        try:
-            await asyncio.shield(cleanup)
-        except asyncio.CancelledError:
-            await cleanup
-            raise
+        await finish_cleanup(finish())
 
     def request_scan(self):
         if self.enabled or self.closing or not self.loop or self.loop.is_closed():

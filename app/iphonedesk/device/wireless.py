@@ -34,6 +34,7 @@ from iphonedesk.device.link import (
     allowed_phones,
     check_phone,
     choose,
+    close_tunnel,
     device_hash,
     find_phone,
     read_hashes,
@@ -123,23 +124,24 @@ async def verify_address(target, value, *, check=standalone):
     raise NotReady("이 주소에서 등록한 iPhone을 확인하지 못했습니다. 주소와 Wi-Fi를 확인하세요.")
 
 
-def save_address(target, value):
+def save_address(target, value, *, check=standalone):
     if not target or target not in registered_phones():
         raise NotReady("기기 목록을 새로고침해 주세요.")
+    check()
     try:
         wifi_address.save(target, value)
     except (ValueError, OSError) as exc:
         raise NotReady("이 PC에 Wi-Fi 주소 설정을 저장하지 못했습니다.") from exc
 
 
-def update_saved_address(serial, host):
+def update_saved_address(serial, host, *, check=standalone):
     """Follow a changed DHCP lease only after the selected peer authenticated."""
     digest = device_hash(serial)
     previous = wifi_address.read(digest)
     if previous and previous != host and wifi_address.private_address(host):
         with contextlib.suppress(NotReady, OSError, ValueError):
             if wifi_address.local_source(host, lan_interfaces()):
-                save_address(digest, host)
+                save_address(digest, host, check=check)
 
 
 def display_name(value):
@@ -192,6 +194,7 @@ async def usb_name(serial):
 
 async def add_usb(target, *, check=standalone):
     """Expand an existing allowlist only after the user approves this specific USB device."""
+    check()
     if allowed_phones() is None or not target:
         raise NotReady("기기 목록을 새로고침해 주세요.")
     serial = choose(await usb_devices(), target, "추가할 iPhone을 USB로 연결해 주세요.")
@@ -295,8 +298,36 @@ def bonjour_matches(replies, keys, routes, seen):
     return sorted(matches, key=lambda entry: (":" in entry[1], entry))
 
 
+async def _discovery_window(keys, routes, hints, seen, timeout):
+    """Run the saved-address checks alongside one Bonjour collection window."""
+    browser = asyncio.create_task(browse_remotepairing(timeout=timeout))
+    direct = [
+        asyncio.create_task(wifi_address.resolve(digest, host, keys[digest], routes))
+        for digest, host in hints.items()
+    ]
+    try:
+        for future in asyncio.as_completed(direct):
+            match = await future
+            if match:
+                yield match
+        try:
+            replies = await browser
+        except OSError:
+            if not direct:
+                raise
+            replies = []
+    finally:
+        # The picker can stop on a direct answer while Bonjour is still listening.
+        for task in (browser, *direct):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(browser, *direct, return_exceptions=True)
+    for match in bonjour_matches(replies, keys, routes, seen):
+        yield match
+
+
 async def endpoints(keys, *, listing=False):
-    """Match signed Bonjour advertisements once for all registered devices."""
+    """List authenticated routes or try alternatives for one selected phone."""
     if not keys:
         return
     routes = lan_interfaces()
@@ -305,48 +336,23 @@ async def endpoints(keys, *, listing=False):
     hints = {digest: host for digest in keys if (host := wifi_address.read(digest))}
     seen = set()
     resolved = set()
-    # A tether can reply first with link-local addresses only. Collect the
-    # Wi-Fi answer for the same service instance before selecting a route.
-    # A responder can suppress the same multicast answer for one second
-    # (RFC 6762 §6). Space even a refresh followed immediately by Connect.
+    # A tether can answer before Wi-Fi. Space retries beyond the one-second
+    # multicast suppression window (RFC 6762 §6), even after a recent refresh.
     for attempt, timeout in enumerate((1.2, 2.4, 1.2)):
-        if attempt == 2 and seen:
+        if not listing and attempt == 2 and seen:
             break
-        # The normal browser gathers for its whole window. An authenticated
-        # unicast answer can make the picker usable immediately. Retry missing
-        # phones in the next window, and always drain tasks on cancel/aclose.
-        browser = asyncio.create_task(browse_remotepairing(timeout=timeout))
-        direct = [
-            asyncio.create_task(wifi_address.resolve(digest, host, keys[digest], routes))
-            for digest, host in hints.items()
-            if digest not in resolved
-        ]
-        try:
-            for future in asyncio.as_completed(direct):
-                match = await future
-                if match and match not in seen:
-                    seen.add(match)
-                    resolved.add(match[0])
-                    yield match
-                    if listing and len(resolved) == len(keys):
-                        return
-            try:
-                replies = await browser
-            except OSError:
-                if not direct:
-                    raise
-                replies = []
-        finally:
-            for task in (browser, *direct):
-                if not task.done():
-                    task.cancel()
-            await asyncio.gather(browser, *direct, return_exceptions=True)
-        for match in bonjour_matches(replies, keys, routes, seen):
-            seen.add(match)
-            resolved.add(match[0])
-            yield match
-        if listing and len(resolved) == len(keys):
-            break
+        # A quick reply from one phone must not shorten another phone's search.
+        pending = {digest: host for digest, host in hints.items() if digest not in resolved}
+        replies = _discovery_window(keys, routes, pending, seen, timeout)
+        async with contextlib.aclosing(replies):
+            async for match in replies:
+                if match in seen:
+                    continue
+                seen.add(match)
+                resolved.add(match[0])
+                yield match
+                if listing and len(resolved) == len(keys):
+                    return
 
 
 async def addresses(serial):
@@ -468,10 +474,9 @@ async def connect(target=None, *, check=standalone):
                     raise NotReady("개발자 모드를 확인하고 USB로 한 번 연결한 뒤 다시 시도해 주세요.")
                 await candidates.aclose()
                 check()
-                update_saved_address(serial, address[0])
+                update_saved_address(serial, address[0], check=check)
                 yield rsd
                 return
             finally:
-                with contextlib.suppress(Exception):
-                    await asyncio.wait_for(conn.aclose(), 4)
+                await close_tunnel(conn)
     raise NotReady(NO_ROUTE)

@@ -202,6 +202,55 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         rsd.get_value.assert_not_awaited()
         wifi.return_value.__aexit__.assert_awaited_once()
 
+    async def test_cancellation_during_tunnel_close_waits_for_cleanup_on_both_routes(self):
+        for route in ("usb", "wifi"):
+            with self.subTest(route=route):
+                await self.check_tunnel_shutdown(route)
+
+    async def check_tunnel_shutdown(self, route):
+        async def addresses(serial):
+            yield "192.0.2.8", 4444
+
+        started, finish, closed = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def close():
+            started.set()
+            await finish.wait()
+            closed.set()
+
+        tunnel = AsyncMock()
+        tunnel.aclose.side_effect = close
+        rsd = tunnel.aopen.return_value
+        rsd.udid, rsd.product_type, rsd.product_version = "first", "iPhone17,1", "27"
+        rsd.peer_info = SERVICES
+        rsd.get_developer_mode_status.return_value = True
+        rsd.get_value.return_value = "First"
+        gen = self.start(route)
+        with (
+            patch.object(attempts, "find_phone", return_value="first"),
+            patch.object(attempts, "check_phone", return_value="27"),
+            patch.object(attempts, "tunnel", return_value=tunnel),
+            patch.object(wireless, "selected_phone", return_value="first"),
+            patch.object(wireless, "addresses", addresses),
+            patch.object(wireless, "UserspaceRsdTunnel", return_value=tunnel),
+            patch.object(wireless, "update_saved_address"),
+        ):
+            task = asyncio.create_task(self.worker.session(gen))
+            try:
+                async with asyncio.timeout(2):
+                    await started.wait()
+                    self.stop()
+                    task.cancel()
+                    await asyncio.sleep(0)
+                    finish.set()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+                self.assertTrue(closed.is_set())
+                tunnel.aclose.assert_awaited_once()
+            finally:
+                finish.set()
+                await stop_task(task)
+
     async def test_delayed_stop_wakeup_does_not_restart_a_new_connection(self):
         started = asyncio.Event()
         restarted = asyncio.Event()

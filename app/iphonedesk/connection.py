@@ -8,7 +8,7 @@ from pymobiledevice3.services.cryptexd import CryptexdService
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 
 from iphonedesk.device import wireless
-from iphonedesk.device.link import DisplayService, NotReady, check_phone, find_phone, tunnel
+from iphonedesk.device.link import DisplayService, NotReady, check_phone, close_tunnel, find_phone, tunnel
 from iphonedesk.device.probe import probe
 
 
@@ -82,7 +82,7 @@ class ConnectionAttempt:
         self.loading("IP 주소를 확인하고 있습니다.")
         await wireless.verify_address(self.target, self.address, check=self.check)
         self.check()
-        wireless.save_address(self.target, self.address)
+        wireless.save_address(self.target, self.address, check=self.check)
         return (
             "이 PC에 주소를 저장했습니다. Wi-Fi 연결을 누르세요."
             if self.address
@@ -131,5 +131,4 @@ class ConnectionAttempt:
                 self.check()
                 await asyncio.sleep(1)
             finally:
-                with contextlib.suppress(Exception):
-                    await asyncio.wait_for(conn.aclose(), 4)
+                await close_tunnel(conn)

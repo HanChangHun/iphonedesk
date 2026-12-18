@@ -172,6 +172,21 @@ def hid(x, y, rotation=0):
     return tuple(round(min(1.0, max(0.0, p)) * 65535) for p in panel_point(x, y, rotation))
 
 
+async def finish_cleanup(coro):
+    """Drain one bounded cleanup even if its caller is cancelled mid-close."""
+    cleanup = asyncio.create_task(coro)
+    try:
+        return await asyncio.shield(cleanup)
+    except asyncio.CancelledError:
+        await asyncio.gather(cleanup, return_exceptions=True)
+        raise
+
+
+async def close_tunnel(conn):
+    with contextlib.suppress(Exception):
+        await finish_cleanup(asyncio.wait_for(conn.aclose(), 4))
+
+
 async def quietly(task, timeout=2):
     with contextlib.suppress(asyncio.CancelledError, Exception):
         await asyncio.wait_for(task, timeout)
