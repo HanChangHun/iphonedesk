@@ -194,6 +194,7 @@ def serve(stdin, stdout):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(prog="deskctl", description="Control only the authorized iPhone share.")
+    cli.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = cli.add_subparsers(dest="operation", required=True)
     sub.add_parser("mcp", help="Start the local stdio MCP server")
     for op, props in FIELDS.items():
