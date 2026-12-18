@@ -20,6 +20,7 @@ import wifi_address
 import wireless
 from engine import Engine
 from link import NotReady, device_hash
+from offline_fixtures import WindowTestCase
 
 PHONE = device_hash("sample")
 OTHER = device_hash("another")
@@ -368,39 +369,20 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
             media.assert_not_called()
 
 
-class PickerTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = desk.QApplication.instance() or desk.QApplication([])
-        cls.app.setStyle("Fusion")
-
+class PickerTests(WindowTestCase):
     def setUp(self):
-        self.enterContext(patch("language.windows_language", return_value="ko"))
-        self.enterContext(patch("wireless.registered", return_value=False))
-        prefs = self.enterContext(patch("desk.QSettings")).return_value
-        prefs.value.return_value = None
-        prefs.contains.return_value = False
+        super().setUp()
         self.read = self.enterContext(patch.object(wifi_address, "read", return_value=""))
-        self.engine = Engine()
-        self.w = desk.Window(self.engine)
-        self.w.setAttribute(desk.Qt.WidgetAttribute.WA_DontShowOnScreen)
-        self.w.resize(364, 690)
-        self.w.show()
-        self.app.processEvents()
+        self.open_window((364, 690))
         self.phone = wireless.Phone(PHONE, "Example", wifi=True)
-        self.w.show_phones(0, [self.phone], "")
-
-    def tearDown(self):
-        self.w.hide()
-        self.w.deleteLater()
-        self.app.processEvents()
+        self.window.picker.show_phones(0, [self.phone], "")
 
     def test_offline_menu_verifies_selected_phone_without_starting_stream(self):
-        menu = self.w.make_menu()
+        menu = self.window.make_menu()
         manage = menu.actions()[0].menu()
         action = manage.actions()[0]
         self.assertEqual(action.text(), "IP 주소로 찾기…")
-        self.assertFalse(self.w.wifi_btn.isVisible())
+        self.assertFalse(self.window.picker.wifi_btn.isVisible())
 
         def check(dialog):
             self.assertFalse(dialog.approve.isEnabled())
@@ -430,26 +412,26 @@ class PickerTests(unittest.TestCase):
             return desk.QDialog.DialogCode.Accepted
 
         with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Rejected):
-            self.w.edit_address()
+            self.window.picker.edit_address()
         self.assertFalse(self.engine.enabled)
         with patch.object(desk.DeskDialog, "exec", clear):
-            self.w.edit_address()
+            self.window.picker.edit_address()
         self.assertEqual((self.engine.transport, self.engine.address), ("address", ""))
 
     def test_changed_selection_during_dialog_cannot_overwrite_either_phone(self):
         def switch(dialog):
             dialog.address.setText(HOST)
-            self.w.show_phones(0, [wireless.Phone(OTHER, "Example 2", wifi=True)], "")
-            self.w.phones.setCurrentRow(0)
+            self.window.picker.show_phones(0, [wireless.Phone(OTHER, "Example 2", wifi=True)], "")
+            self.window.picker.phones.setCurrentRow(0)
             return desk.QDialog.DialogCode.Accepted
 
         with patch.object(desk.DeskDialog, "exec", switch):
-            self.w.edit_address()
+            self.window.picker.edit_address()
         self.assertFalse(self.engine.enabled)
 
     def test_address_error_survives_an_offline_scan(self):
         self.engine.transport = "address"
-        self.w.notice = "이 PC에 Wi-Fi 주소 설정을 저장하지 못했습니다."
-        self.w.show_phones(0, [self.phone], wireless.OFFLINE)
-        self.assertEqual(self.w.hint_source, "이 PC에 Wi-Fi 주소 설정을 저장하지 못했습니다.")
+        self.window.picker.notice = "이 PC에 Wi-Fi 주소 설정을 저장하지 못했습니다."
+        self.window.picker.show_phones(0, [self.phone], wireless.OFFLINE)
+        self.assertEqual(self.window.picker.hint_source, "이 PC에 Wi-Fi 주소 설정을 저장하지 못했습니다.")
         self.assertFalse(self.engine.enabled)

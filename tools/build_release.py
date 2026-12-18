@@ -32,7 +32,6 @@ PTH = (
     "../app",
 )
 ROOT_FILES = ("iPhone Desk.exe", "deskctl.exe", "Check.cmd")
-APP_EXTRA = ("bootstrap.py", "runtime_files.py", "wheels.json")
 
 
 def wheel(item):

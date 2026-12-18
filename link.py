@@ -6,7 +6,6 @@ import hashlib
 import time
 import uuid
 
-import av
 from pymobiledevice3.exceptions import PyMobileDevice3Exception
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.remote.core_device.device_info import DeviceInfoService
@@ -42,6 +41,9 @@ from support import STATE
 
 TARGET = STATE / "device.sha256"
 NO_WIFI = "# No Wi-Fi registrations"
+MAX_TEXT = 512 * 1024
+MAX_IMAGE = 8 * 1024 * 1024
+VIDEO_QUEUE_SIZE = 96
 
 
 class NotReady(Exception):
@@ -153,33 +155,6 @@ async def check_phone(serial):
         if not await ld.get_developer_mode_status():
             raise NotReady("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.")
         return supported_version(ld.product_version)
-
-
-def annex_b(data):
-    data = memoryview(data)
-    out = bytearray()
-    while len(data):
-        count = int.from_bytes(data[:4], "big")
-        if count < 2 or count > len(data) - 4:
-            raise ValueError("HEVC length")
-        out.extend(b"\x00\x00\x00\x01")
-        out.extend(data[4 : count + 4])
-        data = data[4 + count :]
-    return out
-
-
-class Video:
-    def __init__(self):
-        self.codec = None
-
-    def decode(self, packet):
-        if self.codec is None or packet[4] == 2:
-            self.codec = av.CodecContext.create("hevc", "r")
-            self.codec.thread_count = 4
-            self.codec.thread_type = "SLICE"
-            self.codec.flags |= av.codec.context.Flags.low_delay
-        frames = self.codec.decode(av.Packet(annex_b(packet[5:])))
-        return frames[-1] if frames else None
 
 
 def panel_point(x, y, rotation):
@@ -394,7 +369,7 @@ class Mirror:
     def __init__(self, rsd):
         self.cover = CoverState()
         self.s = DeskStream(rsd, self.cover)
-        self.q = asyncio.Queue(maxsize=96)
+        self.q = asyncio.Queue(maxsize=VIDEO_QUEUE_SIZE)
         self.jobs = []
         self.point = None
         self.owned = False
@@ -584,44 +559,50 @@ class Mirror:
             return await self.receiver.write(request)
         return await request
 
+    @staticmethod
+    def validate_payload(payload):
+        if not payload:
+            raise NotReady("클립보드에 텍스트나 이미지가 없습니다.")
+        if isinstance(payload, bytes):
+            if len(payload) > MAX_IMAGE:
+                raise NotReady("PNG 이미지 크기가 8 MB를 넘습니다.")
+        elif len(payload.encode("utf-8")) > MAX_TEXT:
+            raise NotReady("텍스트는 한 번에 512 KB까지 복사할 수 있습니다.")
+
+    @staticmethod
+    async def previous_clipboard(pb):
+        """Snapshot only data we can restore without changing its format."""
+        # The composer is temporary. Some rich items cannot be re-created.
+        head = await pb.get(data_policy=POLICY_ALL_PROMISED)
+        possible = head.get("pasteboard", {}).get("items", [])
+        if any("public.rtf" in i.get("types", []) or len(i.get("types", [])) > 8 for i in possible):
+            raise NotReady("기존 서식은 복원하기 어렵습니다. PC에서 복사한 뒤 Ctrl+V로 붙여넣으세요.")
+        original = await pb.get()
+        revision = clip_revision(head)
+        if revision is None or revision != clip_revision(original):
+            raise NotReady("iPhone 클립보드가 바뀌어 입력을 취소했습니다. 다시 시도하세요.")
+        previous = original.get("pasteboard", {}).get("items")
+        if previous is None or any(
+            not isinstance(item.get("data", {}).get(uti, {}).get("data"), bytes)
+            for item in previous
+            for uti in item.get("types", [])
+        ):
+            raise NotReady("기존 iPhone 클립보드를 보존할 수 없습니다. PC에서 복사한 뒤 Ctrl+V를 쓰세요.")
+        return previous
+
     async def transfer(self, payload, *, paste=True, restore=False, typing=False):
         """Explicit transfer to the phone. Never read the Windows clipboard in the background."""
         self.ensure_current()
-        image = isinstance(payload, bytes)
-        if not payload:
-            raise NotReady("클립보드에 텍스트나 이미지가 없습니다.")
-        if image:
-            if len(payload) > 8 * 1024 * 1024:
-                raise NotReady("PNG 이미지 크기가 8 MB를 넘습니다.")
-        elif len(payload.encode("utf-8")) > 512 * 1024:
-            raise NotReady("텍스트는 한 번에 512 KB까지 복사할 수 있습니다.")
+        self.validate_payload(payload)
         if paste:
             await self.s._ensure_keyboard()
         async with PasteboardService(self.s._rsd) as pb:
-            previous = None
-            if restore:
-                # The composer is temporary. Some rich items cannot be re-created.
-                head = await pb.get(data_policy=POLICY_ALL_PROMISED)
-                possible = head.get("pasteboard", {}).get("items", [])
-                if any("public.rtf" in i.get("types", []) or len(i.get("types", [])) > 8 for i in possible):
-                    raise NotReady("기존 서식은 복원하기 어렵습니다. PC에서 복사한 뒤 Ctrl+V로 붙여넣으세요.")
-                original = await pb.get()
-                if clip_revision(head) is None or clip_revision(head) != clip_revision(original):
-                    raise NotReady("iPhone 클립보드가 바뀌어 입력을 취소했습니다. 다시 시도하세요.")
-                previous = original.get("pasteboard", {}).get("items")
-                if previous is None or any(
-                    not isinstance(item.get("data", {}).get(uti, {}).get("data"), bytes)
-                    for item in previous
-                    for uti in item.get("types", [])
-                ):
-                    raise NotReady(
-                        "기존 iPhone 클립보드를 보존할 수 없습니다. PC에서 복사한 뒤 Ctrl+V를 쓰세요."
-                    )
+            previous = await self.previous_clipboard(pb) if restore else None
             self.ensure_current()
             self.cover.allow_text()
             written = None
             try:
-                if image:
+                if isinstance(payload, bytes):
                     sent = await self.write_clipboard(pb.set([data_item("public.png", payload)]))
                 else:
                     sent = await self.write_clipboard(pb.set_text(payload))

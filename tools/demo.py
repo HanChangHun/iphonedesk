@@ -15,8 +15,7 @@ from unittest.mock import patch
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_SCALE_FACTOR"] = "2"
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PIL import Image
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
@@ -34,6 +33,8 @@ from PySide6.QtGui import (
 )
 
 import desk
+import wireless
+from support import ROOT
 
 WIDTH, HEIGHT = 928, 660
 AX, AY, AW, AH = 58, 24, 362, 612
@@ -609,7 +610,7 @@ def paint_input(p, t, xy, switch):
 
 def render_picker(language="ko"):
     """Use the real picker and a detached worker. Keep all names and addresses fictional."""
-    with patch.object(desk, "QSettings") as cfg, patch.object(desk.wireless, "registered", return_value=True):
+    with patch.object(desk, "QSettings") as cfg, patch.object(wireless, "registered", return_value=True):
         cfg.return_value.contains.return_value = False
         cfg.return_value.value.side_effect = lambda key, *a, **kw: language if key == "language" else None
         window = desk.Window(desk.Engine())
@@ -618,11 +619,11 @@ def render_picker(language="ko"):
         window.show()
         names = ("개인용 iPhone", "업무용 iPhone") if language == "ko" else ("Personal iPhone", "Work iPhone")
         phones = [
-            desk.wireless.Phone("a" * 64, names[0], False, True, "192.168.0.24"),
-            desk.wireless.Phone("b" * 64, names[1], True, True, "192.168.0.31"),
+            wireless.Phone("a" * 64, names[0], False, True, "192.168.0.24"),
+            wireless.Phone("b" * 64, names[1], True, True, "192.168.0.31"),
         ]
-        window.show_phones(0, phones, "")
-        window.phones.setCurrentRow(1)
+        window.picker.show_phones(0, phones, "")
+        window.picker.phones.setCurrentRow(1)
         APP.processEvents()
         output = "devices.png" if language == "ko" else "devices.en.png"
         if not window.grab().save(str(DOCS / output)):

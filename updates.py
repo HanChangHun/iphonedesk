@@ -104,7 +104,7 @@ def encode(data):
 
 def decode(value, length=None):
     if not isinstance(value, str):
-        raise ValueError("Expected a base64 string")
+        raise ValueError("Expected a base64 string")  # noqa: TRY004 - malformed manifest field
     data = base64.b64decode(value, validate=True)
     if encode(data) != value or (length is not None and len(data) != length):
         raise ValueError("Invalid signed field")

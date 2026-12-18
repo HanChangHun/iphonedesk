@@ -14,34 +14,16 @@ import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
-    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from runtime_files import SKIP_DIRS, packages
-from support import VERSION, dependencies, package_name
+from support import APP_MODULES, VERSION, dependencies, package_name
 
-APP_FILES = (
-    "desk.py",
-    "engine.py",
-    "phone_clipboard.py",
-    "picture.py",
-    "deskctl.py",
-    "local_pipe.py",
-    "phone_commands.py",
-    "link.py",
-    "language.py",
-    "wireless.py",
-    "wifi_address.py",
-    "probe.py",
-    "support.py",
-    "taskbar.py",
-    "updates.py",
-    "update_key.py",
-    "selfcheck.py",
-    "iPhoneDesk.ico",
-    "requirements.lock",
-)
+# During a portable verification run support.ROOT points to the installed app.
+# Always read build inputs from this checkout.
+ROOT = Path(__file__).resolve().parents[1]
+APP_FILES = tuple(f"{name}.py" for name in APP_MODULES) + ("iPhoneDesk.ico", "requirements.lock")
 RUNTIME_FILES = {
     "python.exe",
     "pythonw.exe",

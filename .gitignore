@@ -2,6 +2,7 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/ruff.toml
 !/README.md
 !/README.ko.md
 !/CONTRIBUTING.md
@@ -17,6 +18,11 @@
 !/.github/ISSUE_TEMPLATE/feature.yml
 !/.github/ISSUE_TEMPLATE/config.yml
 !/desk.py
+!/desk_input.py
+!/desk_picker.py
+!/desk_screen.py
+!/desk_style.py
+!/desk_widgets.py
 !/engine.py
 !/phone_clipboard.py
 !/picture.py
@@ -28,7 +34,11 @@
 !/wireless.py
 !/wifi_address.py
 !/probe.py
+!/offline_fixtures.py
 !/test_desk.py
+!/test_link.py
+!/test_picker.py
+!/test_wireless.py
 !/test_stability.py
 !/test_clipboard.py
 !/test_wifi_address.py

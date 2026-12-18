@@ -6,10 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import av
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 
-import desk
 import engine
-from picture import SETTLE, DetailRefresh, Motion, Picture, fit, output_size, scale_rgb
+from desk_screen import Screen
+from picture import SETTLE, DetailRefresh, Motion, Picture, Render, fit, output_size, scale_rgb
 
 
 def raw_frame(level=62, w=420, h=880):
@@ -39,7 +41,7 @@ class QualityTests(unittest.TestCase):
         for row in range(704):
             offset = row * y.line_size
             memoryview(y)[offset : offset + 336] = b"\x40" * 336
-        r = engine.Render()
+        r = Render()
         r.viewport = ((306, 650), 0)
         r.video.decode = Mock(return_value=frame)
         prepared, w, h, turn = r.draw([b"packet"], (420, 880), 0)
@@ -141,7 +143,7 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         frames = [raw_frame(50), raw_frame(210)]
         with (
             patch("engine.time", SimpleNamespace(monotonic=lambda: now)),
-            patch("engine.Video.decode", side_effect=lambda _: frames[e.received % 2]),
+            patch("picture.Video.decode", side_effect=lambda _: frames[e.received % 2]),
         ):
             await e.pump(mirror, e.generation, "test")
         self.assertFalse(e.frames)
@@ -150,18 +152,18 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
 class ResizeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = desk.QApplication.instance() or desk.QApplication([])
+        cls.app = QApplication.instance() or QApplication([])
 
     def test_resize_and_rotate_the_original_without_receiving_more_video(self):
         e = engine.Engine()
         win = SimpleNamespace(engine=e, offset=0)
-        screen = desk.Screen(win)
-        screen.setAttribute(desk.Qt.WidgetAttribute.WA_DontShowOnScreen)
+        screen = Screen(win)
+        screen.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         try:
             screen.resize(220, 470)
             screen.show()
             self.app.processEvents()
-            r = engine.Render()
+            r = Render()
             r.viewport = e.viewport
             original = raw_frame()
             r.video.decode = Mock(return_value=original)

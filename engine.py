@@ -19,15 +19,16 @@ from pymobiledevice3.services.power_assertion import PowerAssertionService
 from PySide6.QtCore import QObject, Signal
 
 import wireless
-from link import Mirror, NotReady, Video, check_phone, find_phone, tunnel
+from link import VIDEO_QUEUE_SIZE, Mirror, NotReady, check_phone, find_phone, tunnel
 from phone_clipboard import Receiver
 from phone_commands import Commands
-from picture import DetailRefresh, Motion, Picture, output_size, scale_rgb
+from picture import DetailRefresh, Render
 from probe import probe
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."
 MAX_PENDING = 64
+TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
 INPUT_TTL = 1.8
 REFRESH_LEAD = 0.6
 MIN_REFRESH_INTERVAL = 1.0
@@ -53,82 +54,20 @@ def status_for(e, transport="usb"):
     return "USB 연결을 확인해 주세요. (" + type(e).__name__ + ")"
 
 
-class Render:
-    def __init__(self):
-        self.video = Video()
-        self.rescale = av.video.reformatter.VideoReformatter()
-        self.viewport = None
-        self.motion = Motion()
-        self.moving = self.reduced = False
-
-    def draw(self, packets, size, rotation):
-        last = None
-        for pkt in packets:
-            result = self.video.decode(pkt)
-            if result is not None:
-                last = result
-        if last is None:
-            return None
-        if (
-            not isinstance(size, (tuple, list))
-            or len(size) != 2
-            or not all(isinstance(n, int) and n > 0 for n in size)
-        ):
-            size = last.width, last.height
-        width, height = size
-        if rotation not in (0, 90, 180, 270):
-            rotation = 0
-        if (last.width > last.height) != (width > height):
-            width, height = height, width
-            rotation = 0
-        scale = min(1.0, last.width / width, last.height / height)
-        w = max(1, min(last.width, round(width * scale)))
-        h = max(1, min(last.height, round(height * scale)))
-        aspect = w, h
-        # The encoder can shrink the picture into the top-left corner mid-swipe.
-        # Detect the gray padding in the luma plane before mapping clicks.
-        p = last.planes[0]
-        stride = p.line_size
-        gray = memoryview(p)
-
-        def matte(x, y):
-            return abs(gray[y * stride + x] - 128) <= 4
-
-        if (
-            last.format.name in ("yuv420p", "yuvj420p")
-            and min(w, h) > 12
-            and all(matte(w - 5, h * i // 7) and matte(w * i // 7, h - 5) for i in range(1, 7))
-        ):
-
-            def edge(length, horizontal):
-                for i in range(length - 6, length // 4, -6):
-                    if (
-                        sum(
-                            not matte(i, h * k // 9) if horizontal else not matte(w * k // 9, i)
-                            for k in range(1, 9)
-                        )
-                        >= 4
-                    ):
-                        return i + 3
-                return length
-
-            cx, cy = edge(w, True), edge(h, False)
-            if cx < w * 0.97 and abs(cx / w - cy / h) < 0.025:
-                w, h = cx, cy
-        self.reduced = w < width * 0.97 or h < height * 0.97
-        # right/bottom cropping narrows the decoder's frame without another pixel copy.
-        # Filter this region only, or the gray border bleeds into the phone edges.
-        if (w, h) != (last.width, last.height):
-            last.crop_right = last.width - w
-            last.crop_bottom = last.height - h
-            last.apply_cropping()
-        self.moving = self.motion.changed(last)
-        if self.viewport is None:
-            return scale_rgb(last, (w, h), self.rescale), w, h, rotation
-        box, offset = self.viewport
-        pixels = output_size(*aspect, box, rotation + offset) if min(box) else (w, h)
-        rgb = scale_rgb(last, pixels, self.rescale)
-        return Picture(last, rgb), *aspect, rotation
+def decode_batch(queue, packet):
+    """Drop malformed packets and start at the newest independent frame."""
+    packets = [packet]
+    while not queue.empty() and len(packets) < VIDEO_QUEUE_SIZE:
+        packets.append(queue.get_nowait())
+    packets = [
+        p
+        for p in packets
+        if isinstance(p, (bytes, bytearray, memoryview)) and len(p) > 5 and p[4] in (0, 1, 2)
+    ]
+    if not packets:
+        return []
+    key = max((i for i, p in enumerate(packets) if p[4] in (0, 2)), default=0)
+    return packets[key:]
 
 
 class IdleFrame:
@@ -294,7 +233,7 @@ class Engine(QObject):
         if not self.running or gen != self.generation or self.view_only:
             return
         if self.minimized or stamp <= self.input_cutoff:
-            if action in ("typing", "copy", "paste", "clipboard"):
+            if action in TRANSFER_ACTIONS:
                 self.failed(action, RESET_QUEUE)
             return
         if self.control is not None:
@@ -322,7 +261,7 @@ class Engine(QObject):
                     self.pending.append(item)
                 else:
                     args[0].cancel()
-            elif kind in ("typing", "copy", "paste", "clipboard"):
+            elif kind in TRANSFER_ACTIONS:
                 self.failed(kind, RESET_QUEUE)
 
     def can_control(self, gen, stamp=None, *, background=False):
@@ -347,6 +286,88 @@ class Engine(QObject):
         else:
             self.note.emit(message)
 
+    def _accept_input(self, action, gen, stamp, late):
+        # Release a held contact even if the input that started it has expired.
+        if action not in ("up", "release") and (self.minimized or stamp <= self.input_cutoff):
+            if action in TRANSFER_ACTIONS:
+                self.failed(action, RESET_QUEUE)
+            return False
+        if action not in ("up", "release", "reset") and (late or not self.can_control(gen, stamp)):
+            self.failed(action, STALE_INPUT if late else STALE_FRAME)
+            return False
+        return True
+
+    async def _prepare_input(self, m, action, gen, stamp):
+        """Recheck the session and deadline after waiting for the device."""
+        if action in ("move", "up", "release", "keyboard", "reset"):
+            return True
+        if action == "down" and m.point is not None:
+            # A lost Windows mouse-up must not turn the next tap into a drag.
+            await m.touch(m.point, False)
+        await m.prepare_input(action)
+        if gen != self.generation or not self.running:
+            return False
+        if self.minimized or stamp <= self.input_cutoff:
+            raise NotReady(RESET_QUEUE)
+        if not self.can_control(gen, stamp):
+            raise NotReady(STALE_FRAME)
+        if time.monotonic() - stamp > INPUT_TTL:
+            raise NotReady(STALE_INPUT)
+        return True
+
+    async def _send_transfer(self, m, action, args):
+        if action == "typing":
+            await m.transfer(args[0], restore=True, typing=True)
+            self.typed.emit(True, "")
+        elif action == "paste":
+            await m.paste(*args)
+            self.pasted.emit()
+            self.transfer_done.emit(True, "텍스트 붙여넣기 키를 보냈습니다.")
+        elif action in ("copy", "clipboard"):
+            await m.transfer(args[0], paste=action == "clipboard")
+            result = (
+                "iPhone에 이미지 복사 완료" if isinstance(args[0], bytes) else "iPhone에 텍스트 복사 완료"
+            )
+            if action == "clipboard":
+                result += "  ·  붙여넣기 키 전송"
+            self.transfer_done.emit(True, result)
+
+    async def _send_action(self, m, action, args):
+        if action == "key":
+            await m.key(*args)
+        elif action == "notifications" or (action in ("home", "switcher") and m.cover.visible):
+            # The bell toggles Notification Center. Home and the
+            # switcher only dismiss it, with no second command.
+            if m.point is None:
+                await m.swipe_cover(opening=not m.cover.visible)
+        elif action == "home":
+            await m.home()
+        elif action == "switcher" and m.point is None:
+            await m.switcher()
+        elif action in ("scroll", "gesture") and m.point is None:
+            await m.gesture(*args)
+        elif action in TRANSFER_ACTIONS:
+            await self._send_transfer(m, action, args)
+        elif action in ("keyboard", "reset"):
+            await m.reset_input()
+            if action == "keyboard":
+                self.note.emit("가상 키보드를 분리했습니다.")
+            else:
+                self.note.emit("터치와 키보드를 다시 연결했습니다.")
+
+    async def _recover_input(self, m, action, exc):
+        if action in TRANSFER_ACTIONS:
+            m.need_refresh = True
+            self.failed(action, "전송 결과를 확인하지 못했습니다. (" + type(exc).__name__ + ")")
+        else:
+            self.discard_pending()
+            try:
+                await asyncio.wait_for(m.reset_input(), 4.5)
+                self.discard_pending()
+            except Exception:  # noqa: BLE001 - the stream must close if reattachment fails
+                raise NotReady("입력 연결이 중단되었습니다. 화면 공유를 다시 시작해 주세요.") from exc
+            self.note.emit("입력을 다시 연결했습니다. 방금 한 동작을 다시 시도해 주세요.")
+
     async def inputs(self, m):
         down_at = 0.0
         gen = self.generation
@@ -370,29 +391,13 @@ class Engine(QObject):
                     job.cancel()
                 continue
             late = time.monotonic() - stamp > INPUT_TTL
-            if action not in ("up", "release") and (self.minimized or stamp <= self.input_cutoff):
-                if action in ("typing", "copy", "paste", "clipboard"):
-                    self.failed(action, RESET_QUEUE)
-                continue
-            if action not in ("up", "release", "reset") and (late or not self.can_control(gen, stamp)):
-                self.failed(action, STALE_INPUT if late else STALE_FRAME)
+            if not self._accept_input(action, gen, stamp, late):
                 continue
             self.manual_active = True
             try:
                 async with asyncio.timeout(15 if action in ("copy", "clipboard") else 6):
-                    if action not in ("move", "up", "release", "keyboard", "reset"):
-                        if action == "down" and m.point is not None:
-                            # A lost Windows mouse-up must not turn the next tap into a drag.
-                            await m.touch(m.point, False)
-                        await m.prepare_input(action)
-                        if gen != self.generation or not self.running:
-                            return
-                        if self.minimized or stamp <= self.input_cutoff:
-                            raise NotReady(RESET_QUEUE)
-                        if not self.can_control(gen, stamp):
-                            raise NotReady(STALE_FRAME)
-                        if time.monotonic() - stamp > INPUT_TTL:
-                            raise NotReady(STALE_INPUT)
+                    if not await self._prepare_input(m, action, gen, stamp):
+                        return
                     if action == "down":
                         await m.touch(*args)
                         down_at = time.monotonic()
@@ -408,60 +413,68 @@ class Engine(QObject):
                             await m.touch(*args)
                         await asyncio.sleep(max(0, 0.055 + down_at - time.monotonic()))
                         await m.touch(m.point, False)
-                    elif action == "key":
-                        await m.key(*args)
-                    elif action == "notifications" or (action in ("home", "switcher") and m.cover.visible):
-                        # The bell toggles Notification Center. Home and the
-                        # switcher only dismiss it, with no second command.
-                        if m.point is None:
-                            await m.swipe_cover(opening=not m.cover.visible)
-                    elif action == "home":
-                        await m.home()
-                    elif action == "switcher" and m.point is None:
-                        await m.switcher()
-                    elif action in ("scroll", "gesture") and m.point is None:
-                        await m.gesture(*args)
-                    elif action == "typing":
-                        await m.transfer(args[0], restore=True, typing=True)
-                        self.typed.emit(True, "")
-                    elif action == "paste":
-                        await m.paste(*args)
-                        self.pasted.emit()
-                        self.transfer_done.emit(True, "텍스트 붙여넣기 키를 보냈습니다.")
-                    elif action in ("copy", "clipboard"):
-                        await m.transfer(args[0], paste=action == "clipboard")
-                        result = (
-                            "iPhone에 이미지 복사 완료"
-                            if isinstance(args[0], bytes)
-                            else "iPhone에 텍스트 복사 완료"
-                        )
-                        if action == "clipboard":
-                            result += "  ·  붙여넣기 키 전송"
-                        self.transfer_done.emit(True, result)
-                    elif action in ("keyboard", "reset"):
-                        await m.reset_input()
-                        if action == "keyboard":
-                            self.note.emit("가상 키보드를 분리했습니다.")
-                        else:
-                            self.note.emit("터치와 키보드를 다시 연결했습니다.")
+                    else:
+                        await self._send_action(m, action, args)
             except NotReady as exc:
                 if action in ("up", "move", "down") and m.point is not None:
                     await asyncio.wait_for(m.touch(m.point, False), 0.5)
                 self.failed(action, str(exc))
             except Exception as exc:  # noqa: BLE001 - isolate service failures without logging payloads
-                if action in ("typing", "copy", "paste", "clipboard"):
-                    m.need_refresh = True
-                    self.failed(action, "전송 결과를 확인하지 못했습니다. (" + type(exc).__name__ + ")")
-                else:
-                    self.discard_pending()
-                    try:
-                        await asyncio.wait_for(m.reset_input(), 4.5)
-                        self.discard_pending()
-                    except Exception:  # noqa: BLE001 - the stream must close if reattachment fails
-                        raise NotReady("입력 연결이 중단되었습니다. 화면 공유를 다시 시작해 주세요.") from exc
-                    self.note.emit("입력을 다시 연결했습니다. 방금 한 동작을 다시 시도해 주세요.")
+                await self._recover_input(m, action, exc)
             finally:
                 self.manual_active = False
+
+    def _check_stream(self, m, first, now, last_healthy):
+        if self.running and now - last_healthy > 7:
+            raise NotReady("새 화면을 받지 못해 공유를 종료했습니다. 다시 연결해 주세요.")
+        if (
+            m.s._device_disconnected.is_set()
+            or m.s._device_silent
+            or m.s._active_recv_task is None
+            or self.loop.time() - max(m.s._last_packet_t, m.s._stream_started_t) > 4
+        ):
+            raise NotReady("iPhone 연결이 끊겼습니다.")
+        if m.s._active_recv_task.done():
+            raise NotReady("영상 스트림이 중단되었습니다.")
+        if self.running and time.monotonic() - last_healthy > 3.5 and m.s._subscribers[m.q].needs_key:
+            raise NotReady("영상 수신이 중단되었습니다. 다시 연결해 주세요.")
+        if not self.running and time.monotonic() - first > 8:
+            raise NotReady("화면을 기다리고 있습니다. iPhone 잠금을 풀어 주세요.")
+
+    def _schedule_refresh(self, m, idle, detail, now, last_ok, last_refresh):
+        """Return the receive timeout and the time of the latest keyframe request."""
+        wait = 0.6
+        if self.running:
+            viewing = not self.minimized or (self.control is not None and self.control.enabled)
+            # If the sender confirms a still picture, avoid sending a
+            # keyframe request every second while the user is reading.
+            if idle.confirmed(now):
+                due = max(last_ok, last_refresh) + 10.0
+            else:
+                delay = 2.0 if self.view_only or not viewing else INPUT_TTL - REFRESH_LEAD
+                due = max(last_ok + delay, last_refresh + MIN_REFRESH_INTERVAL)
+            if now >= due:
+                m.s._request_recovery_idr(reason="desktop-wait")
+                detail.requested()
+                last_refresh = now
+            else:
+                wait = min(wait, due - now)
+                # One scheduler handles refinement and liveness. Loss recovery
+                # takes priority and its request also counts toward the cooldown.
+                if (
+                    viewing
+                    and m.q.empty()
+                    and not m.s._subscribers[m.q].needs_key
+                    and not getattr(m.s, "_rtp_cur_frame_pkts", 0)
+                ):
+                    delay = detail.delay(now, max(last_refresh, getattr(m.s, "_last_refresh_t", 0)))
+                    if delay == 0:
+                        m.s._request_recovery_idr(reason="desktop-detail")
+                        detail.requested()
+                        last_refresh = now
+                    elif delay is not None:
+                        wait = min(wait, delay)
+        return wait, last_refresh
 
     async def pump(self, m, gen, version):
         render = Render()
@@ -474,67 +487,15 @@ class Engine(QObject):
             now = time.monotonic()
             if self.running and idle.quiet():
                 last_healthy = now
-            if self.running and now - last_healthy > 7:
-                raise NotReady("새 화면을 받지 못해 공유를 종료했습니다. 다시 연결해 주세요.")
-            if (
-                m.s._device_disconnected.is_set()
-                or m.s._device_silent
-                or m.s._active_recv_task is None
-                or self.loop.time() - max(m.s._last_packet_t, m.s._stream_started_t) > 4
-            ):
-                raise NotReady("iPhone 연결이 끊겼습니다.")
-            if m.s._active_recv_task.done():
-                raise NotReady("영상 스트림이 중단되었습니다.")
-            if self.running and time.monotonic() - last_healthy > 3.5 and m.s._subscribers[m.q].needs_key:
-                raise NotReady("영상 수신이 중단되었습니다. 다시 연결해 주세요.")
-            if not self.running and time.monotonic() - first > 8:
-                raise NotReady("화면을 기다리고 있습니다. iPhone 잠금을 풀어 주세요.")
-            wait = 0.6
-            if self.running:
-                viewing = not self.minimized or (self.control is not None and self.control.enabled)
-                # If the sender confirms a still picture, avoid sending a
-                # keyframe request every second while the user is reading.
-                if idle.confirmed(now):
-                    due = max(last_ok, last_refresh) + 10.0
-                else:
-                    delay = 2.0 if self.view_only or not viewing else INPUT_TTL - REFRESH_LEAD
-                    due = max(last_ok + delay, last_refresh + MIN_REFRESH_INTERVAL)
-                if now >= due:
-                    m.s._request_recovery_idr(reason="desktop-wait")
-                    detail.requested()
-                    last_refresh = now
-                else:
-                    wait = min(wait, due - now)
-                    # One scheduler handles refinement and liveness. Loss recovery
-                    # takes priority and its request also counts toward the cooldown.
-                    if (
-                        viewing
-                        and m.q.empty()
-                        and not m.s._subscribers[m.q].needs_key
-                        and not getattr(m.s, "_rtp_cur_frame_pkts", 0)
-                    ):
-                        delay = detail.delay(now, max(last_refresh, getattr(m.s, "_last_refresh_t", 0)))
-                        if delay == 0:
-                            m.s._request_recovery_idr(reason="desktop-detail")
-                            detail.requested()
-                            last_refresh = now
-                        elif delay is not None:
-                            wait = min(wait, delay)
+            self._check_stream(m, first, now, last_healthy)
+            wait, last_refresh = self._schedule_refresh(m, idle, detail, now, last_ok, last_refresh)
             try:
                 packet = await asyncio.wait_for(m.q.get(), wait)
             except TimeoutError:
                 continue
-            packets = [packet]
-            while not m.q.empty() and len(packets) < 96:
-                packets.append(m.q.get_nowait())
-            packets = [
-                p
-                for p in packets
-                if isinstance(p, (bytes, bytearray, memoryview)) and len(p) > 5 and p[4] in (0, 1, 2)
-            ]
+            packets = decode_batch(m.q, packet)
             if not packets:
                 continue
-            key = max((i for i, p in enumerate(packets) if p[4] in (0, 2)), default=0)
             # Capture counters before yielding to the decoder. Later packets
             # must never be attributed to the picture currently being drawn.
             snapshot = idle.snapshot()
@@ -543,7 +504,7 @@ class Engine(QObject):
             render.viewport = self.viewport
             try:
                 frame = await self.loop.run_in_executor(
-                    self.pool, render.draw, packets[key:], m.s._display_size, m.s._display_rotation
+                    self.pool, render.draw, packets, m.s._display_size, m.s._display_rotation
                 )
             except (av.error.FFmpegError, ValueError):
                 m.s._subscribers[m.q].mark_needs_key(self.loop.time())

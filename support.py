@@ -8,6 +8,32 @@ from pathlib import Path
 VERSION = "1.0.0"
 ROOT = Path(__file__).resolve().parent
 
+# Both Windows builds and the isolated verifier share this explicit allowlist.
+APP_MODULES = (
+    "desk",
+    "desk_input",
+    "desk_picker",
+    "desk_screen",
+    "desk_style",
+    "desk_widgets",
+    "deskctl",
+    "engine",
+    "language",
+    "link",
+    "local_pipe",
+    "phone_clipboard",
+    "phone_commands",
+    "picture",
+    "probe",
+    "selfcheck",
+    "support",
+    "taskbar",
+    "update_key",
+    "updates",
+    "wifi_address",
+    "wireless",
+)
+
 
 def portable_layout(root, runtime):
     return (

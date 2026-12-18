@@ -254,6 +254,33 @@ def local_route(host, routes):
     return source in routes and peer in routes[source]
 
 
+def authenticated_phones(answer, keys):
+    """Yield only registered phones whose key authenticates this advertisement."""
+    identifier = answer.properties.get("identifier")
+    tag = answer.properties.get("authTag")
+    if not identifier or not tag or not isinstance(answer.port, int) or not 0 < answer.port <= 65535:
+        return
+    for digest, key in keys.items():
+        with contextlib.suppress(TypeError, ValueError, AttributeError):
+            if validate_auth_tag(key, identifier, tag):
+                yield digest
+
+
+def bonjour_matches(replies, keys, routes, seen):
+    """Prefer IPv4 and ignore duplicate or off-network endpoints."""
+    matches = set()
+    for answer in replies:
+        for digest in authenticated_phones(answer, keys):
+            for address in answer.addresses:
+                dest = (digest, address.ip, answer.port)
+                if dest in seen or dest in matches:
+                    continue
+                with contextlib.suppress(ValueError, OSError):
+                    if local_route(address.ip, routes):
+                        matches.add(dest)
+    return sorted(matches, key=lambda entry: (":" in entry[1], entry))
+
+
 async def endpoints(keys, *, listing=False):
     """Match signed Bonjour advertisements once for all registered devices."""
     if not keys:
@@ -300,26 +327,7 @@ async def endpoints(keys, *, listing=False):
                 if not task.done():
                     task.cancel()
             await asyncio.gather(browser, *direct, return_exceptions=True)
-        matches = set()
-        for answer in replies:
-            identifier = answer.properties.get("identifier")
-            tag = answer.properties.get("authTag")
-            if not identifier or not tag or not isinstance(answer.port, int) or not 0 < answer.port <= 65535:
-                continue
-            for digest, key in keys.items():
-                try:
-                    if not validate_auth_tag(key, identifier, tag):
-                        continue
-                except (TypeError, ValueError, AttributeError):
-                    continue
-                for address in answer.addresses:
-                    dest = (digest, address.ip, answer.port)
-                    if dest in seen or dest in matches:
-                        continue
-                    with contextlib.suppress(ValueError, OSError):
-                        if local_route(address.ip, routes):
-                            matches.add(dest)
-        for match in sorted(matches, key=lambda entry: (":" in entry[1], entry)):
+        for match in bonjour_matches(replies, keys, routes, seen):
             seen.add(match)
             resolved.add(match[0])
             yield match

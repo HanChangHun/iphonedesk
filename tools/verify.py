@@ -4,6 +4,7 @@ import argparse
 import subprocess
 import sys
 import unittest
+from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -19,45 +20,19 @@ def main():
     # in the bundle. Append the checkout only after loading the app modules.
     if not sys.flags.isolated:
         sys.path.insert(0, str(ROOT))
-    import desk
-    import deskctl
-    import engine
-    import language
-    import link
-    import local_pipe
-    import phone_clipboard
-    import phone_commands
-    import picture
-    import probe
-    import selfcheck
     import support
-    import taskbar
-    import updates
-    import wifi_address
-    import wireless
 
-    modules = (
-        desk,
-        deskctl,
-        engine,
-        language,
-        link,
-        local_pipe,
-        phone_clipboard,
-        phone_commands,
-        picture,
-        probe,
-        selfcheck,
-        support,
-        taskbar,
-        updates,
-        wifi_address,
-        wireless,
-    )
-    if any(Path(m.__file__).resolve().parent != support.ROOT for m in modules):
-        raise RuntimeError("Mixed application directories")
     if sys.flags.isolated and not support.PORTABLE:
         raise RuntimeError("Expected a portable runtime")
+    if not sys.flags.isolated and support.ROOT != ROOT:
+        raise RuntimeError("Expected the application in this checkout")
+    for name in support.APP_MODULES:
+        module = import_module(name)
+        if Path(module.__file__).resolve().parent != support.ROOT:
+            raise RuntimeError(f"Mixed application directories: {name}")
+
+    import wifi_address
+
     flags = ["-I"] if support.PORTABLE else []
     python = [sys.executable, *flags, "-B", "-X", "utf8"]
     subprocess.run([*python, str(support.ROOT / "selfcheck.py")], check=True, timeout=180)
@@ -66,6 +41,9 @@ def main():
     tests = unittest.defaultTestLoader.loadTestsFromNames(
         [
             "test_desk",
+            "test_link",
+            "test_picker",
+            "test_wireless",
             "test_stability",
             "test_clipboard",
             "test_wifi_address",

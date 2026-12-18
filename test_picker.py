@@ -1,0 +1,563 @@
+"""Offline checks for the device picker, connection choices and view-only mode."""
+
+import unittest
+from unittest.mock import Mock, patch
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
+
+import desk
+import desk_picker
+import engine
+import link
+import wireless
+from desk import Window
+from desk_input import CTRL, SHIFT, K
+from desk_screen import LEFT, MIDDLE, RIGHT
+from engine import Engine
+from link import device_hash
+from offline_fixtures import InputWindowTestCase, WindowTestCase, video_frame
+
+
+class PickerTests(InputWindowTestCase):
+    def test_initial(self):
+        self.assertFalse(self.engine.enabled)
+        self.assertTrue(self.window.view.isHidden())
+        self.assertEqual(self.events, [])
+
+    def test_rebuilding_the_list_preserves_an_existing_signal_block(self):
+        phones = self.window.picker.phones
+        phones.blockSignals(True)
+        try:
+            phone = wireless.Phone(device_hash("phone"), "Phone", True, False)
+            self.window.picker.show_phones(0, [phone], "")
+            self.assertTrue(phones.signalsBlocked())
+            self.assertEqual(self.window.picker.selected_phone(), phone)
+        finally:
+            phones.blockSignals(False)
+
+    def test_first_use_is_a_refresh_only_until_a_phone_is_found(self):
+        with patch.object(wireless, "registered", return_value=False):
+            for lang in ("ko", "en"):
+                self.window.set_language(lang)
+                self.window.picker.show_phones(0, [], "iPhone의 잠금을 풀고 USB로 연결해 주세요.")
+                self.app.processEvents()
+                self.assertTrue(self.window.picker.intro.isVisible())
+                self.assertTrue(
+                    self.window.picker.intro.testAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+                )
+                self.assertIn("https://apps.microsoft.com/detail/", self.window.picker.intro.steps[0].text())
+                self.assertIn("USB", self.window.picker.intro.steps[1].text())
+                self.assertTrue(
+                    self.window.picker.connect_btn.isHidden() and self.window.picker.wifi_btn.isHidden()
+                )
+                with patch.object(self.engine, "request_scan", return_value=True) as scan:
+                    self.window.picker.find_btn.click()
+                    scan.assert_called_once()
+                    self.assertFalse(self.window.picker.find_btn.isEnabled())
+                self.window.picker.show_phones(
+                    0, [wireless.Phone(device_hash("a"), "Phone", True, False)], ""
+                )
+                self.assertTrue(
+                    self.window.picker.intro.isHidden() and self.window.picker.find_btn.isHidden()
+                )
+                self.assertTrue(
+                    self.window.picker.connect_btn.isVisible() and self.window.picker.connect_btn.isEnabled()
+                )
+                self.assertFalse(self.engine.enabled)
+
+    def test_picker_does_not_guess_or_switch_if_selected_phone_disappears(self):
+        a = wireless.Phone(device_hash("a"), "iPhone", True, True, "192.168.0.3")
+        b = wireless.Phone(device_hash("b"), "iPhone", True, True, "192.168.0.4")
+        self.window.picker.show_phones(0, [a, b], "")
+        self.app.processEvents()
+        self.assertIsNone(self.window.picker.selected_phone())
+        self.assertNotEqual(
+            self.window.picker.phones.item(0).text().splitlines()[0],
+            self.window.picker.phones.item(1).text().splitlines()[0],
+        )
+        self.window.toggle()
+        self.assertFalse(self.engine.enabled)
+        self.window.picker.phones.setCurrentRow(1)
+        self.assertEqual(self.window.picker.selected_phone(), b)
+        self.assertFalse(self.engine.enabled)
+        self.window.picker.show_phones(0, [b, a], "")
+        self.assertEqual(self.window.picker.selected_phone(), b)
+        self.window.picker.show_phones(0, [a], "")
+        self.assertIsNone(self.window.picker.selected_phone())
+        self.assertFalse(self.window.picker.wifi_btn.isEnabled())
+        self.window.toggle()
+        self.assertFalse(self.engine.enabled)
+        self.window.picker.phones.setCurrentRow(0)
+        self.window.toggle("wifi")
+        self.assertEqual(self.engine.target, a.digest)
+        self.assertTrue(self.engine.enabled)
+        self.window.picker.show_phones(0, [b], "")
+        self.assertEqual(self.engine.target, a.digest)
+        self.assertFalse(self.window.picker.phones.isVisible())
+
+    def test_keyboard_and_picker_no_unavailable_routes(self):
+        wifi = wireless.Phone(device_hash("b"), "Work", False, True, "192.168.0.4")
+        self.window.picker.show_phones(0, [wifi], "")
+        self.assertFalse(self.window.picker.connect_btn.isEnabled())
+        self.assertTrue(self.window.picker.wifi_btn.isEnabled())
+        self.window.toggle("usb")
+        self.assertFalse(self.engine.enabled)
+        self.window.picker.show_phones(0, [wireless.Phone(wifi.digest, "Work", False, True)], "No Wi-Fi")
+        self.assertFalse(self.window.picker.wifi_btn.isEnabled())
+        self.window.toggle()
+        self.assertFalse(self.engine.enabled)
+        with patch.object(self.engine, "request_scan", return_value=True) as scan:
+            self.window.reset_input()
+            scan.assert_called_once()
+            self.assertFalse(self.window.picker.scan_btn.isEnabled())
+            self.window.picker.show_phones(0, [wifi], "")
+            self.assertTrue(self.window.picker.scan_btn.isEnabled())
+        self.window.toggle()
+        self.assertTrue(self.engine.enabled)
+        self.assertEqual(self.engine.target, wifi.digest)
+        self.assertEqual(self.engine.transport, "wifi")
+
+    def test_only_confirmed_device_can_expand_usb_list(self):
+        from desk import DeskDialog, QDialog
+
+        extra = wireless.Phone(device_hash("c"), "USB phone", True, False, "", False)
+        self.window.picker.show_phones(0, [extra], "")
+        self.window.picker.phones.setCurrentRow(0)
+        self.window.toggle()
+        self.assertFalse(self.engine.enabled)
+        self.assertTrue(self.window.picker.wifi_btn.isHidden())
+        with patch.object(DeskDialog, "exec") as ask:
+            ask.return_value = QDialog.DialogCode.Rejected
+            self.window.picker.usb_action()
+            self.assertFalse(self.engine.enabled)
+            ask.return_value = QDialog.DialogCode.Accepted
+            self.window.picker.usb_action()
+            self.assertEqual(self.engine.target, extra.digest)
+            self.assertEqual(self.engine.transport, "allow")
+
+    def test_dialog_escapes_names_and_defaults_to_cancel(self):
+        from desk import DeskDialog, QDialog, QLabel
+
+        name = "<b>iPhone</b>"
+        dlg = DeskDialog(self.window, "Wi-Fi 등록", ["Confirm"], device=name, accept="Wi-Fi 등록")
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dlg.show()
+        self.app.processEvents()
+        label = dlg.findChild(QLabel, "phoneName")
+        self.assertEqual(label.textFormat(), Qt.TextFormat.PlainText)
+        self.assertEqual(label.text(), name)
+        self.assertFalse(dlg.approve.isDefault())
+        QTest.keyClick(dlg, K.Key_Return)
+        self.assertEqual(dlg.result(), QDialog.DialogCode.Rejected)
+        self.assertFalse(dlg.isVisible())
+        dlg.show()
+        QTest.mouseClick(dlg.approve, LEFT)
+        self.assertEqual(dlg.result(), QDialog.DialogCode.Accepted)
+        dlg.deleteLater()
+
+    def test_picker_shows_cached_name_and_only_current_ip(self):
+        from unittest.mock import MagicMock
+
+        self.window.settings = MagicMock()
+        self.window.settings.value.return_value = "Saved name"
+        tag = device_hash("demo")
+        self.window.picker.show_phones(0, [wireless.Phone(tag, "", False, True, "192.168.0.42")], "")
+        self.assertIn("Saved name", self.window.picker.phones.item(0).text())
+        self.assertIn("192.168.0.42", self.window.picker.phones.item(0).text())
+        self.window.picker.show_phones(0, [wireless.Phone(tag, "", False, True, "192.168.1.5")], "")
+        self.assertNotIn("192.168.0.42", self.window.picker.phones.item(0).text())
+        self.window.settings.setValue.assert_not_called()
+        self.window.picker.cache_name(tag, "Updated")
+        self.window.settings.setValue.assert_called_once_with("phones/" + tag, "Updated")
+
+    def test_english_picker_preserves_names_selection_and_fits_small_window(self):
+        phone = wireless.Phone(device_hash("first"), "보기 전용", True, True)
+        self.window.picker.show_phones(self.engine.generation, [phone], "")
+        self.window.picker.show_hint("iPhone에서 잠금을 풀어 주세요.")
+        self.window.resize(322, 442)
+        self.window.set_language("en")
+        self.app.processEvents()
+        self.assertEqual(self.window.picker.title.text(), "Choose an iPhone")
+        self.assertEqual(self.window.picker.description.text(), "Unlock your iPhone.")
+        self.assertEqual(self.window.picker.connect_btn.text(), "Use USB")
+        self.assertTrue(self.window.picker.wifi_btn.isHidden())
+        self.assertEqual(self.window.picker.retry_btn.text(), "Retry Wi-Fi")
+        self.assertEqual(self.window.picker.view_check.text(), "View only")
+        self.assertEqual(self.window.picker.check_btn.text(), "Check sharing")
+        self.assertEqual(self.window.picker.phones.item(0).text(), "보기 전용\nUSB")
+        self.assertEqual(self.window.picker.selected_phone(), phone)
+        self.assertLessEqual(self.window.width(), 322)
+        for item in (
+            self.window.picker.title,
+            self.window.picker.check_btn,
+            self.window.picker.view_check,
+            self.window.picker.retry_btn,
+        ):
+            self.assertTrue(item.isVisible())
+            self.assertLessEqual(item.fontMetrics().horizontalAdvance(item.text()), item.width())
+            self.assertLessEqual(item.mapTo(self.window, item.rect().bottomRight()).x(), self.window.width())
+        with patch("language.windows_language", return_value="ko"):
+            self.window.set_language("auto")
+        self.assertEqual(self.window.picker.view_check.text(), "보기 전용")
+        self.assertEqual(self.window.picker.selected_phone(), phone)
+        self.assertFalse(self.engine.enabled)
+
+    def test_manual_language_survives_reopen(self):
+        with patch("desk.QSettings") as saved, patch("language.windows_language", return_value="ko"):
+            saved.return_value.value.side_effect = lambda key, *a, **kw: "en" if key == "language" else None
+            saved.return_value.contains.return_value = False
+            second = Window(Engine())
+            self.assertEqual(second.ui.choice, "en")
+            self.assertEqual(
+                second.picker.title.text(),
+                "Set up your iPhone" if not second.picker.intro.isHidden() else "Choose an iPhone",
+            )
+            self.assertFalse(second.engine.enabled)
+            second.deleteLater()
+
+    def test_network_choice_and_cancel(self):
+        with patch("wireless.registered", return_value=True):
+            self.window.status("pause", "Ready")
+            phone = wireless.Phone(device_hash("test"), "Example", True, True, "192.168.0.21")
+            self.window.picker.show_phones(self.engine.generation, [phone], "")
+            self.assertEqual(self.window.picker.wifi_btn.text(), "Wi-Fi 연결")
+            QTest.mouseClick(self.window.picker.wifi_btn, LEFT)
+            self.assertTrue(self.engine.enabled)
+            self.assertEqual(self.engine.transport, "wifi")
+            self.assertTrue(self.window.picker.wifi_btn.isHidden())
+            QTest.mouseClick(self.window.picker.connect_btn, LEFT)
+            self.assertFalse(self.engine.enabled)
+            self.window.status("pause", "Stopped")
+            self.window.picker.show_phones(self.engine.generation, [phone], "")
+            QTest.mouseClick(self.window.picker.connect_btn, LEFT)
+            self.assertEqual(self.engine.transport, "usb")
+
+    def test_wifi_needs_explicit_approval(self):
+        from desk import DeskDialog, QDialog
+
+        with patch("wireless.registered", return_value=False), patch.object(DeskDialog, "exec") as ask:
+            self.window.status("pause", "Ready")
+            self.window.picker.show_phones(0, [wireless.Phone(device_hash("test"), "Example", True)], "")
+            self.assertEqual(self.window.picker.wifi_btn.text(), "Wi-Fi 등록")
+            ask.return_value = QDialog.DialogCode.Rejected
+            QTest.mouseClick(self.window.picker.wifi_btn, LEFT)
+            self.assertFalse(self.engine.enabled)
+            ask.return_value = QDialog.DialogCode.Accepted
+            QTest.mouseClick(self.window.picker.wifi_btn, LEFT)
+            self.assertEqual(self.engine.transport, "register")
+            self.assertTrue(self.engine.enabled)
+
+
+class PreviewTests(WindowTestCase):
+    def setUp(self):
+        super().setUp()
+        self.engine.send = Mock()
+        self.settings.value.return_value = False
+        self.open_window((364, 700))
+        self.phone = wireless.Phone(link.device_hash("sample"), "Example", True, True, "192.0.2.4")
+        self.window.picker.show_phones(0, [self.phone], "")
+
+    def live(self):
+        self.window.picker.view_check.setChecked(True)
+        QTest.mouseClick(self.window.picker.wifi_btn, LEFT)
+        self.assertTrue(self.engine.view_only)
+        self.engine.running = True
+        self.window.status("live", "Wi-Fi")
+        self.window.view.frame(video_frame())
+        self.app.processEvents()
+        self.window.view.grab()
+
+    def test_checkbox_fits_smallest_window_and_both_transports(self):
+        self.window.resize(322, 442)
+        self.app.processEvents()
+        self.assertTrue(self.window.picker.view_check.isVisible())
+        self.assertTrue(
+            self.window.picker.view_check.geometry().right() < self.window.picker.check_btn.geometry().left()
+        )
+        self.window.picker.view_check.setChecked(True)
+        self.settings.setValue.assert_any_call("viewOnly", True)
+        QTest.mouseClick(self.window.picker.connect_btn, LEFT)
+        self.assertTrue(self.engine.view_only)
+        self.assertEqual(self.engine.transport, "usb")
+        self.assertEqual(self.engine.target, self.phone.digest)
+        self.assertTrue(self.window.picker.view_check.isHidden())
+
+    def test_unconfirmed_warning_persists_for_the_correct_device_only(self):
+        phone = self.phone
+        other = wireless.Phone(link.device_hash("other"), "Another", True)
+        self.window.picker.mark_sharing(phone.digest, True)
+        self.settings.setValue.assert_called_with("pending/" + phone.digest, True)
+        self.window.picker.show_phones(0, [phone, other], "")
+        self.assertIn("화면 공유 상태 확인", self.window.picker.description.text())
+        self.window.picker.phones.setCurrentRow(1)
+        self.assertFalse(self.window.picker.pending_notice())
+        self.window.picker.mark_sharing(other.digest, False)
+        self.window.picker.phones.setCurrentRow(0)
+        self.assertTrue(self.window.picker.pending_notice())
+        self.window.picker.mark_sharing(phone.digest, False)
+        self.assertFalse(self.window.picker.pending_notice())
+        self.settings.remove.assert_called_with("pending/" + phone.digest)
+        self.assertFalse(self.engine.enabled)
+
+    def test_reloaded_warning_does_not_autoconnect(self):
+        self.settings.allKeys.return_value = ["pending/" + self.phone.digest]
+        w = Window(self.engine)
+        try:
+            w.picker.show_phones(0, [self.phone], "")
+            self.assertIn("이전 공유", w.picker.pending_notice())
+            self.assertFalse(self.engine.enabled)
+            self.engine.send.assert_not_called()
+        finally:
+            w.deleteLater()
+
+    def offline(self, issue=""):
+        phone = wireless.Phone(self.phone.digest, "Example", wifi=True, wifi_issue=issue)
+        self.window.picker.show_phones(0, [phone], issue or wireless.OFFLINE)
+        self.app.processEvents()
+        return phone
+
+    def test_offline_hint_and_unverified_close_stay_separate_in_both_languages(self):
+        self.window.resize(322, 442)
+        self.window.picker.mark_sharing(self.phone.digest, True)
+        self.window.picker.notice = engine.STOP_UNCONFIRMED
+        self.offline()
+        self.assertTrue(self.window.picker.retry_btn.isVisible() and self.window.picker.retry_btn.isEnabled())
+        self.assertTrue(self.window.picker.connect_btn.isHidden() and self.window.picker.wifi_btn.isHidden())
+        self.assertFalse(self.window.picker.check_btn.isVisible())
+        for lang, help_text, warning, detail in (
+            ("ko", "같은 네트워크", "기기 허브", "저장된 기기"),
+            ("en", "same network", "Device Hub", "Saved"),
+        ):
+            self.window.set_language(lang)
+            self.app.processEvents()
+            self.assertIn(help_text, self.window.picker.description.text())
+            self.assertIn(warning, self.window.picker.sharing_note.text())
+            self.assertTrue(self.window.picker.sharing_note.isVisible())
+            self.assertIn(detail, self.window.picker.phones.item(0).text())
+            self.assertNotIn(self.phone.ip, self.window.picker.phones.item(0).text())
+            for label in (self.window.picker.description, self.window.picker.sharing_note):
+                self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+                self.assertLess(label.mapTo(self.window, label.rect().bottomRight()).y(), 442)
+        self.assertIn(self.phone.digest, self.window.picker.unfinished)
+        self.assertFalse(self.engine.enabled)
+
+    def test_retry_is_bounded_and_a_button_press_restarts_discovery_only(self):
+        phone = self.offline()
+        with patch.object(self.engine, "request_scan", return_value=True) as scan:
+            for delay in desk_picker.REDISCOVERY_MS:
+                self.assertTrue(self.window.picker.retry_timer.isActive())
+                self.assertEqual(self.window.picker.retry_timer.interval(), delay)
+                self.window.picker.retry_discovery()
+                self.assertFalse(self.window.picker.retry_timer.isActive())
+                self.assertTrue(self.window.picker.scanning)
+                self.assertEqual(self.window.picker.selected_phone(), phone)
+                self.assertFalse(self.window.picker.retry_btn.isEnabled())
+                self.window.toggle("wifi")
+                self.offline()
+            self.assertFalse(self.window.picker.retry_timer.isActive())
+            self.window.picker.retry_discovery()
+            self.assertEqual(scan.call_count, len(desk_picker.REDISCOVERY_MS))
+            QTest.mouseClick(self.window.picker.retry_btn, LEFT)
+            self.assertEqual(scan.call_count, len(desk_picker.REDISCOVERY_MS) + 1)
+            self.offline()
+            self.assertEqual(self.window.picker.retry_timer.interval(), desk_picker.REDISCOVERY_MS[0])
+        self.assertFalse(self.engine.enabled)
+        self.engine.send.assert_not_called()
+
+    def test_wifi_reappearing_during_retry_requires_a_new_click_and_keeps_the_warning(self):
+        self.window.picker.mark_sharing(self.phone.digest, True)
+        self.offline()
+        fresh = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
+        QTest.mousePress(self.window.picker.retry_btn, LEFT)
+        with patch.object(self.engine, "request_scan", return_value=True):
+            self.window.picker.retry_discovery()
+            self.window.picker.show_phones(0, [fresh], "")
+            self.app.processEvents()
+            QTest.mouseRelease(self.window.picker.retry_btn, LEFT)
+        self.assertFalse(self.engine.enabled)
+        self.assertFalse(self.window.picker.retry_timer.isActive())
+        self.assertTrue(self.window.picker.retry_btn.isHidden())
+        self.assertTrue(self.window.picker.sharing_note.isHidden())
+        self.assertIn("화면 공유 상태 확인", self.window.picker.description.text())
+        self.assertIn(self.phone.digest, self.window.picker.unfinished)
+        self.assertTrue(self.window.picker.check_btn.isVisible())
+        self.assertIn(fresh.ip, self.window.picker.phones.item(0).text())
+        QTest.mouseClick(self.window.picker.wifi_btn, LEFT)
+        self.assertTrue(self.engine.enabled)
+        self.assertEqual((self.engine.target, self.engine.transport), (fresh.digest, "wifi"))
+
+    def test_retries_do_not_continue_on_the_wrong_phone_or_in_the_background(self):
+        offline = self.offline()
+        other = wireless.Phone(link.device_hash("other"), "Another", usb=True)
+        with patch.object(self.engine, "request_scan", return_value=True) as scan:
+            self.window.picker.show_phones(0, [offline, other], "")
+            self.window.picker.phones.setCurrentRow(1)
+            self.assertFalse(self.window.picker.retry_timer.isActive())
+            self.window.picker.retry_discovery()
+            self.window.picker.show_usb(0, self.phone)
+            self.assertEqual(self.window.picker.selected_phone(), other)
+            self.window.picker.phones.setCurrentRow(0)
+            self.assertTrue(self.window.picker.retry_timer.isActive())
+            self.window.showMinimized()
+            self.app.processEvents()
+            self.assertFalse(self.window.picker.retry_timer.isActive())
+            self.window.picker.retry_discovery()
+            scan.assert_not_called()
+        self.assertFalse(self.engine.enabled)
+
+    def test_usable_usb_during_a_search_and_late_wifi_result_cannot_switch_transport(self):
+        self.offline()
+        with patch.object(self.engine, "request_scan", return_value=True):
+            self.window.picker.retry_discovery()
+            wired = wireless.Phone(self.phone.digest, "Example", usb=True, wifi=True)
+            self.window.picker.show_usb(0, wired)
+            self.assertTrue(self.window.picker.scanning)
+            self.assertTrue(
+                self.window.picker.connect_btn.isEnabled() and self.window.picker.connect_btn.isVisible()
+            )
+            self.assertFalse(self.window.picker.retry_btn.isEnabled())
+            QTest.mouseClick(self.window.picker.connect_btn, LEFT)
+            self.window.picker.show_phones(0, [self.phone], "")
+            self.window.picker.retry_discovery()
+            self.assertEqual(self.window.state, "loading")
+            self.assertEqual((self.engine.target, self.engine.transport), (self.phone.digest, "usb"))
+            self.assertTrue(self.engine.enabled)
+            self.assertFalse(self.window.picker.retry_timer.isActive())
+
+    def test_pairing_repair_requires_missing_key_wired_phone_and_confirmation(self):
+        self.offline(wireless.PAIRING_MISSING)
+        self.assertFalse(self.window.picker.retry_timer.isActive())
+        usb = wireless.Phone(self.phone.digest, "Example", True, True, wifi_issue=wireless.PAIRING_MISSING)
+        self.window.picker.show_phones(0, [usb], wireless.PAIRING_MISSING)
+        self.assertEqual(self.window.picker.wifi_btn.text(), "Wi-Fi 재등록")
+        self.assertTrue(self.window.picker.connect_btn.isEnabled())
+        with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Rejected) as ask:
+            QTest.mouseClick(self.window.picker.wifi_btn, LEFT)
+            ask.assert_called_once()
+        self.assertFalse(self.engine.enabled)
+        self.assertFalse(self.window.picker.retry_timer.isActive())
+
+    def test_forgetting_while_discovering_cannot_restore_the_forgotten_phone(self):
+        self.offline()
+        with (
+            patch.object(self.engine, "request_scan", return_value=True),
+            patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted),
+            patch.object(wireless, "forget_wifi") as forget,
+        ):
+            self.window.picker.retry_discovery()
+            self.window.picker.forget_wifi()
+            forget.assert_called_once_with(self.phone.digest)
+            self.assertEqual(self.window.picker.phones.count(), 0)
+            self.window.picker.show_usb(0, self.phone)
+            self.window.picker.show_phones(0, [self.phone], "")
+            self.assertEqual(self.window.picker.phones.count(), 0)
+            self.assertTrue(self.window.picker.scan_delay.isActive())
+            self.assertFalse(self.window.picker.retry_timer.isActive())
+            self.assertFalse(self.engine.enabled)
+
+    def test_device_change_during_scan_schedules_one_refresh(self):
+        self.window.picker.scanning = True
+        for _ in range(12):
+            self.window.picker.rescan_after_change()
+        self.assertTrue(self.window.picker.refresh_on_complete)
+        self.window.picker.show_phones(0, [self.phone], "")
+        self.assertTrue(self.window.picker.scan_delay.isActive())
+        self.assertFalse(self.window.picker.refresh_on_complete)
+        self.assertFalse(self.engine.enabled)
+
+    def test_preview_has_no_input_or_clipboard_actions(self):
+        self.live()
+        v = self.window.view
+        self.assertTrue(self.window.pc.isHidden() and self.window.bottom.isHidden())
+        self.assertIsNone(v.focusProxy())
+        self.assertEqual(self.window.brand.text(), "보기 전용")
+        menu = self.window.make_menu()
+        labels = [a.text().split("\t")[0] for a in menu.actions() if not a.isSeparator()]
+        self.assertEqual(
+            labels, ["화면 회전", "전체 화면", "언어 / Language", "사용법과 단축키", "화면 공유 종료"]
+        )
+        menu.deleteLater()
+        pos = v.rect_on_screen.center()
+        with patch.object(desk.QGuiApplication, "clipboard") as clipboard_access:
+            for button in (LEFT, MIDDLE, RIGHT):
+                QTest.mouseClick(v, button, pos=pos.toPoint())
+            QTest.mouseDClick(v, LEFT, pos=pos.toPoint())
+            wheel = QWheelEvent(
+                pos,
+                pos,
+                QPoint(),
+                QPoint(0, -120),
+                Qt.MouseButton.NoButton,
+                CTRL,
+                Qt.ScrollPhase.NoScrollPhase,
+                False,
+            )
+            self.app.sendEvent(v, wheel)
+            QTest.keyClick(v, K.Key_V, CTRL)
+            QTest.keyClick(v, K.Key_V, CTRL | SHIFT)
+            QTest.keyClick(v, K.Key_Tab)
+            for fn in (
+                self.window.home,
+                self.window.back,
+                self.window.switcher,
+                self.window.notifications,
+                self.window.compose,
+                self.window.paste,
+                self.window.copy_only,
+                self.window.reset_input,
+            ):
+                fn()
+            self.engine.send.assert_not_called()
+            clipboard_access.assert_not_called()
+            self.assertTrue(self.window.composer.isHidden())
+
+    def test_offline_wifi_removal_is_explicit_and_never_starts_a_session(self):
+        remote = wireless.Phone(self.phone.digest, "Sample", False, True)
+        self.window.picker.show_phones(0, [remote], "")
+        with patch.object(desk.DeskDialog, "exec") as ask, patch("wireless.forget_wifi") as forget:
+            ask.return_value = desk.QDialog.DialogCode.Rejected
+            self.window.picker.forget_wifi()
+            forget.assert_not_called()
+            ask.return_value = desk.QDialog.DialogCode.Accepted
+            self.window.picker.forget_wifi()
+            forget.assert_called_once_with(remote.digest)
+        self.assertFalse(self.engine.enabled)
+        self.assertIsNone(self.window.picker.selected_phone())
+        self.settings.remove.assert_called_once_with("phones/" + remote.digest)
+
+    def test_minimize_preserves_view_only_and_restores_without_input(self):
+        self.live()
+        self.window.showMinimized()
+        self.app.processEvents()
+        self.assertTrue(self.engine.minimized and self.engine.view_only)
+        self.engine.frames.append(video_frame())
+        self.window.showNormal()
+        self.app.processEvents()
+        self.assertTrue(self.engine.enabled and self.engine.view_only)
+        self.assertFalse(self.engine.minimized)
+        self.assertTrue(self.window.bottom.isHidden() and self.window.pc.isHidden())
+        self.assertIsNone(self.window.view.focusProxy())
+        self.engine.send.assert_not_called()
+
+    def test_return_to_control_requires_new_connection(self):
+        self.live()
+        self.window.toggle()
+        self.assertFalse(self.engine.running)
+        self.window.status("pause", "Stopped")
+        self.window.picker.show_phones(self.engine.generation, [self.phone], "")
+        self.assertTrue(self.window.picker.view_check.isChecked())
+        self.window.picker.view_check.setChecked(False)
+        QTest.mouseClick(self.window.picker.connect_btn, LEFT)
+        self.engine.running = True
+        self.window.status("live", "USB")
+        self.app.processEvents()
+        self.assertFalse(self.engine.view_only)
+        self.assertTrue(self.window.pc.isVisible() and self.window.bottom.isVisible())
+        self.assertIs(self.window.view.focusProxy(), self.window.pc)
+        self.assertEqual(self.window.brand.text(), "iPhone Desk")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

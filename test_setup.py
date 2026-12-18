@@ -1,5 +1,6 @@
 """Setup and upgrade tests in a disposable profile, with no network or real phone."""
 
+import ast
 import hashlib
 import os
 import unittest
@@ -48,7 +49,36 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(app_source("requirements.lock"), pins)
         self.assertEqual(b.dependencies(), b.dependencies(pins))
         alias = (ROOT / "requirements.lock").read_text("ascii").splitlines()
-        self.assertEqual([line for line in alias if line and not line.startswith("#")], ["-r requirements.txt"])
+        self.assertEqual(
+            [line for line in alias if line and not line.startswith("#")], ["-r requirements.txt"]
+        )
+
+    def test_bundle_contains_exactly_the_local_imports_of_its_entry_points(self):
+        from tools.build_portable import APP_FILES, ROOT, app_source
+
+        # Follow local imports even on optional paths that selfcheck does not execute.
+        pending = {"desk", "deskctl", "selfcheck"}
+        required = set()
+        while pending:
+            name = pending.pop()
+            required.add(name)
+            source = (ROOT / f"{name}.py").read_text(encoding="utf-8")
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, ast.Import):
+                    imports = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    imports = [node.module]
+                else:
+                    continue
+                for module in imports:
+                    local = module.partition(".")[0]
+                    if local not in required and (ROOT / f"{local}.py").is_file():
+                        pending.add(local)
+
+        expected = {f"{name}.py" for name in required} | {"iPhoneDesk.ico", "requirements.lock"}
+        self.assertCountEqual(APP_FILES, expected)
+        for name in APP_FILES:
+            self.assertTrue(app_source(name).is_file(), name)
 
     def test_locked_packages_and_hosts(self):
         self.assertEqual(b.locked([self.file], self.lock), [self.file])

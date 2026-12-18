@@ -1,21 +1,21 @@
-"""Offline checks for incoming copies. The Windows clipboard and the phone are both test doubles."""
+"""Offline checks for clipboard transfers and restoration. The Windows clipboard and the phone are both test doubles."""
 
 import asyncio
 import struct
 import time
 import unittest
+from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
 from pymobiledevice3.remote.core_device.pasteboard_service import data_item, text_item
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QImage
 
-import desk
+import desk_picker
 import phone_clipboard as sync
 import wireless
-from engine import Engine
-from link import Mirror, device_hash
-from test_desk import app_screen
+from link import Mirror, NotReady, device_hash
+from offline_fixtures import WindowTestCase, app_screen, service_context, stop_task
 
 
 def snapshot(change, item=None, **flags):
@@ -39,6 +39,88 @@ def encoded(fmt):
     if not out.open(QIODevice.OpenModeFlag.WriteOnly) or not image.save(out, fmt):
         raise ValueError("Cannot encode test fixture")
     return bytes(data)
+
+
+def clipboard(text, change):
+    return {"pasteboard": {"items": [text_item(text)], "metadata": {"nonce": 1, "changeCount": change}}}
+
+
+class ClipboardTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.m = object.__new__(Mirror)
+        self.m.cover = app_screen()
+        self.send = AsyncMock()
+        self.m.s = NS(
+            _ensure_keyboard=AsyncMock(), _kb_service_id=8, _rsd=None, _uhs=NS(send_keyboard=self.send)
+        )
+        self.ctx, self.pb = service_context()
+        self.prev, self.ours = clipboard("before", 4), clipboard("한글 test", 5)
+        self.pb.set_text.return_value = self.ours
+        self.enterContext(patch("link.PasteboardService", return_value=self.ctx))
+
+    async def test_duplicate_content_with_new_version_cannot_be_pasted_or_restored(self):
+        for replacement in (clipboard("third party", 6), clipboard("한글 test", 6)):
+            self.send.reset_mock()
+            self.pb.get.side_effect = [self.prev, self.prev, self.ours, replacement, replacement]
+            with self.assertRaises(NotReady):
+                await self.m.transfer("한글 test", restore=True, typing=True)
+            self.assertEqual([c.args[1] for c in self.send.await_args_list], [(227,), ()])
+            self.pb.set.assert_not_awaited()
+
+    async def test_identical_new_copy_after_success_is_not_overwritten(self):
+        self.pb.get.side_effect = [self.prev, self.prev, self.ours, self.ours, clipboard("한글 test", 6)]
+        await self.m.transfer("한글 test", restore=True, typing=True)
+        self.assertIn((227, 25), [c.args[1] for c in self.send.await_args_list])
+        self.pb.set.assert_not_awaited()
+
+    async def test_cancel_after_command_key_restores_original_and_releases_keyboard(self):
+        keydown = asyncio.Event()
+        self.send.side_effect = lambda *args: keydown.set()
+        self.pb.get.side_effect = [self.prev, self.prev, self.ours, self.ours]
+        task = asyncio.create_task(self.m.transfer("한글 test", restore=True, typing=True))
+        await asyncio.wait_for(keydown.wait(), 1)
+        await stop_task(task)
+        self.assertEqual([c.args[1] for c in self.send.await_args_list], [(227,), ()])
+        self.pb.set.assert_awaited_once_with([text_item("before")])
+
+    async def test_no_write_after_source_changed_or_if_missing_metadata(self):
+        for first, second in ((self.prev, clipboard("new", 5)), ({}, {})):
+            self.pb.get.side_effect = [first, second]
+            with self.assertRaises(NotReady):
+                await self.m.transfer("한글 test", restore=True)
+        self.pb.set_text.assert_not_awaited()
+        self.send.assert_not_awaited()
+
+    async def test_no_commit_when_dismissed_during_verification(self):
+        active = True
+        self.m.input_valid = lambda: active
+        calls = 0
+
+        async def read(**kwargs):
+            nonlocal active, calls
+            calls += 1
+            if calls == 2:
+                active = False
+            return self.ours
+
+        self.pb.get.side_effect = read
+        with self.assertRaises(NotReady):
+            await self.m.transfer("한글 test")
+        self.assertEqual([c.args[1] for c in self.send.await_args_list], [(227,), ()])
+
+    async def test_lock_while_opening_keyboard_revokes_action(self):
+        self.m.input_revision = self.m.cover.revision
+        self.m.s._ensure_keyboard.side_effect = lambda: self.m.cover.display({"backlightState": "off"})
+        with self.assertRaises(NotReady):
+            await self.m.transfer("한글 test")
+        self.pb.set_text.assert_not_awaited()
+        self.send.assert_not_awaited()
+
+    async def test_invalid_payloads_never_open_device_clipboard(self):
+        for payload in (b"", "", "가" * 180000, b"\0" * (8 * 1024 * 1024 + 1)):
+            with self.assertRaises(NotReady):
+                await self.m.transfer(payload)
+        self.ctx.__aenter__.assert_not_awaited()
 
 
 class ReceiverTests(unittest.IsolatedAsyncioTestCase):
@@ -297,70 +379,55 @@ class WindowsCopyTests(unittest.TestCase):
             self.api.GetClipboardData.assert_not_called()
 
 
-class PreferenceTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = desk.QApplication.instance() or desk.QApplication([])
-        cls.app.setStyle("Fusion")
-
+class PreferenceTests(WindowTestCase):
     def setUp(self):
-        self.enterContext(patch.object(wireless, "registered", return_value=False))
-        self.settings = self.enterContext(patch.object(desk, "QSettings")).return_value
-        self.settings.contains.return_value = False
+        super().setUp()
         self.stored = {}
         self.settings.value.side_effect = lambda key, *a, **kw: self.stored.get(key, False)
         self.settings.setValue.side_effect = self.stored.__setitem__
-        self.e = Engine()
-        self.w = desk.Window(self.e)
-        self.w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        self.w.show()
-        self.w.set_language("ko")
+        self.open_window()
+        self.window.set_language("ko")
         self.a = device_hash("phoneA")
         self.b = device_hash("phoneB")
         self.send = self.enterContext(patch.object(sync, "publish"))
 
-    def tearDown(self):
-        self.w.hide()
-        self.w.deleteLater()
-        self.app.processEvents()
-
     def live(self, digest, view_only=False):
-        self.e.change(True, "usb", digest, view_only=view_only)
-        self.e.running = True
+        self.engine.change(True, "usb", digest, view_only=view_only)
+        self.engine.running = True
         self.cover = app_screen()
-        self.e.receiver = sync.Receiver(
-            None, self.cover, lambda: self.e.receiving(self.e.generation), Mock(), Mock()
+        self.engine.receiver = sync.Receiver(
+            None, self.cover, lambda: self.engine.receiving(self.engine.generation), Mock(), Mock()
         )
-        self.w.status("live", "USB")
+        self.window.status("live", "USB")
 
     def test_setting_belongs_to_one_phone_and_never_to_view_only(self):
         self.live(self.a)
-        self.assertIsNone(self.e.receive_token)
-        menu = self.w.make_menu()
+        self.assertIsNone(self.engine.receive_token)
+        menu = self.window.make_menu()
         controls = next(action.menu() for action in menu.actions() if action.text() == "입력 설정")
         option = next(action for action in controls.actions() if action.text() == "iPhone → PC 자동 복사")
         self.assertTrue(option.isCheckable())
         self.assertFalse(option.isChecked())
         option.trigger()
         menu.deleteLater()
-        self.assertIsNotNone(self.e.receive_token)
+        self.assertIsNotNone(self.engine.receive_token)
         self.assertIs(self.stored["receiveClipboard/" + self.a], True)
         self.live(self.b)
-        self.assertIsNone(self.e.receive_token)
+        self.assertIsNone(self.engine.receive_token)
         self.live(self.a, view_only=True)
-        self.assertIsNone(self.e.receive_token)
+        self.assertIsNone(self.engine.receive_token)
         self.live(self.a)
-        self.assertIsNotNone(self.e.receive_token)
-        self.w.set_receiving(False)
+        self.assertIsNotNone(self.engine.receive_token)
+        self.window.set_receiving(False)
         self.live(self.a)
-        self.assertIsNone(self.e.receive_token)
+        self.assertIsNone(self.engine.receive_token)
 
     def test_real_worker_and_qt_timer_recover_then_sync_through_minimize_and_lock(self):
         from types import SimpleNamespace
 
         from PySide6.QtTest import QTest
 
-        e, w = self.e, self.w
+        e, w = self.engine, self.window
         app = SimpleNamespace(n=1)
         events = asyncio.Queue()
         mirror = SimpleNamespace(
@@ -409,7 +476,7 @@ class PreferenceTests(unittest.TestCase):
         offline = wireless.Phone(self.a, "Test", wifi=True)
         with (
             patch("engine.Mirror", return_value=mirror),
-            patch.object(desk, "REDISCOVERY_MS", (20, 40)),
+            patch.object(desk_picker, "REDISCOVERY_MS", (20, 40)),
             patch.object(
                 wireless,
                 "discover",
@@ -422,10 +489,10 @@ class PreferenceTests(unittest.TestCase):
             api.GetClipboardSequenceNumber.return_value = 4
             e.thread.start()
             try:
-                wait_until(w.wifi_btn.isEnabled)
+                wait_until(w.picker.wifi_btn.isEnabled)
                 self.assertEqual(discover.await_count, 2)
                 self.assertFalse(e.enabled)
-                w.wifi_btn.click()
+                w.picker.wifi_btn.click()
                 wait_until(lambda: w.state == "live")
                 subscribe.assert_not_called()
                 w.set_receiving(True)
@@ -459,35 +526,35 @@ class PreferenceTests(unittest.TestCase):
 
     def test_latest_copy_wins_when_gui_delivery_or_retry_is_delayed(self):
         self.live(self.a)
-        self.w.set_receiving(True)
-        old = sync.Copy(self.e.receiver.scope(), 1, time.monotonic() - 1, text="old")
-        new = sync.Copy(self.e.receiver.scope(), 1, time.monotonic(), text="new")
-        self.e.receiver.latest = new.started
-        self.w.receive_copy(old, attempt=1)
-        self.w.receive_copy(new)
+        self.window.set_receiving(True)
+        old = sync.Copy(self.engine.receiver.scope(), 1, time.monotonic() - 1, text="old")
+        new = sync.Copy(self.engine.receiver.scope(), 1, time.monotonic(), text="new")
+        self.engine.receiver.latest = new.started
+        self.window.receive_copy(old, attempt=1)
+        self.window.receive_copy(new)
         self.send.assert_called_once()
         self.assertEqual(self.send.call_args.args[0].text, "new")
 
     def test_only_fresh_unlocked_copies_pass_even_while_minimized(self):
         self.live(self.a)
-        self.w.set_receiving(True)
-        self.w.showMinimized()
+        self.window.set_receiving(True)
+        self.window.showMinimized()
         self.app.processEvents()
-        self.assertTrue(self.e.minimized)
-        sample = sync.Copy(self.e.receiver.scope(), 12, time.monotonic(), text="new")
-        self.e.receiver.latest = sample.started
-        self.e.phone_copy.emit(sample)
+        self.assertTrue(self.engine.minimized)
+        sample = sync.Copy(self.engine.receiver.scope(), 12, time.monotonic(), text="new")
+        self.engine.receiver.latest = sample.started
+        self.engine.phone_copy.emit(sample)
         self.send.assert_called_once()
         self.send.reset_mock()
         self.cover.display({"backlightState": "off"})
-        self.e.phone_copy.emit(sample)
+        self.engine.phone_copy.emit(sample)
         self.cover.display({"backlightState": "activeOn"})
-        self.e.phone_copy.emit(sample)
-        self.w.set_receiving(False)
-        self.w.set_receiving(True)
-        self.e.phone_copy.emit(sample)
-        old = sync.Copy(self.e.receiver.scope(), 10, time.monotonic() - 10, text="old")
-        self.e.phone_copy.emit(old)
+        self.engine.phone_copy.emit(sample)
+        self.window.set_receiving(False)
+        self.window.set_receiving(True)
+        self.engine.phone_copy.emit(sample)
+        old = sync.Copy(self.engine.receiver.scope(), 10, time.monotonic() - 10, text="old")
+        self.engine.phone_copy.emit(old)
         self.live(self.b)
-        self.e.phone_copy.emit(sample)
+        self.engine.phone_copy.emit(sample)
         self.send.assert_not_called()

@@ -493,9 +493,11 @@ class PublisherTests(unittest.TestCase):
                 publisher.protect(path)
             self.assertFalse(path.exists())
         self.assertEqual(self.local.read_bytes(), self.original)
-        with patch.object(publisher.win32file, "GetDriveType", return_value=publisher.win32file.DRIVE_REMOTE):
-            with self.assertRaises(ValueError):
-                publisher.protect(self.backup)
+        with (
+            patch.object(publisher.win32file, "GetDriveType", return_value=publisher.win32file.DRIVE_REMOTE),
+            self.assertRaises(ValueError),
+        ):
+            publisher.protect(self.backup)
         self.assertFalse(self.backup.exists())
 
     def test_mismatched_original_or_unconfirmed_password_cannot_change_the_local_key(self):

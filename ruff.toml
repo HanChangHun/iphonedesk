@@ -1,0 +1,6 @@
+target-version = "py313"
+line-length = 110
+include = ["*.py"]
+
+[lint]
+extend-select = ["I", "E402"]

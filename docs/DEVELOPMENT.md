@@ -18,7 +18,22 @@ Edit package versions and hashes only in `requirements.txt`. GitHub reads this f
 
 The tests simulate input, video frames and device services. They cover gestures, typing, clipboard transfers and transitions between apps, Notification Center and the Lock Screen. They also check toolbar spacing, Windows resizing and FancyZones styles, Wi-Fi registration, LAN selection and cancellation. The picker tests cover duplicate names, IP changes, USB and Wi-Fi entries for the same device, and a selected phone disappearing. Check individual iPhone apps on a physical device.
 
-[The verifier](../tools/verify.py) runs the [startup check](../selfcheck.py), [original suite](../test_desk.py), [stability tests](../test_stability.py), [incoming clipboard tests](../test_clipboard.py), [Wi-Fi address tests](../test_wifi_address.py), [picture tests](../test_picture.py) and [local command tests](../test_commands.py) offline. The clipboard tests use test doubles for both the iPhone and Windows. The optional [decoder test](../tools/soak.py) generates 1206 × 2622 HEVC frames in memory, scales them to 884 × 1922 at a target of 60 frames per second and inserts a 2.6-second pause. It checks input suspension, recovery, resumed video and clearing frames on shutdown. Separate tests check Hangul composition, language switching, minimize and restore, and idle screens with and without matching video reports. Measure network performance separately on a real phone.
+[The verifier](../tools/verify.py) runs the [startup check](../selfcheck.py) and the offline suites. To run a single suite, try `.\.venv\Scripts\python.exe -B -m unittest test_picker`.
+
+| Area | Tests |
+| --- | --- |
+| Desktop | [Window and input](../test_desk.py), [device picker and view-only mode](../test_picker.py), [taskbar](../test_taskbar.py) |
+| Connections | [USB and CoreDevice](../test_link.py), [Wi-Fi discovery](../test_wireless.py), [saved addresses](../test_wifi_address.py) |
+| Sharing | [Queues and recovery](../test_stability.py), [picture quality](../test_picture.py), [clipboard transfers](../test_clipboard.py), [local commands](../test_commands.py) |
+| Distribution | [Setup and package contents](../test_setup.py), [updates](../test_updates.py) |
+
+[Shared fixtures](../offline_fixtures.py) provide hidden Qt windows, synthetic frames and mock services. The clipboard tests use test doubles for both the iPhone and Windows. Register new test suites in [tools/verify.py](../tools/verify.py).
+
+When adding an application module, list it in [APP_MODULES](../support.py) and allow the file in [.gitignore](../.gitignore). Both Windows builds use that list. The verifier checks where each module loaded from. The setup tests compare the bundle with local imports reachable from the app, CLI and startup check.
+
+If you use Ruff, run `ruff check .` and `ruff format --check .` from the project root. [ruff.toml](../ruff.toml) sets the target to Python 3.13 and the line length to 110. Ruff is optional for development.
+
+The optional [decoder test](../tools/soak.py) generates 1206 × 2622 HEVC frames in memory, scales them to 884 × 1922 at a target of 60 frames per second and inserts a 2.6-second pause. It checks input suspension, recovery, resumed video and clearing frames on shutdown. Separate tests check Hangul composition, language switching, minimize and restore, and idle screens with and without matching video reports. Measure network performance separately on a real phone.
 
 ## Build the Windows installer
 
@@ -94,11 +109,14 @@ For a manual check, open [iPhoneDesk.cmd](../iPhoneDesk.cmd). Try a tap and a dr
 ## Code
 
 - [language.py](../language.py) selects the interface language and translates status messages.
-- [desk.py](../desk.py) draws the Qt interface and handles Windows input.
-- [engine.py](../engine.py) queues commands and decodes the video stream.
-- [picture.py](../picture.py) scales decoded frames to physical pixels, samples luma changes and schedules a detail refresh after motion.
+- [desk.py](../desk.py) coordinates the main window, session state, menus and Windows events.
+- [desk_picker.py](../desk_picker.py) handles device selection, Wi-Fi rediscovery and registration prompts.
+- [desk_widgets.py](../desk_widgets.py) contains the device list, setup steps, title bar and dialogs. [desk_style.py](../desk_style.py) defines the icons, palette and Qt style sheet.
+- [desk_input.py](../desk_input.py) maps Windows keys and handles IME composition. [desk_screen.py](../desk_screen.py) paints frames and maps mouse and wheel events to iPhone gestures.
+- [engine.py](../engine.py) owns the connection worker, orders input and schedules video recovery.
+- [picture.py](../picture.py) decodes HEVC, detects padding, scales frames to physical pixels and tracks motion for detail refresh.
 - [deskctl.py](../deskctl.py) implements CLI and MCP over stdio. Within the current Windows logon, [local_pipe.py](../local_pipe.py) verifies a signature over a fresh challenge, process ID, client mode and command body on every request. [phone_commands.py](../phone_commands.py) checks the approved client, grant, five-minute deadline, session, frame and one-use view before queuing an action. Tests use randomized pipe names and a fake phone.
-- [phone_clipboard.py](../phone_clipboard.py) listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
+- [phone_clipboard.py](../phone_clipboard.py) reads PC content on explicit commands and listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
 - [link.py](../link.py) manages the USB connection, display service, input and pasteboard.
 - [wifi_address.py](../wifi_address.py) keeps optional local IPv4 addresses per phone. A unicast DNS-SD query runs alongside multicast discovery. It asks for one service on the selected subnet and checks the reply against the local pairing record. Tests cover missing replies, changed addresses, unrelated responders, cancellation and private settings.
 - [wireless.py](../wireless.py) lists trusted USB phones and checks Bonjour advertisements against local registrations. Discovery does not start a screen stream. It checks the local route and device identity before starting a Wi-Fi session. It excludes the iPhone USB tether and never falls back to USB.

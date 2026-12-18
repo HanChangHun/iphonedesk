@@ -1,0 +1,389 @@
+"""Frameless windows, dialogs and accessible iPhone picker controls."""
+
+import html
+from collections import Counter
+
+from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QStyle,
+    QStyledItemDelegate,
+    QVBoxLayout,
+    QWidget,
+)
+
+import wifi_address
+from desk_style import FG, icon
+
+
+def button(symbol, tip, fn, wide=False, color=FG):
+    b = QPushButton()
+    b.setProperty("sourceTip", tip)
+    b.setToolTip(tip)
+    b.setAccessibleName(tip.split("  ")[0])
+    b.setIcon(icon(symbol, color))
+    b.setIconSize(QSize(22, 22) if wide else QSize(19, 19))
+    b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.clicked.connect(fn)
+    b.setFixedSize(QSize(48, 36) if wide else QSize(34, 32))
+    return b
+
+
+def row(parent, margins=(0, 0, 0, 0), gap=4):
+    r = QHBoxLayout(parent)
+    r.setContentsMargins(*margins)
+    r.setSpacing(gap)
+    return r
+
+
+class TitleBar(QWidget):
+    """A single compact caption row. Windows handles dragging and snapping."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setObjectName("caption")
+        self.setFixedHeight(44)
+
+    def mousePressEvent(self, ev):
+        win = self.window()
+        if ev.button() == Qt.MouseButton.LeftButton and not win.isFullScreen() and win.windowHandle():
+            win.windowHandle().startSystemMove()
+            ev.accept()
+            return
+        super().mousePressEvent(ev)
+
+    def mouseDoubleClickEvent(self, ev):
+        if ev.button() == Qt.MouseButton.LeftButton and hasattr(self.window(), "toggle_maximized"):
+            self.window().toggle_maximized()
+            ev.accept()
+            return
+        super().mouseDoubleClickEvent(ev)
+
+
+class DeskDialog(QDialog):
+    """Use the app palette even when Windows' default dialog background is light."""
+
+    def __init__(
+        self, parent, title, paragraphs, *, device="", accept="", shortcuts=(), address=None, saved=False
+    ):
+        super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        ui = parent.ui
+        title = ui(title)
+        self.setWindowTitle(title)
+        screen = parent.screen().availableGeometry()
+        self.setFixedWidth(min(422, max(280, screen.width() - 20)))
+        outside = QVBoxLayout(self)
+        outside.setContentsMargins(0, 0, 0, 0)
+        sheet = QWidget()
+        sheet.setObjectName("sheet")
+        outside.addWidget(sheet)
+        stack = QVBoxLayout(sheet)
+        stack.setContentsMargins(1, 1, 1, 1)
+        stack.setSpacing(0)
+        stack.addWidget(self._header(title, ui))
+        stack.addWidget(self._body(sheet, screen, ui, paragraphs, device, shortcuts, address, saved))
+        stack.addLayout(self._footer(ui, accept, address, saved))
+        self.adjustSize()
+
+    def _header(self, title, ui):
+        bar = TitleBar(self)
+        bar.setObjectName("sheetBar")
+        bar.setFixedHeight(48)
+        header = row(bar, (16, 6, 8, 6), 9)
+        logo = QLabel()
+        logo.setPixmap(icon("logo").pixmap(QSize(24, 24)))
+        header.addWidget(logo)
+        heading = QLabel(title)
+        heading.setObjectName("sheetTitle")
+        for label in (heading, logo):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        header.addWidget(heading, 1)
+        close = button("close", ui("닫기"), self.reject)
+        close.setAutoDefault(False)
+        header.addWidget(close)
+        return bar
+
+    def _body(self, sheet, screen, ui, paragraphs, device, shortcuts, address, saved):
+        area = QScrollArea(sheet)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setObjectName("sheetScroll")
+        contents = QWidget()
+        contents.setObjectName("sheetBody")
+        contents.setFixedWidth(self.width() - 12)
+        body = QVBoxLayout(contents)
+        body.setContentsMargins(19, 16, 9, 10)
+        body.setSpacing(11)
+        if device:
+            name = QLabel()
+            name.setObjectName("phoneName")
+            name.setTextFormat(Qt.TextFormat.PlainText)
+            name.setText(device)
+            name.setWordWrap(True)
+            name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            body.addWidget(name)
+        for command, binding in shortcuts:
+            line = QHBoxLayout()
+            label = QLabel(ui(command))
+            label.setWordWrap(True)
+            line.addWidget(label, 1)
+            key = QLabel(ui(binding))
+            key.setObjectName("binding")
+            key.setMinimumWidth(key.sizeHint().width())
+            line.addWidget(key)
+            body.addLayout(line)
+        for text in paragraphs:
+            copy = QLabel()
+            copy.setTextFormat(Qt.TextFormat.PlainText)
+            copy.setText(ui(text))
+            copy.setWordWrap(True)
+            copy.setObjectName("description")
+            body.addWidget(copy)
+        if address is not None:
+            self.address = QLineEdit(address)
+            self.address.setAccessibleName(ui("iPhone의 IPv4 주소"))
+            self.address.setPlaceholderText("IPv4" if saved else "192.168.1.25")
+            self.address.setClearButtonEnabled(True)
+            self.address.setMinimumHeight(38)
+            body.addWidget(self.address)
+        area.setWidget(contents)
+        contents.ensurePolished()
+        body.activate()
+        # Measure wrapped labels at the final width. Only the viewport has a screen-height limit.
+        contents.setFixedHeight(max(body.minimumSize().height(), body.totalHeightForWidth(contents.width())))
+        area.setFixedHeight(min(contents.height(), max(88, screen.height() - 150)))
+        return area
+
+    def _footer(self, ui, accept, address, saved):
+        footer = QHBoxLayout()
+        footer.setContentsMargins(17, 8, 17, 16)
+        footer.setSpacing(8)
+        footer.addStretch()
+        cancel = QPushButton(ui("취소" if accept else "확인"))
+        cancel.clicked.connect(self.reject)
+        footer.addWidget(cancel)
+        if accept:
+            self.approve = QPushButton(ui(accept))
+            self.approve.setObjectName("approve")
+            self.approve.setAutoDefault(False)
+            self.approve.clicked.connect(self.accept)
+            footer.addWidget(self.approve)
+        if address is None:
+            cancel.setDefault(True)
+            cancel.setFocus()
+        else:
+
+            def update_action(value):
+                # Clearing requires an explicit click. Enter must never erase the preference.
+                removing = saved and not value.strip()
+                self.approve.setText(ui("저장 주소 지우기" if removing else accept))
+                self.approve.setEnabled(removing or bool(wifi_address.private_address(value.strip())))
+
+            cancel.setAutoDefault(False)
+            self.address.textChanged.connect(update_action)
+            update_action(address)
+            self.address.setFocus()
+            self.address.selectAll()
+        return footer
+
+
+def border_hit(x, y, width, height, edge):
+    """WM_NCHITTEST result at the outer resize border, in physical pixels."""
+    if not (0 <= x < width and 0 <= y < height):
+        return None
+    # Extend the diagonal target along both edges, leaving the caption
+    # buttons and the rest of the client area available for normal clicks.
+    dx, dy = min(x, width - 1 - x), min(y, height - 1 - y)
+    reach = 3 * edge
+    if min(dx, dy) >= edge and dx + dy >= reach:
+        return None
+    col = 0 if x < reach else 2 if x >= width - reach else 1
+    row_id = 0 if y < reach else 2 if y >= height - reach else 1
+    return ((13, 12, 14), (10, None, 11), (16, 15, 17))[row_id][col]
+
+
+class SetupSteps(QWidget):
+    """Offer setup help only before the first phone is known."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("intro")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        first = QVBoxLayout(self)
+        first.setContentsMargins(14, 14, 14, 14)
+        first.setSpacing(12)
+        self.steps = []
+        for n in range(1, 4):
+            step_row = QHBoxLayout()
+            step_row.setSpacing(10)
+            number = QLabel(str(n))
+            number.setObjectName("number")
+            number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            number.setFixedSize(22, 22)
+            step_row.addWidget(number, 0, Qt.AlignmentFlag.AlignTop)
+            label = QLabel()
+            label.setObjectName("step")
+            label.setWordWrap(True)
+            label.setMinimumHeight(22)
+            label.setTextFormat(Qt.TextFormat.RichText if n == 1 else Qt.TextFormat.PlainText)
+            if n == 1:
+                label.setOpenExternalLinks(True)
+                label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            step_row.addWidget(label, 1)
+            first.addLayout(step_row)
+            self.steps.append(label)
+
+    def update_labels(self, ui):
+        # Only the bundled Store URL is a link. All phone-provided text stays plain.
+        self.steps[0].setText(
+            '<a style="color:#d9bcff" href="https://apps.microsoft.com/detail/9np83lwlpz9k">'
+            + ui("Windows용 Apple 기기 설치")
+            + "</a>"
+        )
+        self.steps[1].setText(ui("USB로 연결하고 iPhone에서 이 PC를 신뢰하세요."))
+        self.steps[2].setText(ui("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
+
+
+class ViewOnlyCheck(QCheckBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(
+            QPen(
+                QColor("#321952"),
+                2.0,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+        )
+        y = self.height() / 2
+        p.drawLine(QPointF(3.5, y), QPointF(6.5, y + 3))
+        p.drawLine(QPointF(6.5, y + 3), QPointF(11.6, y - 3))
+        p.end()
+
+
+class PhoneList(QListWidget):
+    def __init__(self):
+        super().__init__()
+        self.setMouseTracking(True)
+        self.setUniformItemSizes(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setItemDelegate(PhoneDelegate(self))
+        self.setMinimumHeight(PhoneDelegate.HEIGHT)
+        self.setMaximumHeight(PhoneDelegate.HEIGHT)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+    def update_labels(self, ui):
+        for index in range(self.count()):
+            item = self.item(index)
+            self.describe_phone(item, item.text().splitlines()[0], ui)
+
+    @staticmethod
+    def describe_phone(item, name, ui):
+        # Translate connection labels only. The name may contain arbitrary user text.
+        phone = item.data(Qt.ItemDataRole.UserRole)
+        details = ui(phone.details)
+        label = name + "  ·  " + details
+        item.setText(name + "\n" + details)
+        item.setData(Qt.ItemDataRole.AccessibleTextRole, label)
+        item.setToolTip(html.escape(label))
+
+    def selected_name(self):
+        return self.selectedItems()[0].text().splitlines()[0]
+
+    def populate(self, phones, names, previous, ui):
+        """Restore only the previous phone or a single, already approved device."""
+        counts = Counter(names)
+        pick = -1
+        with QSignalBlocker(self):
+            self.clear()
+            for index, (phone, name) in enumerate(zip(phones, names, strict=True)):
+                if counts[name] > 1:
+                    name = phone.digest[:4].upper() + "  ·  " + name
+                item = QListWidgetItem()
+                item.setData(Qt.ItemDataRole.UserRole, phone)
+                self.describe_phone(item, name, ui)
+                self.addItem(item)
+                if phone.digest == previous or (not previous and len(phones) == 1 and phone.allowed):
+                    pick = index
+            self.setCurrentRow(pick)
+        self.setMaximumHeight(min(3, max(1, len(phones))) * PhoneDelegate.HEIGHT)
+        self.setVisible(bool(phones))
+        return pick
+
+    def sizeHint(self):
+        return QSize(280, self.maximumHeight())
+
+
+class PhoneDelegate(QStyledItemDelegate):
+    """Draw untrusted, single-line labels as plain text and retain native list navigation."""
+
+    HEIGHT = 72
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.phone_icon = icon("phone", "#d6b8ff")
+
+    def sizeHint(self, option, index):
+        return QSize(0, self.HEIGHT)
+
+    def paint(self, p, option, index):
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        title, _, details = index.data().partition("\n")
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        box = QRectF(option.rect).adjusted(1, 3, -1, -3)
+        p.setPen(QPen(QColor("#ae83f5" if selected else "#4c405f" if hovered else "#393245"), 1.2))
+        p.setBrush(QColor("#302449" if selected else "#292237" if hovered else "#211d2c"))
+        p.drawRoundedRect(box, 13, 13)
+        x, y = int(box.x()), int(box.center().y())
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#4b346d" if selected else "#372b4b"))
+        p.drawRoundedRect(QRectF(x + 13, y - 18, 36, 36), 10, 10)
+        self.phone_icon.paint(p, x + 19, y - 12, 24, 24)
+        font = option.font
+        width = max(1, int(box.width()) - 101)
+        for text, size, bold, color, top, elide in (
+            (title, 14, True, "#faf7ff", y - 22, Qt.TextElideMode.ElideRight),
+            (details, 12, False, "#c6bad8", y, Qt.TextElideMode.ElideMiddle),
+        ):
+            font.setPixelSize(size)
+            font.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
+            p.setFont(font)
+            p.setPen(QColor(color))
+            p.drawText(
+                x + 60,
+                top,
+                width,
+                22,
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                p.fontMetrics().elidedText(text, elide, width),
+            )
+        cx = int(box.right()) - 22
+        p.setPen(QPen(QColor("#ceadff" if selected else "#716682"), 1.3))
+        p.setBrush(QColor("#cca7ff") if selected else Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(cx, y), 8, 8)
+        if selected:
+            p.setPen(QPen(QColor("#2d1749"), 1.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(cx - 4, y, cx - 1, y + 3)
+            p.drawLine(cx - 1, y + 3, cx + 4, y - 3)
+        p.restore()

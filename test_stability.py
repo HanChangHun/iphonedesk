@@ -1,4 +1,4 @@
-"""No phone or network. Exercise the same stream, UI and clipboard paths used on Windows."""
+"""Offline checks for input queues, video streams and local profiles."""
 
 import asyncio
 import struct
@@ -6,307 +6,22 @@ import time
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
-from uuid import uuid4
 
 import av
-from pymobiledevice3.remote.core_device.pasteboard_service import text_item
-from PySide6.QtCore import QPoint
-from PySide6.QtGui import QWheelEvent
-from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
-import desk
 import engine
 import link
 import wireless
-from desk import CTRL, LEFT, MIDDLE, RIGHT, SHIFT, K, QApplication, Qt, Window
+from desk import Window
 from engine import Engine
-from link import Mirror, NotReady
-from test_desk import app_screen, fixture
+from link import NotReady
+from offline_fixtures import app_screen, stop_task, video_frame
+from picture import Render
 
 
 def sender_report(source, timestamp, count):
     return struct.pack("!BBHIQIII", 0x80, 200, 6, source, timestamp, 48, count, 512)
-
-
-def session(identifier):
-    return {"connection": {"options": {"avcMediaStreamOptionClientSessionID": {"uuid": str(identifier)}}}}
-
-
-def clipboard(text, change):
-    return {"pasteboard": {"items": [text_item(text)], "metadata": {"nonce": 1, "changeCount": change}}}
-
-
-def channel():
-    context = AsyncMock()
-    return context, context.__aenter__.return_value
-
-
-async def stop(task):
-    task.cancel()
-    await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 2)
-
-
-class OwnershipTests(unittest.IsolatedAsyncioTestCase):
-    async def test_unknown_or_other_sessions_are_never_stopped(self):
-        ours, theirs = uuid4(), uuid4()
-        for rows, answer in (
-            ([], True),
-            (None, False),
-            ([{}], False),
-            ([session("unrecognized")], False),
-            ([session(theirs)], True),
-            ([session(ours), session(theirs)], False),
-            ([session(ours), session(ours)], False),
-            ([session(ours), {}], False),
-        ):
-            ctx, ds = channel()
-            ds.get_media_stream_server_status.return_value = {"sessions": rows}
-            with self.subTest(rows=rows), patch("link.DisplayService", return_value=ctx):
-                self.assertIs(await link.release_owned_stream(None, ours), answer)
-                ds.stop_media_stream.assert_not_awaited()
-        self.assertFalse(await link.release_owned_stream(None, None))
-
-    async def test_stop_only_our_sole_session_once_and_verify(self):
-        ours = uuid4()
-        for rows, answer in (
-            ([[], []], True),
-            ([[session(ours)], [session(uuid4())]], True),
-            ([[session(ours)]] * 3, False),
-        ):
-            ctx, ds = channel()
-            ds.get_media_stream_server_status.side_effect = [
-                {"sessions": [session(ours)]},
-                *({"sessions": group} for group in rows),
-            ]
-            with patch("link.DisplayService", return_value=ctx):
-                self.assertIs(await link.release_owned_stream(None, ours), answer)
-            ds.stop_media_stream.assert_awaited_once_with(stop_all=True)
-            self.assertGreaterEqual(ds.get_media_stream_server_status.await_count, 2)
-
-    async def test_lost_stop_reply_only_rechecks_status(self):
-        ours = uuid4()
-        for rows, ok in (([], True), ([session(ours)], False)):
-            ctx, ds = channel()
-            retry, other = channel()
-            ds.get_media_stream_server_status.return_value = {"sessions": [session(ours)]}
-            other.get_media_stream_server_status.return_value = {"sessions": rows}
-            ds.stop_media_stream.side_effect = ConnectionResetError()
-            with patch("link.DisplayService", side_effect=[ctx, retry]):
-                self.assertIs(await link.release_owned_stream(None, ours), ok)
-            ds.stop_media_stream.assert_awaited_once()
-            other.stop_media_stream.assert_not_awaited()
-
-    async def test_cancelled_contact_is_released_without_creating_new_hid(self):
-        m = object.__new__(Mirror)
-        active = asyncio.Event()
-
-        async def touch(state, *args, **kwargs):
-            if state == link.TOUCHSCREEN_STATE_CONTACT:
-                active.set()
-                await asyncio.Event().wait()
-
-        send = AsyncMock(side_effect=touch)
-        m.s = NS(_uhs=NS(send_touchscreen=send), _touch_service_id=3, _ensure_hid=AsyncMock())
-        task = asyncio.create_task(m.touch((60, 90)))
-        await asyncio.wait_for(active.wait(), 1)
-        await stop(task)
-        self.assertEqual(m.point, (60, 90))
-        m.closed = True
-        await m.touch(m.point, False)
-        self.assertIsNone(m.point)
-        self.assertEqual(send.await_count, 2)
-        self.assertEqual(send.await_args.args, (link.TOUCHSCREEN_STATE_RELEASE, 60, 90))
-        m.s._uhs = None
-        await m.touch((1, 2), False)
-        m.s._ensure_hid.assert_awaited_once()
-
-    def mirror(self):
-        s = NS(
-            _rsd=None,
-            _subscribers={},
-            _hid_worker_task=None,
-            _shared_session_id=uuid4(),
-            _stream_ready=asyncio.Event(),
-            _resolve_display=AsyncMock(),
-            _ensure_fresh_stream=AsyncMock(),
-            _ensure_hid=AsyncMock(),
-            _rctl_feedback_loop=asyncio.Event().wait,
-            _decoder_refresh_loop=asyncio.Event().wait,
-            _display_monitor_loop=asyncio.Event().wait,
-            _stop_hid=AsyncMock(),
-            _stop_active_stream=AsyncMock(),
-        )
-        with patch("link.DeskStream", return_value=s):
-            m = Mirror(None)
-        m.watch_lock = asyncio.Event().wait
-        m.attach_input = AsyncMock()
-        return m
-
-    async def test_preview_creates_no_input_and_close_is_idempotent(self):
-        m = self.mirror()
-        m.s._stream_ready.set()
-        m.view_only = True
-        ctx, ds = channel()
-        ds.get_media_stream_server_status.return_value = {"sessions": []}
-        with (
-            patch("link.DisplayService", return_value=ctx),
-            patch("link.release_owned_stream", return_value=True) as release,
-        ):
-            await m.start()
-            self.assertTrue(m.owned)
-            m.attach_input.assert_not_awaited()
-            m.s._ensure_hid.assert_not_awaited()
-            with self.assertRaises(NotReady):
-                await m.transfer("preview")
-            self.assertTrue(await m.close())
-            self.assertTrue(await m.close())
-            release.assert_awaited_once_with(None, m.s._shared_session_id)
-            m.s._stop_active_stream.assert_awaited_once()
-            self.assertFalse(m.s._subscribers)
-            self.assertTrue(all(t.done() for t in m.jobs))
-
-    async def test_cancelled_handshake_still_closes_our_session(self):
-        m = self.mirror()
-        ctx, ds = channel()
-        ds.get_media_stream_server_status.return_value = {"sessions": []}
-        started = asyncio.Event()
-        replied = asyncio.Event()
-
-        async def negotiate():
-            started.set()
-            await replied.wait()
-
-        m.s._ensure_fresh_stream.side_effect = negotiate
-        with (
-            patch("link.DisplayService", return_value=ctx),
-            patch("link.release_owned_stream", side_effect=OSError) as release,
-        ):
-            action = asyncio.create_task(m.start())
-            await asyncio.wait_for(started.wait(), 1)
-            action.cancel()
-            replied.set()
-            with self.assertRaises(asyncio.CancelledError):
-                await action
-            self.assertFalse(await m.close())
-            release.assert_awaited_once()
-            m.s._stop_active_stream.assert_awaited_once()
-            m.attach_input.assert_not_awaited()
-
-    async def test_start_rejects_ambiguous_status_without_taking_ownership(self):
-        for result in ({}, {"sessions": None}, {"sessions": [{}]}):
-            m = self.mirror()
-            ctx, ds = channel()
-            ds.get_media_stream_server_status.return_value = result
-            with (
-                patch("link.DisplayService", return_value=ctx),
-                patch("link.release_owned_stream") as release,
-            ):
-                with self.assertRaises(NotReady):
-                    await m.start()
-                await m.close()
-                release.assert_not_awaited()
-                m.s._ensure_fresh_stream.assert_not_awaited()
-
-    async def test_lock_observer_failure_revokes_access(self):
-        m = object.__new__(Mirror)
-        m.s = NS(_rsd=None)
-        m.cover = app_screen()
-        ctx, service = channel()
-        entered = asyncio.Event()
-
-        async def events():
-            entered.set()
-            yield {"lockScreenVisible": False}
-            raise RuntimeError("malformed event")
-
-        service.standby_state_updates = events
-        with patch("link.DeviceInfoService", return_value=ctx):
-            watch = asyncio.create_task(m.watch_lock())
-            try:
-                await asyncio.wait_for(entered.wait(), 1)
-                self.assertIsNone(m.cover.visible)
-                with self.assertRaises(NotReady):
-                    m.cover.allow_text()
-            finally:
-                await stop(watch)
-
-
-class ClipboardTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
-        self.m = object.__new__(Mirror)
-        self.m.cover = app_screen()
-        self.send = AsyncMock()
-        self.m.s = NS(
-            _ensure_keyboard=AsyncMock(), _kb_service_id=8, _rsd=None, _uhs=NS(send_keyboard=self.send)
-        )
-        self.ctx, self.pb = channel()
-        self.prev, self.ours = clipboard("before", 4), clipboard("한글 test", 5)
-        self.pb.set_text.return_value = self.ours
-        self.enterContext(patch("link.PasteboardService", return_value=self.ctx))
-
-    async def test_duplicate_content_with_new_version_cannot_be_pasted_or_restored(self):
-        for replacement in (clipboard("third party", 6), clipboard("한글 test", 6)):
-            self.send.reset_mock()
-            self.pb.get.side_effect = [self.prev, self.prev, self.ours, replacement, replacement]
-            with self.assertRaises(NotReady):
-                await self.m.transfer("한글 test", restore=True, typing=True)
-            self.assertEqual([c.args[1] for c in self.send.await_args_list], [(227,), ()])
-            self.pb.set.assert_not_awaited()
-
-    async def test_identical_new_copy_after_success_is_not_overwritten(self):
-        self.pb.get.side_effect = [self.prev, self.prev, self.ours, self.ours, clipboard("한글 test", 6)]
-        await self.m.transfer("한글 test", restore=True, typing=True)
-        self.assertIn((227, 25), [c.args[1] for c in self.send.await_args_list])
-        self.pb.set.assert_not_awaited()
-
-    async def test_cancel_after_command_key_restores_original_and_releases_keyboard(self):
-        keydown = asyncio.Event()
-        self.send.side_effect = lambda *args: keydown.set()
-        self.pb.get.side_effect = [self.prev, self.prev, self.ours, self.ours]
-        task = asyncio.create_task(self.m.transfer("한글 test", restore=True, typing=True))
-        await asyncio.wait_for(keydown.wait(), 1)
-        await stop(task)
-        self.assertEqual([c.args[1] for c in self.send.await_args_list], [(227,), ()])
-        self.pb.set.assert_awaited_once_with([text_item("before")])
-
-    async def test_no_write_after_source_changed_or_if_missing_metadata(self):
-        for first, second in ((self.prev, clipboard("new", 5)), ({}, {})):
-            self.pb.get.side_effect = [first, second]
-            with self.assertRaises(NotReady):
-                await self.m.transfer("한글 test", restore=True)
-        self.pb.set_text.assert_not_awaited()
-        self.send.assert_not_awaited()
-
-    async def test_no_commit_when_dismissed_during_verification(self):
-        active = True
-        self.m.input_valid = lambda: active
-        calls = 0
-
-        async def read(**kwargs):
-            nonlocal active, calls
-            calls += 1
-            if calls == 2:
-                active = False
-            return self.ours
-
-        self.pb.get.side_effect = read
-        with self.assertRaises(NotReady):
-            await self.m.transfer("한글 test")
-        self.assertEqual([c.args[1] for c in self.send.await_args_list], [(227,), ()])
-
-    async def test_lock_while_opening_keyboard_revokes_action(self):
-        self.m.input_revision = self.m.cover.revision
-        self.m.s._ensure_keyboard.side_effect = lambda: self.m.cover.display({"backlightState": "off"})
-        with self.assertRaises(NotReady):
-            await self.m.transfer("한글 test")
-        self.pb.set_text.assert_not_awaited()
-        self.send.assert_not_awaited()
-
-    async def test_invalid_payloads_never_open_device_clipboard(self):
-        for payload in (b"", "", "가" * 180000, b"\0" * (8 * 1024 * 1024 + 1)):
-            with self.assertRaises(NotReady):
-                await self.m.transfer(payload)
-        self.ctx.__aenter__.assert_not_awaited()
 
 
 class QueueTests(unittest.IsolatedAsyncioTestCase):
@@ -335,7 +50,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             if worker.done():
                 await worker
         finally:
-            await stop(worker)
+            await stop_task(worker)
 
     async def test_no_late_action_after_reconnect_during_hid_attach(self):
         self.m.prepare_input.side_effect = lambda kind: self.e.change(False)
@@ -435,6 +150,26 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(NotReady):
                 link.supported_version(value)
         self.assertEqual(link.supported_version("27.0"), "27.0")
+
+
+class VideoBatchTests(unittest.TestCase):
+    def test_decode_keeps_the_latest_keyframe_and_following_deltas(self):
+        queue = asyncio.Queue()
+        key = b"\0\0\0\0\2key"
+        delta = b"\0\0\0\0\1delta"
+        for packet in (None, b"", b"\0\0\0\0\1", delta, key, b"\0\0\0\0\3invalid", delta):
+            queue.put_nowait(packet)
+        self.assertEqual(engine.decode_batch(queue, b"\0\0\0\0\0old"), [key, delta])
+        self.assertTrue(queue.empty())
+        self.assertEqual(engine.decode_batch(queue, b"bad"), [])
+
+    def test_decode_does_not_drain_an_unbounded_producer(self):
+        queue = asyncio.Queue()
+        delta = b"\0\0\0\0\1delta"
+        for _ in range(link.VIDEO_QUEUE_SIZE):
+            queue.put_nowait(delta)
+        self.assertEqual(engine.decode_batch(queue, delta), [delta] * link.VIDEO_QUEUE_SIZE)
+        self.assertEqual(queue.qsize(), 1)
 
 
 class StreamTests(unittest.IsolatedAsyncioTestCase):
@@ -639,7 +374,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         pkt = b"\x00\x00\x00\x00\x02\x03"
         m.q.put_nowait(pkt)
         m.q.put_nowait(pkt)
-        with patch.object(engine.Render, "draw", side_effect=[ValueError("bad"), fixture()]) as render:
+        with patch.object(Render, "draw", side_effect=[ValueError("bad"), video_frame()]) as render:
             consumer = asyncio.create_task(e.pump(m, e.generation, "27.2"))
             try:
                 async with asyncio.timeout(3):
@@ -655,14 +390,14 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                 e.change(False)
                 self.assertFalse(e.frames)
             finally:
-                await stop(consumer)
+                await stop_task(consumer)
 
     async def test_bad_packet_burst_is_rate_limited(self):
         e, m = self.prepare()
         for _ in range(96 * 3):
             m.q.put_nowait(b"1234\x02bad")
         e.running = True
-        with patch.object(engine.Render, "draw", side_effect=ValueError) as render:
+        with patch.object(Render, "draw", side_effect=ValueError) as render:
             consumer = asyncio.create_task(e.pump(m, e.generation, "27.2"))
             try:
                 async with asyncio.timeout(2):
@@ -670,7 +405,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                         await asyncio.sleep(0.005)
                 self.assertEqual(m.s._request_recovery_idr.call_count, 1)
             finally:
-                await stop(consumer)
+                await stop_task(consumer)
 
     async def test_detect_disconnected_or_stopped_receiver(self):
         for event in ("lost", "eof", "silence", "timeout"):
@@ -724,7 +459,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertFalse(running)
         finally:
-            await stop(worker)
+            await stop_task(worker)
 
     async def test_slow_bonjour_keeps_valid_usb_device_and_previous_matches(self):
         one, two = link.device_hash("one"), link.device_hash("two")
@@ -898,12 +633,12 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         import selfcheck
 
         for size in (None, (0, 0), ("bad", True), (100,)):
-            render = engine.Render()
+            render = Render()
             _, w, h, angle = render.draw([bytes([0, 0, 0, 0, 2]) + selfcheck.SAMPLE], size, None)
             self.assertEqual((w, h, angle), (128, 96, 0))
 
     def test_decode_real_synthetic_frame_geometry_and_gray_padding(self):
-        render = engine.Render()
+        render = Render()
         data = av.VideoFrame(432, 880, "yuv420p")
         y = data.planes[0]
         pixels = bytearray([128]) * y.buffer_size
@@ -977,7 +712,7 @@ class ProfileTests(unittest.TestCase):
             app = QApplication.instance() or QApplication([])
             w = Window(Engine())
             self.assertGreaterEqual(w.width(), 322)
-            self.assertFalse(w.view_check.isChecked())
+            self.assertFalse(w.picker.view_check.isChecked())
             w.deleteLater()
             app.processEvents()
 
@@ -1017,328 +752,5 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(selfcheck.check_video(), "HEVC 128x96")
 
 
-class PreviewTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-        cls.app.setStyle("Fusion")
-
-    def setUp(self):
-        self.e = Engine()
-        self.e.send = Mock()
-        self.enterContext(patch("wireless.registered", return_value=False))
-        self.enterContext(patch("language.windows_language", return_value="ko"))
-        self.settings = self.enterContext(patch("desk.QSettings")).return_value
-        self.settings.value.return_value = False
-        self.settings.contains.return_value = False
-        self.w = Window(self.e)
-        self.w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        self.w.resize(364, 700)
-        self.w.show()
-        self.app.processEvents()
-        self.phone = wireless.Phone(link.device_hash("sample"), "Example", True, True, "192.0.2.4")
-        self.w.show_phones(0, [self.phone], "")
-
-    def tearDown(self):
-        self.w.hide()
-        self.w.deleteLater()
-        self.app.processEvents()
-
-    def live(self):
-        self.w.view_check.setChecked(True)
-        QTest.mouseClick(self.w.wifi_btn, LEFT)
-        self.assertTrue(self.e.view_only)
-        self.e.running = True
-        self.w.status("live", "Wi-Fi")
-        self.w.view.frame(fixture())
-        self.app.processEvents()
-        self.w.view.grab()
-
-    def test_checkbox_fits_smallest_window_and_both_transports(self):
-        self.w.resize(322, 442)
-        self.app.processEvents()
-        self.assertTrue(self.w.view_check.isVisible())
-        self.assertTrue(self.w.view_check.geometry().right() < self.w.check_btn.geometry().left())
-        self.w.view_check.setChecked(True)
-        self.settings.setValue.assert_any_call("viewOnly", True)
-        QTest.mouseClick(self.w.connect_btn, LEFT)
-        self.assertTrue(self.e.view_only)
-        self.assertEqual(self.e.transport, "usb")
-        self.assertEqual(self.e.target, self.phone.digest)
-        self.assertTrue(self.w.view_check.isHidden())
-
-    def test_unconfirmed_warning_persists_for_the_correct_device_only(self):
-        phone = self.phone
-        other = wireless.Phone(link.device_hash("other"), "Another", True)
-        self.w.mark_sharing(phone.digest, True)
-        self.settings.setValue.assert_called_with("pending/" + phone.digest, True)
-        self.w.show_phones(0, [phone, other], "")
-        self.assertIn("화면 공유 상태 확인", self.w.description.text())
-        self.w.phones.setCurrentRow(1)
-        self.assertFalse(self.w.pending_notice())
-        self.w.mark_sharing(other.digest, False)
-        self.w.phones.setCurrentRow(0)
-        self.assertTrue(self.w.pending_notice())
-        self.w.mark_sharing(phone.digest, False)
-        self.assertFalse(self.w.pending_notice())
-        self.settings.remove.assert_called_with("pending/" + phone.digest)
-        self.assertFalse(self.e.enabled)
-
-    def test_reloaded_warning_does_not_autoconnect(self):
-        self.settings.allKeys.return_value = ["pending/" + self.phone.digest]
-        w = Window(self.e)
-        try:
-            w.show_phones(0, [self.phone], "")
-            self.assertIn("이전 공유", w.pending_notice())
-            self.assertFalse(self.e.enabled)
-            self.e.send.assert_not_called()
-        finally:
-            w.deleteLater()
-
-    def offline(self, issue=""):
-        phone = wireless.Phone(self.phone.digest, "Example", wifi=True, wifi_issue=issue)
-        self.w.show_phones(0, [phone], issue or wireless.OFFLINE)
-        self.app.processEvents()
-        return phone
-
-    def test_offline_hint_and_unverified_close_stay_separate_in_both_languages(self):
-        self.w.resize(322, 442)
-        self.w.mark_sharing(self.phone.digest, True)
-        self.w.notice = engine.STOP_UNCONFIRMED
-        self.offline()
-        self.assertTrue(self.w.retry_btn.isVisible() and self.w.retry_btn.isEnabled())
-        self.assertTrue(self.w.connect_btn.isHidden() and self.w.wifi_btn.isHidden())
-        self.assertFalse(self.w.check_btn.isVisible())
-        for lang, help_text, warning, detail in (
-            ("ko", "같은 네트워크", "기기 허브", "저장된 기기"),
-            ("en", "same network", "Device Hub", "Saved"),
-        ):
-            self.w.set_language(lang)
-            self.app.processEvents()
-            self.assertIn(help_text, self.w.description.text())
-            self.assertIn(warning, self.w.sharing_note.text())
-            self.assertTrue(self.w.sharing_note.isVisible())
-            self.assertIn(detail, self.w.phones.item(0).text())
-            self.assertNotIn(self.phone.ip, self.w.phones.item(0).text())
-            for label in (self.w.description, self.w.sharing_note):
-                self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
-                self.assertLess(label.mapTo(self.w, label.rect().bottomRight()).y(), 442)
-        self.assertIn(self.phone.digest, self.w.unfinished)
-        self.assertFalse(self.e.enabled)
-
-    def test_retry_is_bounded_and_a_button_press_restarts_discovery_only(self):
-        phone = self.offline()
-        with patch.object(self.e, "request_scan", return_value=True) as scan:
-            for delay in desk.REDISCOVERY_MS:
-                self.assertTrue(self.w.retry_timer.isActive())
-                self.assertEqual(self.w.retry_timer.interval(), delay)
-                self.w.retry_discovery()
-                self.assertFalse(self.w.retry_timer.isActive())
-                self.assertTrue(self.w.scanning)
-                self.assertEqual(self.w.selected_phone(), phone)
-                self.assertFalse(self.w.retry_btn.isEnabled())
-                self.w.toggle("wifi")
-                self.offline()
-            self.assertFalse(self.w.retry_timer.isActive())
-            self.w.retry_discovery()
-            self.assertEqual(scan.call_count, len(desk.REDISCOVERY_MS))
-            QTest.mouseClick(self.w.retry_btn, LEFT)
-            self.assertEqual(scan.call_count, len(desk.REDISCOVERY_MS) + 1)
-            self.offline()
-            self.assertEqual(self.w.retry_timer.interval(), desk.REDISCOVERY_MS[0])
-        self.assertFalse(self.e.enabled)
-        self.e.send.assert_not_called()
-
-    def test_wifi_reappearing_during_retry_requires_a_new_click_and_keeps_the_warning(self):
-        self.w.mark_sharing(self.phone.digest, True)
-        self.offline()
-        fresh = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
-        QTest.mousePress(self.w.retry_btn, LEFT)
-        with patch.object(self.e, "request_scan", return_value=True):
-            self.w.retry_discovery()
-            self.w.show_phones(0, [fresh], "")
-            self.app.processEvents()
-            QTest.mouseRelease(self.w.retry_btn, LEFT)
-        self.assertFalse(self.e.enabled)
-        self.assertFalse(self.w.retry_timer.isActive())
-        self.assertTrue(self.w.retry_btn.isHidden())
-        self.assertTrue(self.w.sharing_note.isHidden())
-        self.assertIn("화면 공유 상태 확인", self.w.description.text())
-        self.assertIn(self.phone.digest, self.w.unfinished)
-        self.assertTrue(self.w.check_btn.isVisible())
-        self.assertIn(fresh.ip, self.w.phones.item(0).text())
-        QTest.mouseClick(self.w.wifi_btn, LEFT)
-        self.assertTrue(self.e.enabled)
-        self.assertEqual((self.e.target, self.e.transport), (fresh.digest, "wifi"))
-
-    def test_retries_do_not_continue_on_the_wrong_phone_or_in_the_background(self):
-        offline = self.offline()
-        other = wireless.Phone(link.device_hash("other"), "Another", usb=True)
-        with patch.object(self.e, "request_scan", return_value=True) as scan:
-            self.w.show_phones(0, [offline, other], "")
-            self.w.phones.setCurrentRow(1)
-            self.assertFalse(self.w.retry_timer.isActive())
-            self.w.retry_discovery()
-            self.w.show_usb(0, self.phone)
-            self.assertEqual(self.w.selected_phone(), other)
-            self.w.phones.setCurrentRow(0)
-            self.assertTrue(self.w.retry_timer.isActive())
-            self.w.showMinimized()
-            self.app.processEvents()
-            self.assertFalse(self.w.retry_timer.isActive())
-            self.w.retry_discovery()
-            scan.assert_not_called()
-        self.assertFalse(self.e.enabled)
-
-    def test_usable_usb_during_a_search_and_late_wifi_result_cannot_switch_transport(self):
-        self.offline()
-        with patch.object(self.e, "request_scan", return_value=True):
-            self.w.retry_discovery()
-            wired = wireless.Phone(self.phone.digest, "Example", usb=True, wifi=True)
-            self.w.show_usb(0, wired)
-            self.assertTrue(self.w.scanning)
-            self.assertTrue(self.w.connect_btn.isEnabled() and self.w.connect_btn.isVisible())
-            self.assertFalse(self.w.retry_btn.isEnabled())
-            QTest.mouseClick(self.w.connect_btn, LEFT)
-            self.w.show_phones(0, [self.phone], "")
-            self.w.retry_discovery()
-            self.assertEqual(self.w.state, "loading")
-            self.assertEqual((self.e.target, self.e.transport), (self.phone.digest, "usb"))
-            self.assertTrue(self.e.enabled)
-            self.assertFalse(self.w.retry_timer.isActive())
-
-    def test_pairing_repair_requires_missing_key_wired_phone_and_confirmation(self):
-        self.offline(wireless.PAIRING_MISSING)
-        self.assertFalse(self.w.retry_timer.isActive())
-        usb = wireless.Phone(self.phone.digest, "Example", True, True, wifi_issue=wireless.PAIRING_MISSING)
-        self.w.show_phones(0, [usb], wireless.PAIRING_MISSING)
-        self.assertEqual(self.w.wifi_btn.text(), "Wi-Fi 재등록")
-        self.assertTrue(self.w.connect_btn.isEnabled())
-        with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Rejected) as ask:
-            QTest.mouseClick(self.w.wifi_btn, LEFT)
-            ask.assert_called_once()
-        self.assertFalse(self.e.enabled)
-        self.assertFalse(self.w.retry_timer.isActive())
-
-    def test_forgetting_while_discovering_cannot_restore_the_forgotten_phone(self):
-        self.offline()
-        with (
-            patch.object(self.e, "request_scan", return_value=True),
-            patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted),
-            patch.object(wireless, "forget_wifi") as forget,
-        ):
-            self.w.retry_discovery()
-            self.w.forget_wifi()
-            forget.assert_called_once_with(self.phone.digest)
-            self.assertEqual(self.w.phones.count(), 0)
-            self.w.show_usb(0, self.phone)
-            self.w.show_phones(0, [self.phone], "")
-            self.assertEqual(self.w.phones.count(), 0)
-            self.assertTrue(self.w.scan_delay.isActive())
-            self.assertFalse(self.w.retry_timer.isActive())
-            self.assertFalse(self.e.enabled)
-
-    def test_device_change_during_scan_schedules_one_refresh(self):
-        self.w.scanning = True
-        for _ in range(12):
-            self.w.rescan_after_change()
-        self.assertTrue(self.w.refresh_on_complete)
-        self.w.show_phones(0, [self.phone], "")
-        self.assertTrue(self.w.scan_delay.isActive())
-        self.assertFalse(self.w.refresh_on_complete)
-        self.assertFalse(self.e.enabled)
-
-    def test_preview_has_no_input_or_clipboard_actions(self):
-        self.live()
-        v = self.w.view
-        self.assertTrue(self.w.pc.isHidden() and self.w.bottom.isHidden())
-        self.assertIsNone(v.focusProxy())
-        self.assertEqual(self.w.brand.text(), "보기 전용")
-        menu = self.w.make_menu()
-        labels = [a.text().split("\t")[0] for a in menu.actions() if not a.isSeparator()]
-        self.assertEqual(
-            labels, ["화면 회전", "전체 화면", "언어 / Language", "사용법과 단축키", "화면 공유 종료"]
-        )
-        menu.deleteLater()
-        pos = v.rect_on_screen.center()
-        with patch.object(desk.QGuiApplication, "clipboard") as clipboard_access:
-            for button in (LEFT, MIDDLE, RIGHT):
-                QTest.mouseClick(v, button, pos=pos.toPoint())
-            QTest.mouseDClick(v, LEFT, pos=pos.toPoint())
-            wheel = QWheelEvent(
-                pos,
-                pos,
-                QPoint(),
-                QPoint(0, -120),
-                Qt.MouseButton.NoButton,
-                CTRL,
-                Qt.ScrollPhase.NoScrollPhase,
-                False,
-            )
-            self.app.sendEvent(v, wheel)
-            QTest.keyClick(v, K.Key_V, CTRL)
-            QTest.keyClick(v, K.Key_V, CTRL | SHIFT)
-            QTest.keyClick(v, K.Key_Tab)
-            for fn in (
-                self.w.home,
-                self.w.back,
-                self.w.switcher,
-                self.w.notifications,
-                self.w.compose,
-                self.w.paste,
-                self.w.copy_only,
-                self.w.reset_input,
-            ):
-                fn()
-            self.e.send.assert_not_called()
-            clipboard_access.assert_not_called()
-            self.assertTrue(self.w.composer.isHidden())
-
-    def test_offline_wifi_removal_is_explicit_and_never_starts_a_session(self):
-        remote = wireless.Phone(self.phone.digest, "Sample", False, True)
-        self.w.show_phones(0, [remote], "")
-        with patch.object(desk.DeskDialog, "exec") as ask, patch("wireless.forget_wifi") as forget:
-            ask.return_value = desk.QDialog.DialogCode.Rejected
-            self.w.forget_wifi()
-            forget.assert_not_called()
-            ask.return_value = desk.QDialog.DialogCode.Accepted
-            self.w.forget_wifi()
-            forget.assert_called_once_with(remote.digest)
-        self.assertFalse(self.e.enabled)
-        self.assertIsNone(self.w.selected_phone())
-        self.settings.remove.assert_called_once_with("phones/" + remote.digest)
-
-    def test_minimize_preserves_view_only_and_restores_without_input(self):
-        self.live()
-        self.w.showMinimized()
-        self.app.processEvents()
-        self.assertTrue(self.e.minimized and self.e.view_only)
-        self.e.frames.append(fixture())
-        self.w.showNormal()
-        self.app.processEvents()
-        self.assertTrue(self.e.enabled and self.e.view_only)
-        self.assertFalse(self.e.minimized)
-        self.assertTrue(self.w.bottom.isHidden() and self.w.pc.isHidden())
-        self.assertIsNone(self.w.view.focusProxy())
-        self.e.send.assert_not_called()
-
-    def test_return_to_control_requires_new_connection(self):
-        self.live()
-        self.w.toggle()
-        self.assertFalse(self.e.running)
-        self.w.status("pause", "Stopped")
-        self.w.show_phones(self.e.generation, [self.phone], "")
-        self.assertTrue(self.w.view_check.isChecked())
-        self.w.view_check.setChecked(False)
-        QTest.mouseClick(self.w.connect_btn, LEFT)
-        self.e.running = True
-        self.w.status("live", "USB")
-        self.app.processEvents()
-        self.assertFalse(self.e.view_only)
-        self.assertTrue(self.w.pc.isVisible() and self.w.bottom.isVisible())
-        self.assertIs(self.w.view.focusProxy(), self.w.pc)
-        self.assertEqual(self.w.brand.text(), "iPhone Desk")
-
-
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

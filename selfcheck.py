@@ -67,7 +67,7 @@ def check_manifest(base):
 
 
 def check_video():
-    from engine import Render
+    from picture import Render
 
     image, width, height, rotation = Render().draw([b"\0\0\0\0\2" + SAMPLE], (128, 96), 0)
     if (width, height, rotation, image.format.name) != (128, 96, 0, "bgra"):
@@ -100,7 +100,7 @@ def check_ui():
             app.processEvents()
             if window.windowIcon().pixmap(32, 32).isNull() or worker.thread.is_alive() or worker.enabled:
                 raise RuntimeError("Startup mismatch")
-            if window.connect_btn.isEnabled() or window.wifi_btn.isEnabled():
+            if window.picker.connect_btn.isEnabled() or window.picker.wifi_btn.isEnabled():
                 raise RuntimeError("No device selected")
             return "Qt"
         finally:
