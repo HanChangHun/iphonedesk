@@ -1,0 +1,56 @@
+"""Version, profile paths and the supported Windows dependencies. No device I/O."""
+
+import os
+import re
+import sys
+from pathlib import Path
+
+VERSION = "1.0.0-rc.9"
+ROOT = Path(__file__).resolve().parent
+
+
+def portable_layout(root, runtime):
+    return (
+        root.name == "app" and runtime == root.parent / "runtime" and (runtime / "python313._pth").is_file()
+    )
+
+
+def state_dir(root, portable):
+    if not portable:
+        return root
+    base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    if not base.is_absolute():
+        raise RuntimeError("No local Windows profile")
+    return base / "iPhoneDesk"
+
+
+PORTABLE = portable_layout(ROOT, Path(sys.executable).resolve().parent)
+STATE = state_dir(ROOT, PORTABLE)
+# The installed launcher is stable across side-by-side application updates.
+INSTALL = (
+    ROOT.parents[2]
+    if PORTABLE and ROOT.parents[1].name == "versions" and (ROOT.parents[2] / "iPhone Desk.exe").is_file()
+    else None
+)
+
+
+def package_name(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def dependencies(path=ROOT / "requirements.lock"):
+    packages = {}
+    for line in path.read_text(encoding="ascii").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        pin, *hashes = line.split()
+        name, version = pin.split("==")
+        name = package_name(name)
+        if not hashes or not all(re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", h) for h in hashes):
+            raise ValueError(f"Missing or invalid download hash for {name}")
+        if name in packages or not re.fullmatch(r"[a-z0-9-]+", name):
+            raise ValueError("Invalid or duplicate package")
+        packages[name] = version, {h.split(":")[1] for h in hashes}
+    if not {"pymobiledevice3", "av", "pyside6-essentials", "shiboken6", "pywin32"} <= packages.keys():
+        raise ValueError("Incomplete dependency list")
+    return packages

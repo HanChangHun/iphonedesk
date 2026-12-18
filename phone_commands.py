@@ -1,0 +1,352 @@
+"""One opt-in command session. Only the engine thread reads frames or drives the phone."""
+
+import asyncio
+import base64
+import concurrent.futures
+import secrets
+import time
+from dataclasses import dataclass
+
+from av.video.reformatter import VideoReformatter
+from PySide6.QtCore import QBuffer, QIODevice
+from PySide6.QtGui import QImage, QTransform
+
+import local_pipe
+from deskctl import validate
+from link import NotReady, hid
+from picture import Picture, fit, scale_rgb
+
+BLOCKED = "Phone unavailable. Check sharing, lock state and the incoming video."
+STALE = "Screen changed or view expired. Read the screen again before acting."
+BUSY = "Another input is in progress. Check the phone and take a new view."
+INTERRUPTED = "Input interrupted. Check the phone before trying again."
+VIEW_SECONDS = 45.0
+KEYS = {"backspace": 42, "return": 40, "space": 44, "tab": 43}
+
+
+def fail(message):
+    return {"ok": False, "error": message}
+
+
+def image_data(frame):
+    """Use only the authorized video. Do not capture desktop pixels or the iPhone clipboard."""
+    video, w, h, turn = frame
+    src = video.original if isinstance(video, Picture) else video
+    limit = min(1440, max(src.width, src.height))
+    rgb = scale_rgb(src, fit(w, h, (limit, limit), 0), VideoReformatter())
+    plane = rgb.planes[0]
+    image = QImage(memoryview(plane), rgb.width, rgb.height, plane.line_size, QImage.Format.Format_RGB32)
+    if turn:
+        image = image.transformed(QTransform().rotate(turn))
+    buffer = QBuffer()
+    if not buffer.open(QIODevice.OpenModeFlag.WriteOnly) or not image.save(buffer, "PNG"):
+        raise ValueError
+    return image.width(), image.height(), base64.b64encode(bytes(buffer.data())).decode("ascii")
+
+
+@dataclass(frozen=True, slots=True)
+class View:
+    token: str
+    epoch: int
+    revision: int
+    angle: int
+    width: int
+    height: int
+    expires: float
+
+    def point(self, x, y):
+        if not (0 <= x < self.width and 0 <= y < self.height):
+            raise ValueError
+        return hid((x + 0.5) / self.width, (y + 0.5) / self.height, self.angle)
+
+
+@dataclass(slots=True)
+class Input:
+    session: object
+    permission: object
+    view: View
+    operation: str
+    args: dict
+    result: asyncio.Future
+
+    def finish(self, reply):
+        if not self.result.done():
+            self.result.set_result(reply)
+
+    def cancel(self):
+        self.finish(fail(INTERRUPTED))
+
+
+class Commands:
+    def __init__(self, engine, mirror, generation):
+        self.engine, self.mirror, self.generation = engine, mirror, generation
+        self.permission = None
+        self.listener = None
+        self.latest = None
+        self.revision = None
+        self.epoch = 0
+        self.view = None
+        self.settle_until = 0.0
+
+    @property
+    def enabled(self):
+        listener = self.listener
+        return self.permission is not None and listener is not None and not listener.stop.is_set()
+
+    def enable(self):
+        """Invoked only by the user's click in the live control window."""
+        if self.enabled:
+            return True
+        if not self.live():
+            return False
+        token = object()
+        try:
+            listener = local_pipe.Listener(lambda body: self.dispatch(token, body))
+            self.permission = token
+            self.listener = listener
+            if not self.live():
+                self.disable()
+                listener.pipe.Close()
+                return False
+            listener.start()
+        except Exception:  # noqa: BLE001 - an IPC failure must leave sharing usable
+            self.disable()
+            return False
+        return True
+
+    def disable(self):
+        self.permission = None
+        self.view = None
+        listener, self.listener = self.listener, None
+        if listener is not None:
+            listener.close()
+
+    def close(self):
+        self.disable()
+        self.latest = None
+
+    def live(self):
+        e = self.engine
+        return bool(
+            e.control is self
+            and self.generation == e.generation
+            and e.running
+            and e.enabled
+            and not e.closing
+            and not e.view_only
+            and not self.mirror.view_only
+            and not self.mirror.closed
+        )
+
+    def permitted(self, token):
+        return token is not None and token is self.permission and self.enabled and self.live()
+
+    def ready(self, token):
+        m, e = self.mirror, self.engine
+        return bool(
+            self.permitted(token)
+            and self.latest is not None
+            and e.frame_time
+            and m.cover.visible is False
+            and m.cover.awake
+            and not m.cover.standby
+            and self.revision == m.cover.revision
+            and not m.s._device_silent
+            and not m.s._device_disconnected.is_set()
+            and m.s._active_recv_task is not None
+            and not m.s._active_recv_task.done()
+            and m.q in m.s._subscribers
+            and not m.s._subscribers[m.q].needs_key
+            and e.can_control(self.generation, background=True)
+        )
+
+    def changed(self):
+        self.epoch += 1
+        self.view = None
+
+    def observe(self, frame, moving, revision):
+        # Keep one reference to the current decoder result, including while minimized.
+        if moving or self.revision != revision or self.latest is None or self.latest[1:] != frame[1:]:
+            self.changed()
+        self.latest = frame
+        self.revision = revision
+
+    def dispatch(self, token, body):
+        """Windows pipe thread. Hand off once and never replay a timed-out input."""
+        if not self.permitted(token):
+            return fail(BLOCKED)
+        try:
+            validate(body)
+        except ValueError:
+            return fail("Invalid command or arguments.")
+        coro = self.handle(token, body)
+        try:
+            pending = asyncio.run_coroutine_threadsafe(coro, self.engine.loop)
+        except RuntimeError:
+            coro.close()
+            return fail(BLOCKED)
+        try:
+            result = pending.result(timeout=8)
+            return result if self.permitted(token) else fail(BLOCKED)
+        except (concurrent.futures.CancelledError, TimeoutError):
+            pending.cancel()
+            return fail(INTERRUPTED)
+        except Exception:  # noqa: BLE001 - no device data in IPC errors
+            return fail(INTERRUPTED)
+
+    async def handle(self, token, body):
+        op, args = validate(body)
+        if not self.permitted(token):
+            return fail(BLOCKED)
+        e = self.engine
+        if op == "status":
+            return {"ok": True, "access": True, "ready": self.ready(token), "minimized": e.minimized}
+        if op == "screen":
+            await asyncio.sleep(max(0, self.settle_until - time.monotonic()))
+        if not self.ready(token):
+            return fail(BLOCKED)
+        if self.mirror.point is not None or e.pending or e.manual_active:
+            return fail(BUSY)
+        if op == "screen":
+            self.view = None
+            revision = self.revision
+            # An app transition may finish while encoding. Retry a read only,
+            # never an input, and never cross a lock or permission change.
+            for delay in (0, 0.12, 0.20):
+                if delay:
+                    await asyncio.sleep(delay)
+                if not self.ready(token) or revision != self.revision:
+                    return fail(BLOCKED)
+                if self.mirror.point is not None or e.pending or e.manual_active:
+                    return fail(BUSY)
+                frame, epoch = self.latest, self.epoch
+                width, height, png = await asyncio.to_thread(image_data, frame)
+                if not self.ready(token) or revision != self.revision:
+                    return fail(BLOCKED)
+                if self.epoch == epoch:
+                    break
+            else:
+                return fail(STALE)
+            view = View(
+                secrets.token_hex(16),
+                epoch,
+                revision,
+                frame[3],
+                width,
+                height,
+                time.monotonic() + VIEW_SECONDS,
+            )
+            self.view = view
+            return {
+                "ok": True,
+                "view": view.token,
+                "width": width,
+                "height": height,
+                "expires_in": int(VIEW_SECONDS),
+                "png": png,
+            }
+        view = self.view
+        if not view or not secrets.compare_digest(args["view"], view.token) or not self.current(view):
+            return fail(STALE)
+        self.view = None
+        future = asyncio.get_running_loop().create_future()
+        job = Input(self, token, view, op, args, future)
+        e.pending.append(("command", (job,), time.monotonic()))
+        e.available.set()
+        return await asyncio.wait_for(future, 7)
+
+    def current(self, view):
+        return (
+            view.epoch == self.epoch
+            and view.revision == self.revision
+            and self.latest is not None
+            and view.angle == self.latest[3]
+            and time.monotonic() < view.expires
+        )
+
+    async def perform(self, job, stamp):
+        """Run on the same single input consumer as the mouse and IME."""
+        m = self.mirror
+        previous = m.input_valid
+        view = job.view
+        # A drag or double Home press changes its own screen. Other actions,
+        # including text waiting on the pasteboard, still require the same view.
+        switching = False
+
+        def valid():
+            return (
+                not job.result.done()
+                and self.ready(job.permission)
+                and view.revision == self.revision
+                and self.latest[3] == view.angle
+                and (switching or m.point is not None or self.current(view))
+            )
+
+        if not valid() or m.point is not None or time.monotonic() - stamp > 0.8:
+            job.finish(fail(STALE))
+            return
+        m.input_valid = valid
+        try:
+            async with asyncio.timeout(6):
+                await m.prepare_input("typing" if job.operation == "type" else "down")
+                if not valid() or time.monotonic() - stamp > 1.8:
+                    job.finish(fail(STALE))
+                    return
+                switching = job.operation == "button" and job.args["button"] == "switcher"
+                await self.apply(job.operation, job.args, view)
+            self.settle_until = time.monotonic() + 0.18
+            job.finish(
+                {"ok": True, "sent": job.operation, "message": "Read the screen to confirm the result."}
+            )
+        except ValueError:
+            job.finish(fail("Invalid coordinates or input. Read the screen again."))
+        except NotReady:
+            job.finish(fail(BLOCKED))
+        except Exception:  # noqa: BLE001 - do not replay or reset a possibly delivered action
+            m.need_refresh = True
+            job.cancel()
+        finally:
+            m.input_valid = previous
+            self.changed()
+            job.cancel()
+
+    async def apply(self, op, args, view):
+        m = self.mirror
+        if op == "type":
+            await m.transfer(args["text"], restore=True, typing=True)
+        elif op == "button":
+            key = args["button"]
+            if key == "home":
+                await m.home()
+            elif key == "switcher":
+                await m.switcher()
+            elif key == "back":
+                await self.drag(hid(0.001, 0.48, view.angle), hid(0.76, 0.48, view.angle), 0.29)
+            else:
+                await m.key(KEYS[key])
+        elif op in ("tap", "swipe"):
+            start = view.point(args["x"], args["y"])
+            if op == "tap":
+                await self.drag(start, start, 0.055)
+            else:
+                await self.drag(start, view.point(args["to_x"], args["to_y"]), args.get("ms", 300) / 1000)
+        else:
+            raise ValueError
+
+    async def drag(self, start, end, duration):
+        m = self.mirror
+        try:
+            await m.touch(start)
+            if start == end:
+                await asyncio.sleep(duration)
+            else:
+                steps = max(6, round(duration * 55))
+                for i in range(1, steps + 1):
+                    await asyncio.sleep(duration / steps)
+                    m.ensure_current()
+                    point = tuple(round(a + (b - a) * i / steps) for a, b in zip(start, end, strict=True))
+                    await m.touch(point)
+        finally:
+            if m.point is not None:
+                async with asyncio.timeout(0.5):
+                    await m.touch(m.point, False)

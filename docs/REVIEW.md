@@ -1,0 +1,52 @@
+# iPhone Desk 1.0.0-rc.9 review
+
+[한국어](REVIEW.ko.md)
+
+This is the first Windows 11 x64 public preview. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0-rc.9)
+
+## Start
+
+- **Installer**. Run setup and select **Install**. You need internet access the first time. Open iPhone Desk from Start and manage automatic updates under **⋯ → Updates**.
+- **Portable ZIP**. Extract the entire archive into a new folder. Open `iPhone Desk.exe` and keep `app` and `runtime` beside it. Python is included.
+- **Source checkout**. Use 64-bit Python 3.13 for Windows. Run `Setup.cmd` once, then `iPhoneDesk.cmd`.
+- Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
+- The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
+
+Apple Devices, a trusted USB connection, iOS 27 or later and Developer Mode are required for first setup. These requirements also apply to viewing only. Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+
+## Review steps
+
+Use a screen without private information. None of these checks need a password, payment or message.
+
+| Check | Action | Expected result |
+| --- | --- | --- |
+| Rediscovery | If a saved phone has no Wi-Fi reply, click **Find iPhone again**. | The app either offers another search or enables the available connection. It waits for a click before sharing. |
+| Saved address | Select the paired iPhone. In **⋯ → Manage Wi-Fi → Find by IP address…**, verify its current local IPv4 address. Press `F5` without USB. | A responding phone shows its current address and enables **Use Wi-Fi**. Saving or refreshing never starts sharing. |
+| Address change | Reopen **Find by IP address…** and click **Cancel**. | The address stays saved for this phone alone. Clearing the field and choosing **Forget address** removes it and keeps automatic discovery on. |
+| Device | Verify the name and connection type. | Only the selected iPhone connects. |
+| Language | Choose **⋯ → Language / 언어**. Try both languages, then reopen the app. | The choice persists. Windows default selects Korean on Korean Windows and English elsewhere. Your input language stays the same. |
+| View only | Check **View only** before connecting. Click a digit in Calculator and type another digit. | The title says **View only**, the number stays unchanged and the bottom controls are hidden. |
+| Control | Stop sharing, clear the checkbox and reconnect. Click `2 + 3 =` in Calculator. | The result is `5`. |
+| First tap after a pause | Clear Calculator, wait two seconds and click 7. Wait 30 seconds without touching the phone, then click 3. | The session stays open. On a healthy connection the display reads 7, then 73. |
+| Switch apps | Press `Ctrl + ↑` and choose an app. Click the bell twice. | Notification Center opens and closes on the unlocked phone. The next tap works. |
+| Keyboard | Open the city search under Clock → World Clock → +. Type `서울` and pause without pressing Space. Clear it, then type `Seoul`. | Each word appears once. The preview covers the bottom of the phone image while typing. The image keeps its size and position as the preview opens and closes. |
+| Draft editor | Click the keyboard button, type a short draft and press `Esc`. | The editor floats over the same area. Pressing `Esc` keeps the draft on the PC and leaves the phone image in place. |
+| Copy from iPhone | In control mode, enable **⋯ → Input settings → Auto-copy from iPhone**. Copy a sample phrase on the phone and paste into Notepad. Minimize the window and repeat with a different phrase. | The two pastes match the two new copies. The setting persists for this phone. After you turn it off, new iPhone copies leave the Windows clipboard alone. |
+| Clipboard | Copy a sample word on the PC and press `Ctrl + V` in search. Cancel the search. | The word appears once and stays on the iPhone clipboard. |
+| Picture | Scroll through the World Clock city list. Stop, read the smaller labels, resize the window and try again. | Check moving edges and stationary text separately. Note any lingering blur, halos, stutter or mismatch between the image and taps. |
+| [Local commands](COMMANDS.md) | Check `deskctl.exe status` before enabling commands. Open Calculator and allow commands for this share. Minimize the window and ask local Codex to check a sum while you type in a Windows app. | Access starts off. When allowed, the sum appears on the iPhone and Windows keeps the same focus and pointer. |
+| Revoke | Turn the switch off, check status and reconnect without enabling it. | Both checks report `access: false`. An earlier view cannot send input. |
+| Minimize | Minimize for 15 seconds, then restore the window. | The same screen session continues. Input held during minimization does not run on restore. |
+| Stop | When you finish using the phone, choose **⋯ → Stop sharing**. Select the same phone and click **Check sharing**. | The picker returns. If no one else is sharing, there should be no active sessions. |
+
+To test both paths, connect over USB and then stop sharing. For a registered Wi-Fi device, unplug the cable, refresh with `F5` and choose the same phone. Registration is optional for USB users.
+
+## If something goes wrong
+
+- When video stalls, the app blocks delayed input. Check the screen before trying the action again. After a disconnect, reconnect manually.
+- For lost clicks across apps, press `F5` in control mode. If only one app ignores remote input, use that app on the phone.
+- If shutdown could not be confirmed, check Device Hub on the phone. The app skips a server-wide stop when it cannot distinguish other sessions. Recheck with **Check sharing**.
+- **Remove from Wi-Fi list** stops this app from looking for the selected phone wirelessly. Revoke the PC pairing on the iPhone separately.
+- For a launch failure, rerun the installer or use `Check.cmd` in a portable folder. It checks the files, packages, HEVC decoder and Qt UI offline. You still need a real iPhone to test touch and network behavior.
+
+When reporting a problem, include the connection type, mode, last action and observed result. Omit names, addresses, identifiers, screenshots and clipboard contents.

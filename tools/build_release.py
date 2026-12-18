@@ -1,0 +1,160 @@
+"""Build the public Windows bootstrapper. The private signing key is never a build input."""
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from build_portable import APP_FILES, ROOT, launcher
+
+from support import VERSION, dependencies
+
+PYTHON = "3.13.17"
+PY_FILE = f"python-{PYTHON}-embed-amd64.zip"
+PY_URL = f"https://www.python.org/ftp/python/{PYTHON}/{PY_FILE}"
+PY_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
+PTH = (
+    "python313.zip",
+    ".",
+    "Lib/site-packages",
+    "Lib/site-packages/win32",
+    "Lib/site-packages/win32/lib",
+    "Lib/site-packages/pythonwin",
+    "Lib/site-packages/pywin32_system32",
+    "../app",
+)
+ROOT_FILES = ("iPhone Desk.exe", "deskctl.exe", "Check.cmd")
+APP_EXTRA = ("bootstrap.py", "runtime_files.py", "wheels.json")
+
+
+def wheel(item):
+    name, (version, hashes) = item
+    url = f"https://pypi.org/pypi/{name}/{version}/json"
+    with urllib.request.urlopen(url, timeout=40) as response:
+        candidates = json.load(response)["urls"]
+    (entry,) = [x for x in candidates if x["digests"]["sha256"] in hashes and x["filename"].endswith(".whl")]
+    return {
+        "name": entry["filename"],
+        "url": entry["url"],
+        "size": entry["size"],
+        "sha256": entry["digests"]["sha256"],
+    }
+
+
+def metadata(cache):
+    cache.mkdir(parents=True, exist_ok=True)
+    python = cache / PY_FILE
+    if not python.exists():
+        with urllib.request.urlopen(PY_URL, timeout=90) as response:
+            data = response.read(15 * 1024 * 1024)
+        if hashlib.sha256(data).hexdigest() != PY_SHA256:
+            raise ValueError("Embedded runtime checksum mismatch")
+        with python.open("xb") as dst:
+            dst.write(data)
+    if hashlib.sha256(python.read_bytes()).hexdigest() != PY_SHA256:
+        raise ValueError("Unexpected interpreter")
+    cachepath = cache / "wheel-manifest.json"
+    if not cachepath.exists():
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            records = list(pool.map(wheel, sorted(dependencies().items())))
+        cachepath.write_text(json.dumps(records, indent=1) + "\n", encoding="utf8")
+    from bootstrap import locked
+
+    entries = locked(json.loads(cachepath.read_bytes()), dependencies())
+    return python, json.dumps(sorted(entries, key=lambda e: e["name"]), separators=(",", ":")).encode("ascii")
+
+
+def payload(out, cache):
+    python, entries = metadata(cache)
+    target = out / "bundle.zip"
+    with tempfile.TemporaryDirectory(prefix="iPhoneDesk-build-") as temp:
+        stage = Path(temp)
+        launcher(stage, stage)
+        with ZipFile(target, "x", ZIP_DEFLATED, compresslevel=6) as bundle, ZipFile(python) as base:
+            for name in sorted(base.namelist()):
+                if name in {"python313._pth", "python.cat"}:
+                    continue
+                if Path(name).name != name:
+                    raise ValueError("Unexpected runtime layout")
+                bundle.writestr("runtime/" + name, base.read(name))
+            bundle.writestr("runtime/python313._pth", "\n".join(PTH) + "\n")
+            for name in APP_FILES:
+                bundle.write(ROOT / name, "app/" + name)
+            bundle.write(ROOT / "tools/bootstrap.py", "app/bootstrap.py")
+            bundle.write(ROOT / "runtime_files.py", "app/runtime_files.py")
+            bundle.writestr("app/wheels.json", entries)
+            for name in ROOT_FILES:
+                bundle.write(stage / name, name)
+            bundle.write(ROOT / "LICENSE", "LICENSE")
+            for name in ("COMMANDS.md", "COMMANDS.ko.md", "REVIEW.md", "REVIEW.ko.md"):
+                bundle.write(ROOT / "docs" / name, name)
+            bundle.writestr(
+                "NOTICES.txt",
+                "iPhone Desk " + VERSION + " | GPL-3.0-or-later | Copyright 2026 Changhun Han\n"
+                "Source: https://github.com/HanChangHun/iphonedesk/tree/v" + VERSION + "\n"
+                "Includes CPython " + PYTHON + " for Windows from " + PY_URL + ".\n"
+                "Python files are unchanged except the app import path and omitted catalog. See runtime/LICENSE.txt.\n"
+                "Setup retrieves locked dependencies directly from PyPI. See DEPENDENCIES.txt and "
+                "runtime/Lib/site-packages for the respective projects' licenses.\n",
+            )
+    return target
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--cache", type=Path, required=True)
+    args = cli.parse_args()
+    out = args.out.resolve()
+    if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or struct.calcsize("P") != 8:
+        raise RuntimeError("Use Windows x64 Python 3.13")
+    if out.is_relative_to(ROOT) or out.exists() or args.cache.resolve().is_relative_to(ROOT):
+        raise ValueError("Use a fresh build path and cache outside the checkout")
+    out.mkdir(parents=True)
+    package = payload(out, args.cache)
+    with ZipFile(package) as z:
+        if z.testzip() or len(set(z.namelist())) != len(z.namelist()):
+            raise ValueError("Invalid package")
+    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+    csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    code = (ROOT / "tools/Setup.cs").read_text("utf-8")
+    source = out / "Setup.cs"
+    source.write_text(
+        code.replace("VERSION_STRING", VERSION)
+        .replace("VERSION_NUMBER", VERSION.split("-")[0] + ".0")
+        .replace("ARCHIVE_SHA256", digest),
+        encoding="utf-8-sig",
+    )
+    setup = out / f"iPhoneDesk-{VERSION}-Setup-x64.exe"
+    subprocess.run(
+        [
+            str(csc),
+            "/nologo",
+            "/target:winexe",
+            "/platform:x64",
+            "/optimize+",
+            "/debug-",
+            "/r:System.IO.Compression.dll",
+            "/win32icon:" + str(ROOT / "iPhoneDesk.ico"),
+            "/resource:" + str(package) + ",bundle.zip",
+            "/resource:" + str(ROOT / "iPhoneDesk.ico") + ",iPhoneDesk.ico",
+            "/out:" + str(setup),
+            str(source),
+        ],
+        timeout=90,
+        check=True,
+    )
+    subprocess.run([str(setup), "--self-test"], cwd=out, check=True, timeout=30)
+    print("Installer embedded payload verified", setup.name, setup.stat().st_size)
+
+
+if __name__ == "__main__":
+    main()

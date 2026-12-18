@@ -1,0 +1,361 @@
+"""Desktop captions. Device names, addresses and the user's text never go through this table."""
+
+import ctypes
+import re
+
+
+def windows_language():
+    """The Windows display language is independent of the current keyboard layout."""
+    try:
+        langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+    except (AttributeError, OSError):
+        return "en"
+    return "ko" if (langid & 0x3FF) == 0x12 else "en"  # PRIMARYLANGID == LANG_KOREAN
+
+
+class Language:
+    def __init__(self, choice):
+        self.choice = choice if choice in ("ko", "en") else "auto"
+        self.code = windows_language() if self.choice == "auto" else self.choice
+
+    def __call__(self, source):
+        if self.code == "ko" or not source:
+            return source
+        if source in ENGLISH:
+            return ENGLISH[source]
+        # Only the worker's own formatted messages need substitution.
+        stamp = re.fullmatch(r"(\d\d:\d\d:\d\d  ·  )(.+)", source)
+        if stamp:
+            return stamp[1] + self(stamp[2])
+        sessions = re.fullmatch(
+            r"활성 미디어 세션 (\d+)개가 있습니다\. iPhone에서 연결 기록을 확인하세요\.", source
+        )
+        if sessions:
+            count = sessions[1]
+            noun = "session" if count == "1" else "sessions"
+            return f"{count} active media {noun}. Check your iPhone’s connection history."
+        for prefix in ERROR_PREFIXES:
+            if source.startswith(prefix):
+                return ENGLISH[prefix] + source[len(prefix) :]
+        if source.endswith(PASTE_SUFFIX):
+            return self(source.removesuffix(PASTE_SUFFIX)) + ENGLISH[PASTE_SUFFIX]
+        return source
+
+
+PASTE_SUFFIX = "  ·  붙여넣기 키 전송"
+ERROR_PREFIXES = (
+    "USB 연결을 확인해 주세요. (",
+    "전송 결과를 확인하지 못했습니다. (",
+    "iPhone 잠금과 USB 연결을 확인해 주세요. (",
+)
+
+ENGLISH = {
+    "첫 연결 준비": "Set up your iPhone",
+    "iPhone 찾기": "Find iPhone",
+    "연결된 iPhone이 없습니다.": "No iPhone found.",
+    "Windows용 Apple 기기 설치": "Get Apple Devices for Windows",
+    "USB로 연결하고 iPhone에서 이 PC를 신뢰하세요.": "Connect by USB. Tap Trust on your unlocked iPhone.",
+    "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요.": "Turn on Developer Mode in Settings → Privacy & Security.",
+    "이미지를 읽을 수 없습니다.": "Couldn’t read the image.",
+    "이미지가 너무 큽니다. 화면 일부를 복사해 주세요.": "This image is too large. Copy a smaller area.",
+    "PNG로 변환할 수 없습니다.": "Couldn’t convert the image to PNG.",
+    "PNG 이미지가 8 MB를 넘습니다.": "The PNG exceeds 8 MB.",
+    "닫기": "Close",
+    "취소": "Cancel",
+    "확인": "OK",
+    "PC 키보드": "PC keyboard",
+    "PC 한/영": "Type on PC",
+    "iPhone 입력란을 클릭한 뒤 PC 한/영 키로 입력하세요.\n글자가 완성되면 자동으로 붙여넣습니다. 길게 작성하려면 Ctrl+K를 누르세요.": (
+        "Click a text field on the iPhone and type in the language selected on your "
+        "PC.\nPause to insert the text. Use Ctrl+K for longer messages."
+    ),
+    "Windows에서 조합 중입니다. 스페이스로 확정하거나 Esc로 취소하세요.": (
+        "Windows is composing text. Press Space to finish or Esc to cancel."
+    ),
+    "보류한 글이 있습니다. Enter로 입력하거나 Esc로 취소하세요.": "Draft on hold. Press Enter to insert it or Esc to cancel.",
+    "Enter로 보류한 글을 입력하거나 Esc로 취소하세요.": "Press Enter to insert the draft or Esc to cancel.",
+    "iPhone 화면": "iPhone screen",
+    "위로 밀기": "Swipe up",
+    "홈": "Home",
+    "앱 전환기": "App Switcher",
+    "항상 위에 표시": "Always on top",
+    "메뉴 및 단축키": "Menu and shortcuts",
+    "최소화  ·  연결 유지": "Minimize  ·  Stay connected",
+    "최대화": "Maximize",
+    "닫기  ·  Alt+F4": "Close  ·  Alt+F4",
+    "iPhone 선택": "Choose an iPhone",
+    "기기 새로고침  ·  F5": "Refresh devices  ·  F5",
+    "연결할 iPhone": "Available iPhones",
+    "USB 연결": "Use USB",
+    "화면 공유 상태 확인": "Check sharing",
+    "화면 전송을 시작하지 않고 선택한 iPhone의 활성 미디어 세션 수를 확인합니다.": (
+        "Check the number of active media sessions on this iPhone without starting a stream."
+    ),
+    "보기 전용": "View only",
+    "화면만 봅니다. 터치, 키보드, 클립보드 입력 장치를 연결하지 않습니다.": (
+        "View the screen without connecting touch, keyboard or clipboard input."
+    ),
+    "한글·텍스트 입력 후 Enter": "Type text and press Enter",
+    "선택한 iPhone 입력란에 붙여넣기": "Paste into the selected iPhone field",
+    "알림 센터  ·  Ctrl+↓": "Notification Center  ·  Ctrl+↓",
+    "전체 화면  ·  F11": "Full screen  ·  F11",
+    "홈  ·  휠 클릭 / Ctrl+H": "Home  ·  Middle click / Ctrl+H",
+    "앱 전환기  ·  Ctrl+↑": "App Switcher  ·  Ctrl+↑",
+    "문장 작성  ·  Ctrl+K": "Compose  ·  Ctrl+K",
+    "이 PC의 마지막 연결   ": "Last session on this PC   ",
+    "이전 공유가 끝났는지 보려면 ‘화면 공유 상태 확인’을 누르세요.": (
+        "Select Check sharing to see if the previous session ended."
+    ),
+    "이전 공유가 끝났는지 iPhone의 기기 허브에서 확인하세요.": (
+        "Check Device Hub on your iPhone to see if the previous session ended."
+    ),
+    "iPhone을 찾고 있습니다…": "Looking for iPhones…",
+    "선택했던 iPhone이 없습니다. 연결할 기기를 다시 선택하세요.": (
+        "The selected iPhone is no longer available. Select a device again."
+    ),
+    "iPhone 다시 찾기": "Find iPhone again",
+    "Wi-Fi 찾기": "Retry Wi-Fi",
+    "Wi-Fi 재등록": "Pair again",
+    "Wi-Fi 찾는 중…": "Searching…",
+    "이 PC에 iPhone 추가": "Add iPhone to this PC",
+    "연결 취소": "Cancel connection",
+    "종료 중…": "Stopping…",
+    "Wi-Fi 연결": "Use Wi-Fi",
+    "Wi-Fi 등록": "Set up Wi-Fi",
+    "같은 네트워크에서 선택한 iPhone에 연결": "Connect to the selected iPhone on this network",
+    "신뢰한 iPhone을 USB로 등록": "Use USB to pair a trusted iPhone for Wi-Fi",
+    "기기 추가": "Add device",
+    "목록에서 빼기": "Remove",
+    "Wi-Fi 목록에서 뺐습니다. PC의 페어링 권한은 iPhone에 남아 있습니다.": (
+        "Removed from the Wi-Fi list. This PC is still paired."
+    ),
+    "Wi-Fi 목록에서 빼기": "Remove from Wi-Fi list",
+    (
+        "이 앱에서 선택한 iPhone을 무선으로 찾지 않게 할까요? USB 연결은 계속 사용할 수 있습니다.\n\n이 PC의 페어링 권한은 남습니다. "
+        "권한까지 해제하려면 iPhone의 설정 → 개인정보 보호 및 보안 → 안전 점검을 여세요."
+    ): (
+        "Stop looking for this iPhone over Wi-Fi? You can still connect by USB.\n\nThis PC "
+        "will stay paired. To revoke its access, open Settings → Privacy & Security → "
+        "Safety Check on your iPhone."
+    ),
+    "iPhone 추가": "Add iPhone",
+    "선택한 iPhone을 이 PC의 허용 목록에 추가할까요?\n\n기존 기기는 그대로 유지됩니다. Wi-Fi는 따로 등록해야 합니다.": (
+        "Allow this iPhone on this PC?\n\nYour other iPhones will stay on the list. Set up Wi-Fi separately."
+    ),
+    (
+        "이 iPhone을 Wi-Fi로 연결할 수 있도록 등록할까요?\n\n케이블을 빼도 이 PC에 무선 페어링 권한이 남습니다. 같은 네트워크에서 "
+        "Wi-Fi 연결을 누르면 화면을 보고 조작할 수 있습니다. 개발자 모드가 필요합니다.\n\n페어링 해제는 iPhone의 설정 → 개인정보 보호 및 "
+        "보안 → 안전 점검에서 할 수 있습니다."
+    ): (
+        "Set up Wi-Fi for this iPhone?\n\nThis PC will stay paired after you unplug the "
+        "cable. Choose Use Wi-Fi on the same network to view and control your iPhone. "
+        "Developer Mode is required.\n\nTo revoke pairing, open Settings → Privacy & "
+        "Security → Safety Check on your iPhone."
+    ),
+    "화면 공유를 종료하는 중입니다.": "Stopping screen sharing…",
+    "iPhone을 확인하고 있습니다.": "Checking your iPhone…",
+    "Windows 한/영 키로 입력합니다.": "Typing with your Windows input language.",
+    "iPhone 하드웨어 키보드 배열을 사용합니다.": "Using the iPhone hardware keyboard layout.",
+    "터치와 키보드를 다시 연결하고 있습니다.": "Reconnecting touch and keyboard…",
+    "이전 크기로": "Restore",
+    "전체 화면 종료": "Exit full screen",
+    "전체 화면": "Full screen",
+    "PC에서 텍스트나 이미지를 복사해 주세요.": "Copy text or an image on your PC first.",
+    "iPhone으로 복사하고 있습니다.": "Copying to iPhone…",
+    "화면 회전\tCtrl+R": "Rotate screen\tCtrl+R",
+    "전체 화면\tF11": "Full screen\tF11",
+    "입력 설정": "Input settings",
+    "로컬 명령 허용 · MCP": "Allow local commands · MCP",
+    "로컬 명령을 허용할까요?": "Allow local commands?",
+    "같은 Windows 로그인 세션의 프로그램이 이번 공유에서 iPhone 화면을 읽고 터치와 글 입력을 보낼 수 있습니다. 최소화 중에도 작동합니다.": "Apps in this Windows sign-in session can read your iPhone screen, tap and enter text during this share, even when minimized.",
+    "AI 도구로 화면을 요청하면 해당 대화에 화면이 전달됩니다. 잠금 화면과 알림 센터에서는 명령을 차단합니다.": "When an AI tool requests an image, the phone screen is shared with that conversation. Access is blocked on the Lock Screen and in Notification Center.",
+    "이번 공유만 허용": "Allow for this share",
+    "업데이트": "Updates",
+    "종료 시 설치 예정": "Installs on exit",
+    "자동 업데이트": "Automatic updates",
+    "지금 확인": "Check now",
+    "확인 중…": "Checking…",
+    "앱을 닫으면 업데이트합니다.": "The update will install when you close the app.",
+    "업데이트를 확인할 수 없습니다.": "Couldn’t check for updates.",
+    "최신 버전입니다.": "You’re up to date.",
+    "로컬 명령을 시작하지 못했습니다. 다른 iPhone Desk 창이 있는지 확인하세요.": "Could not start local commands. Check for another iPhone Desk window.",
+    "로컬 명령을 껐습니다.": "Local commands are off.",
+    "입력 설정에서 로컬 명령을 켜면 최소화 중에도 이 PC에서 iPhone을 조작할 수 있습니다. 공유를 종료하면 꺼집니다.": "Turn on local commands in Input settings to control your iPhone from this PC even when minimized. Access ends with screen sharing.",
+    "iPhone → PC 자동 복사": "Auto-copy from iPhone",
+    "이 iPhone에서 새로 복사한 내용을 최소화 중에도 PC로 가져옵니다.": (
+        "New copies from this iPhone will reach the PC even when minimized."
+    ),
+    "iPhone에서 PC로 자동 복사를 껐습니다.": "Auto-copy from iPhone is off.",
+    "iPhone 클립보드에 다시 연결하고 있습니다.": "Reconnecting to the iPhone clipboard.",
+    "PC 클립보드가 사용 중입니다. iPhone에서 다시 복사하세요.": (
+        "The Windows clipboard is busy. Copy again on your iPhone."
+    ),
+    "PC 키보드로 입력": "Use PC keyboard",
+    "iPhone 화면 키보드 복원": "Restore iPhone keyboard",
+    "입력 다시 연결\tF5": "Reconnect input\tF5",
+    "PC에서 붙여넣기\tCtrl+V": "Paste from PC\tCtrl+V",
+    "iPhone에 복사만 하기\tCtrl+Shift+V": "Copy to iPhone only\tCtrl+Shift+V",
+    "Wi-Fi 관리": "Manage Wi-Fi",
+    "IP 주소로 찾기…": "Find by IP address…",
+    "IP 주소로 찾기": "Find by IP address",
+    "iPhone의 IPv4 주소": "iPhone IPv4 address",
+    "확인 후 저장": "Verify and save",
+    "저장 주소 지우기": "Forget address",
+    "iPhone의 설정 → Wi-Fi에서 연결된 네트워크 옆 ⓘ를 누르고 IPv4 주소를 확인하세요.": "On your iPhone, open Settings → Wi-Fi. Tap ⓘ next to the current network to find its IPv4 address.",
+    "등록한 iPhone이 응답하면 이 PC에 주소를 저장합니다. 화면 공유는 시작하지 않습니다.": "This PC saves the address only if the paired iPhone responds. Screen sharing stays off.",
+    "저장한 주소를 지우려면 입력란을 비우세요.": "Clear the field to forget the saved address.",
+    "IP 주소를 확인하고 있습니다.": "Checking the IP address…",
+    "이 PC에 주소를 저장했습니다. Wi-Fi 연결을 누르세요.": "Address saved on this PC. Choose Use Wi-Fi to connect.",
+    "저장한 주소를 지웠습니다. 자동 검색은 계속됩니다.": "Address forgotten. Automatic discovery is still on.",
+    "iPhone의 사설 IPv4 주소를 입력해 주세요.": "Enter your iPhone’s private IPv4 address.",
+    "이 PC와 같은 네트워크에 있는 iPhone의 IP 주소를 입력하세요.": "Enter the address of an iPhone on this PC’s local network.",
+    "이 주소에서 등록한 iPhone을 확인하지 못했습니다. 주소와 Wi-Fi를 확인하세요.": "The paired iPhone did not respond at this address. Check the IP address and Wi-Fi.",
+    "이 PC에 Wi-Fi 주소 설정을 저장하지 못했습니다.": "Couldn't save the Wi-Fi address settings on this PC.",
+    "USB로 Wi-Fi 다시 등록": "Pair again over USB",
+    "사용법과 단축키\tF1": "Help and shortcuts\tF1",
+    "화면 공유 종료": "Stop sharing",
+    "사용법과 단축키": "Help and shortcuts",
+    "iPhone 입력란을 클릭하고 PC로 입력하면 하단에 글자가 보입니다. 잠시 멈추면 iPhone 클립보드를 통해 글이 들어갑니다.": (
+        "Click an iPhone text field and type on your PC. Your text appears above the bottom controls. "
+        "Pause to insert it through the iPhone clipboard."
+    ),
+    "최소화해도 연결은 유지됩니다. 공유를 끝내려면 ⋯ 메뉴에서 화면 공유 종료를 선택하거나 창을 닫으세요.": (
+        "Minimizing keeps you connected. Choose ⋯ → Stop sharing or close the window to end sharing."
+    ),
+    "암호 입력과 결제는 iPhone에서 직접 처리하세요.": "Enter passwords and make payments on your iPhone.",
+    "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 기기 허브에는 이 PC가 Mac으로 표시될 수 있습니다.": (
+        "USB and Wi-Fi both require Developer Mode. Device Hub may identify this PC as a Mac."
+    ),
+    "화면만 보려면 연결 전에 보기 전용을 선택하세요. 조작하려면 공유를 끝내고 선택을 해제한 뒤 다시 연결하세요.": (
+        "Select View only before connecting to watch without controls. To restore "
+        "controls, stop sharing, clear View only and reconnect."
+    ),
+    "기기 새로고침 · 입력 다시 연결": "Refresh devices · Reconnect input",
+    "홈 · 앱 전환기": "Home · App Switcher",
+    "알림 센터": "Notification Center",
+    "뒤로 가기": "Back",
+    "우클릭  /  Alt + ←": "Right click  /  Alt + ←",
+    "확대 · 축소": "Zoom in or out",
+    "Ctrl + 휠": "Ctrl + wheel",
+    "화면 회전 · 전체 화면": "Rotate · Full screen",
+    "문장 작성": "Compose",
+    "붙여넣기 · 복사만 하기": "Paste · Copy only",
+    "연결 도구가 종료되었습니다. 창을 다시 열어 주세요.": "The connection service stopped. Reopen iPhone Desk.",
+    "연결할 iPhone을 선택하세요.": "Select an iPhone to connect.",
+    "화면 수신이 늦어 입력을 취소했습니다. 화면이 움직이면 다시 시도하세요.": (
+        "Waiting for a fresh picture. Input canceled. Check the screen before trying again."
+    ),
+    "입력이 지연되어 취소했습니다. 다시 시도해 주세요.": "Input timed out. Try again.",
+    "입력 연결이 바뀌어 대기 중인 동작을 취소했습니다.": "Pending input was canceled when the controls changed.",
+    "카메라나 마이크를 사용 중입니다. 사용을 마치면 다시 연결해 주세요.": (
+        "The camera or microphone is in use. Reconnect when you’re finished."
+    ),
+    "iPhone 잠금을 풀고 신뢰 요청을 확인해 주세요.": "Unlock your iPhone and check for a trust prompt.",
+    "응답이 없습니다. iPhone 잠금과 USB 연결을 확인해 주세요.": "No response. Unlock your iPhone and check the USB cable.",
+    "USB 연결을 확인해 주세요. (": "Check the USB connection. (",
+    "입력 대기열이 가득 차서 취소했습니다.": "Input canceled because the queue is full.",
+    "텍스트 붙여넣기 키를 보냈습니다.": "Sent the paste shortcut.",
+    "  ·  붙여넣기 키 전송": "  ·  Paste shortcut sent",
+    "가상 키보드를 분리했습니다.": "Virtual keyboard disconnected.",
+    "터치와 키보드를 다시 연결했습니다.": "Touch and keyboard reconnected.",
+    "전송 결과를 확인하지 못했습니다. (": "Couldn’t confirm the transfer. (",
+    "입력 연결이 중단되었습니다. 화면 공유를 다시 시작해 주세요.": "Input disconnected. Restart screen sharing.",
+    "입력을 다시 연결했습니다. 방금 한 동작을 다시 시도해 주세요.": "Input reconnected. Try your last action again.",
+    "새 화면을 받지 못해 공유를 종료했습니다. 다시 연결해 주세요.": (
+        "Sharing ended because the video stopped updating. Please reconnect."
+    ),
+    "iPhone 연결이 끊겼습니다.": "iPhone disconnected.",
+    "영상 스트림이 중단되었습니다.": "The video stream ended.",
+    "영상 수신이 중단되었습니다. 다시 연결해 주세요.": "Video interrupted. Please reconnect.",
+    "화면을 기다리고 있습니다. iPhone 잠금을 풀어 주세요.": "Waiting for a picture. Unlock your iPhone.",
+    "보기 전용으로 연결하는 중입니다.": "Connecting in view-only mode…",
+    "화면과 터치 입력을 연결하는 중입니다.": "Connecting the display and touch controls…",
+    "연결을 종료하는 중입니다.": "Disconnecting…",
+    "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요.": (
+        "Couldn’t confirm that sharing stopped. Check Device Hub on your iPhone."
+    ),
+    "기기를 찾지 못했습니다. 새로고침하세요.": "No device found. Refresh and try again.",
+    "화면 공유 상태를 확인하고 있습니다.": "Checking screen sharing…",
+    "화면 서비스가 실행 중입니다. iPhone에서 연결 기록을 확인하세요.": (
+        "The screen service is running. Check the connection history on your iPhone."
+    ),
+    "현재 기기 허브 화면 공유가 없습니다.": "Device Hub shows no active screen sharing.",
+    "USB로 연결한 iPhone을 확인하고 있습니다.": "Checking the iPhone connected over USB…",
+    "iPhone을 추가했습니다. 연결 방식을 선택하세요.": "iPhone added. Choose a connection.",
+    "USB로 연결한 iPhone을 Wi-Fi에 등록하고 있습니다.": "Pairing the USB-connected iPhone for Wi-Fi…",
+    "등록했습니다. 이제 Wi-Fi로 연결할 수 있습니다.": "Wi-Fi is ready. You can connect wirelessly.",
+    "선택한 iPhone의 Wi-Fi 연결을 확인하고 있습니다.": "Checking Wi-Fi for the selected iPhone…",
+    "iPhone에 연결하는 중입니다.": "Connecting to iPhone…",
+    "개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.": "Check the developer image and reconnect the iPhone.",
+    "Apple 개발자 이미지를 준비하고 있습니다.": "Preparing the Apple developer image…",
+    "iPhone을 USB로 연결하고 Wi-Fi 등록을 진행해 주세요.": "Connect your iPhone by USB to set up Wi-Fi.",
+    "같은 네트워크에서 iPhone의 Wi-Fi와 잠금 해제를 확인해 주세요.": (
+        "Unlock your iPhone and check that both devices are on the same network."
+    ),
+    "기기 목록을 새로고침해 주세요.": "Refresh the device list.",
+    "USB  ·  이 PC에 추가 필요": "USB  ·  Add to this PC",
+    "저장된 기기  ·  Wi-Fi 응답 없음": "Saved  ·  No Wi-Fi reply",
+    "Wi-Fi  ·  등록 확인 필요": "Wi-Fi  ·  Check pairing",
+    "Wi-Fi  ·  PC 네트워크 확인": "Wi-Fi  ·  Check PC network",
+    "USB로 연결한 iPhone과 신뢰 상태를 확인해 주세요.": (
+        "Check the USB connection and make sure your iPhone trusts this PC."
+    ),
+    "추가할 iPhone을 USB로 연결해 주세요.": "Connect the iPhone you want to add by USB.",
+    "PC를 iPhone과 같은 공유기의 Wi-Fi 또는 유선 LAN에 연결해 주세요.": (
+        "Connect the PC to the same router as your iPhone over Wi-Fi or Ethernet."
+    ),
+    "iPhone에서 이 PC를 신뢰한 뒤 새로고침하세요.": "Trust this PC on your iPhone, then refresh.",
+    "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요.": "No USB device found. Check the Apple Devices app.",
+    "무선 등록을 확인할 수 없습니다. USB로 다시 등록하세요.": "Couldn’t confirm Wi-Fi pairing. Pair again over USB.",
+    "iPhone의 잠금을 풀고 USB로 연결해 주세요.": "Unlock your iPhone and connect it by USB.",
+    "iPhone 잠금을 풀고 PC와 같은 네트워크에 연결하세요. 위쪽 메뉴의 Wi-Fi 관리에서 IP 주소로도 찾을 수 있습니다.": (
+        "Unlock your iPhone on the same network. To search by IP address, choose Manage Wi-Fi from the menu."
+    ),
+    "등록한 iPhone과 달라서 Wi-Fi 연결을 중단했습니다.": "Wi-Fi stopped because the iPhone didn’t match the paired device.",
+    "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.": "Turn on Developer Mode in Settings → Privacy & Security.",
+    "개발자 모드를 확인하고 USB로 한 번 연결한 뒤 다시 시도해 주세요.": "Check Developer Mode, connect once by USB and try again.",
+    "등록한 기기 정보를 읽을 수 없습니다.": "Couldn’t read the list of trusted devices.",
+    "이 PC에 등록된 iPhone 정보가 없습니다.": "No iPhone is registered on this PC.",
+    "기기 허용 목록을 비울 수 없습니다.": "The list of trusted devices cannot be empty.",
+    "기기 설정을 저장하지 못했습니다. 폴더의 쓰기 권한을 확인해 주세요.": (
+        "Couldn’t save device settings. Check the folder permissions."
+    ),
+    "iPhone Desk에서 연결할 iPhone을 선택해 주세요.": "Select the iPhone in iPhone Desk.",
+    "선택한 iPhone의 잠금을 풀고 USB로 연결해 주세요.": "Unlock the selected iPhone and connect it by USB.",
+    "iOS 버전을 확인하지 못했습니다. iPhone을 다시 연결하세요.": "Couldn’t check the iOS version. Reconnect the iPhone.",
+    "이 화면 공유 방식은 iOS 27 이상에서 사용할 수 있습니다.": "This screen sharing method requires iOS 27 or later.",
+    "iPhone에서 이 컴퓨터를 신뢰해 주세요.": "Trust this computer on your iPhone.",
+    "USB에 연결한 기기가 iPhone인지 확인해 주세요.": "Make sure the USB device is an iPhone.",
+    "알림 센터를 닫고 잠금이 해제된 앱에서 입력해 주세요.": "Close Notification Center and type in an unlocked app.",
+    "iPhone 화면 상태를 확인하지 못했습니다. 다시 연결해 주세요.": "Couldn’t check the iPhone display. Please reconnect.",
+    "iPhone 화면을 켜고 잠금을 풀어 주세요.": "Wake and unlock your iPhone.",
+    "iPhone에서 잠금을 풀거나 알림 센터를 닫아 주세요.": "Unlock your iPhone or close Notification Center.",
+    "화면이 바뀌었습니다. 다시 시도해 주세요.": "The screen changed. Try again.",
+    "iPhone에서 잠금을 풀어 주세요.": "Unlock your iPhone.",
+    "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요.": "Couldn’t check the lock status. Look at your iPhone.",
+    "화면 공유 상태가 바뀌어 입력을 취소했습니다.": "Input canceled because screen sharing changed.",
+    "화면이 바뀌어 입력을 취소했습니다. 다시 시도하세요.": "Input canceled because the screen changed. Try again.",
+    "기존 화면 공유 상태를 확인할 수 없습니다.": "Couldn’t check existing screen sharing sessions.",
+    "다른 화면 공유 세션을 종료해 주세요.": "End the other screen sharing session first.",
+    "현재 연결은 입력 장치를 사용할 수 없습니다.": "This connection doesn’t support input devices.",
+    "클립보드에 텍스트나 이미지가 없습니다.": "The clipboard has no text or image.",
+    "PNG 이미지 크기가 8 MB를 넘습니다.": "The PNG exceeds 8 MB.",
+    "텍스트는 한 번에 512 KB까지 복사할 수 있습니다.": "Copy up to 512 KB of text at a time.",
+    "기존 서식은 복원하기 어렵습니다. PC에서 복사한 뒤 Ctrl+V로 붙여넣으세요.": (
+        "Can’t restore the existing formatting. Copy on the PC and press Ctrl+V."
+    ),
+    "iPhone 클립보드가 바뀌어 입력을 취소했습니다. 다시 시도하세요.": "The iPhone clipboard changed. Input canceled. Try again.",
+    "기존 iPhone 클립보드를 보존할 수 없습니다. PC에서 복사한 뒤 Ctrl+V를 쓰세요.": (
+        "Can’t preserve the iPhone clipboard. Copy on the PC and press Ctrl+V."
+    ),
+    "iPhone 클립보드가 바뀌어 붙여넣기를 취소했습니다.": "The iPhone clipboard changed. Paste canceled.",
+    "개발자 화면 서비스가 열려 있지 않아 상태를 확인할 수 없습니다.": (
+        "The developer display service is unavailable. Can’t check sharing."
+    ),
+    "iPhone에서 세션 수를 확인하지 못했습니다.": "Couldn’t check the session count on your iPhone.",
+    "iPhone 잠금과 USB 연결을 확인해 주세요. (": "Unlock your iPhone and check the USB cable. (",
+    "iPhone에 텍스트 복사 완료": "Text copied to iPhone",
+    "iPhone에 이미지 복사 완료": "Image copied to iPhone",
+    "언어 / Language": "Language / 언어",
+    "Windows 기본값": "Windows default",
+}

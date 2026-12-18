@@ -1,0 +1,154 @@
+# Using iPhone Desk
+
+[Start here](../README.md) · [한국어](USAGE.ko.md) · [Troubleshooting](#troubleshooting)
+
+For your first connection, unlock your iPhone and plug in a USB data cable. Close any other screen sharing sessions first.
+
+## Language
+
+The app uses Korean if the Windows display language is Korean. Otherwise, it uses English. Choose **⋯ → Language / 언어** to select **English**, **한국어**, or **Windows default**. The setting is saved on this PC and leaves your keyboard layout unchanged.
+
+## Choose an iPhone
+
+Select the phone by name under **Choose an iPhone**. A single authorized phone is preselected. Screen sharing starts when you click **Use USB** or **Use Wi-Fi**.
+
+<img src="devices.en.png" width="406" alt="Example device picker with a personal iPhone on Wi-Fi and a work iPhone on both USB and Wi-Fi. Both names and addresses are fictional.">
+
+- Each phone appears once, even when both USB and Wi-Fi are available. The current IP address appears under the name when Wi-Fi is available. A four-character code distinguishes phones with the same name.
+- Click the refresh arrow or press `F5` to update the list. If the selected phone disappears, the app waits for you to choose again.
+- To add another phone, connect it over USB and trust this PC on the iPhone. If **Add iPhone to this PC** appears after you select the device, confirm that it is yours before adding it. Register each phone for Wi-Fi separately.
+
+## View only
+
+Select a phone, check **View only** and connect over USB or Wi-Fi. The app shows **View only** in the title bar and hides the bottom controls. It leaves touch and keyboard devices disconnected and ignores clipboard commands. Rotation and full screen still work.
+
+The checkbox stays selected for the next connection. To regain control, stop sharing, clear the checkbox and reconnect. Both modes require Developer Mode.
+
+## Wi-Fi
+
+[Register once](../README.md#wi-fi) with an iPhone that trusts this PC over USB. After that, click **Use Wi-Fi** on the same network. An Ethernet PC and Wi-Fi iPhone work together if they share a subnet and can reach each other.
+
+- **Saved · No Wi-Fi reply** means the picker has no verified route right now. Unlock the iPhone and check that both devices use the same router. When the selected phone is unreachable, the picker tries up to four more times. Click **Find iPhone again** or press `F5` for a fresh search.
+- With USB available, click **Retry Wi-Fi**. Choose **Use Wi-Fi** once an address appears. A warning about an earlier session is separate from the available connections. **Check sharing** asks the phone for its current status.
+- To change connections, choose **⋯ → Stop sharing** and select the other option. The app never switches to another transport or another phone on its own.
+- Hover over the purple dot in the title bar to see the connection type and start time.
+- To renew the pairing, plug in the phone and choose **⋯ → Manage Wi-Fi → Pair again over USB** on the connection screen. After restarting iOS, connect over USB first if the developer image needs to be mounted again.
+
+### Find a paired phone by IP address
+
+If your phone is on the same network and still shows **No Wi-Fi reply**, select it and open **⋯ → Manage Wi-Fi → Find by IP address…**. On the iPhone, go to **Settings → Wi-Fi**, tap ⓘ next to the connected network and look for **IP Address** under **IPv4 Address**. Enter that address and choose **Verify and save**.
+
+This PC keeps one private IPv4 address for that phone if its reply matches the pairing record. Each search checks that address and runs automatic discovery at the same time. The app checks the phone’s identity again when you connect. A saved address alone cannot enable sharing. If the router assigns a different address, a successful Wi-Fi connection at the new local IPv4 address updates the saved entry. You can also change it in the same dialog.
+
+To stop checking the saved address, clear the field and choose **Forget address**. Automatic discovery continues. Choosing **Cancel** leaves your settings alone.
+
+### Remove a phone
+
+Choose **⋯ → Manage Wi-Fi → Remove from Wi-Fi list** to stop wireless discovery for the selected phone and remove its saved name and address. This works offline. You can still connect over USB.
+
+Removing an entry or ending a session leaves the PC pairing in place. To revoke pairing, on your iPhone open **Settings → Privacy & Security → Safety Check → Manage Sharing & Access**. Continue to the Developer Mode screen, then tap the info button next to the computer to review sessions or unpair it. Turning off Developer Mode disables Device Hub screen viewing and control. [Apple’s Device Hub guide](https://support.apple.com/en-ca/guide/personal-safety/ips37dbab2a1/1.0/web/1.0) explains both options.
+
+## Your first click
+
+Open **Clock → World Clock → +** in the Windows window. Click the city search field. Type `서울`, pause, then clear the field and try `Seoul`. Use your Windows input language for both. Choose Cancel to leave the list unchanged.
+
+## Mouse and keyboard
+
+From left to right, the bottom row has **Notification Center**, **Full screen**, **Home**, **App switcher**, and **Keyboard**. The bell opens and closes Notification Center. The keyboard opens the draft editor.
+
+| Action | Windows input |
+| --- | --- |
+| Tap, long press, drag | Left click, hold, or drag inside the image |
+| Scroll or zoom | Wheel · Shift + wheel for horizontal scrolling · Ctrl + wheel for pinch |
+| Back | Right click or `Alt + ←` for the left-edge gesture in compatible apps |
+| Notification Center | With the iPhone unlocked, click the bell or press `Ctrl + ↓` to open or close it. Home also closes it. |
+| Home | Middle click, `Ctrl + H`, or a quick drag up from the bottom center |
+| App switcher | `Ctrl + ↑` or drag up from the bottom center, pause until **App Switcher** appears and release |
+| Type | Click a phone text field and type. A preview appears over the bottom of the phone image. Pause to insert the text. |
+| Write a longer message | `Ctrl + K` opens an editor. Press Enter to paste into the selected field. |
+| Paste PC text or an image | `Ctrl + V` in the mirrored view or **⋯ → Input settings → Paste from PC** |
+| Copy to the phone without pasting | `Ctrl + Shift + V` |
+| Reconnect input while video stays live | `F5` |
+| Rotate the view or toggle full screen | **⋯ → Rotate screen** or `Ctrl + R` rotates the view on your PC. `F11` toggles full screen. |
+| Stop sharing | Choose **⋯ → Stop sharing** or close the window. |
+
+### Window controls
+
+Drag the title bar to move the window. Double-click it to maximize or restore. Drag any edge or corner to resize. The pin keeps the window on top. Choose **⋯ → Help and shortcuts** or press `F1` for help.
+
+If you use [PowerToys FancyZones](https://learn.microsoft.com/en-us/windows/powertoys/fancyzones) with Shift activation, hold `Shift` and drag the title bar into a zone. Dragging inside the iPhone screen sends a touch gesture to the phone.
+
+Minimizing the window keeps the same connection open. Manual input pauses until you restore the window. [Local commands and MCP](COMMANDS.md) keep working if you enabled them for this share. To end sharing, choose **⋯ → Stop sharing** or close the window. Windows lock and sleep also end sharing. On the connection screen, **Check sharing** checks the media session count without starting a new stream.
+
+### Typing
+
+With **Use PC keyboard** on, your text appears over the bottom of the phone image. Pause to insert it in the selected iPhone field. The preview disappears as the app sends the text. The phone image stays the same size and in the same position throughout.
+
+After about 420 ms of inactivity, the app asks Windows to finish a complete Korean syllable. Unfinished consonants and vowels stay in the editor. If Windows is still composing, hover over the preview for help. If you switch windows with a draft pending, return to the correct field and press Enter to commit or Esc to cancel.
+
+**Enter can send a message** once the text reaches the phone. To review a longer draft, click the keyboard button or press `Ctrl + K`. The editor opens over the same area. `Ctrl + V` pastes into the editor, Enter inserts the draft on the phone and `Esc` closes the editor with the draft still in the app.
+
+To use the iPhone hardware keyboard layout, turn off **⋯ → Input settings → Use PC keyboard**. If the on-screen keyboard disappears, try **Restore iPhone keyboard** in the same menu.
+
+### Clipboard
+
+**From iPhone to PC**, turn on **⋯ → Input settings → Auto-copy from iPhone** in control mode. Copy a link on the phone, then press `Ctrl + V` in Notepad. Only new copies from the phone are eligible.
+
+- The setting starts off and is remembered for each iPhone on this PC. It stays on when minimized. It pauses on the Lock Screen and in Notification Center. View only and disconnected sessions never receive copies.
+- Copy one item at a time. The app can receive plain text or web links up to 512 KiB in UTF-8 and PNG or JPEG images up to 8 MiB and 24 megapixels. It skips unsupported primary formats and items marked private.
+- A new copy replaces the current Windows clipboard. Plain text can contain sensitive information, including verification codes. Turn the feature off when you no longer need it. The app asks [Windows to exclude incoming items from clipboard history and cloud sync](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats#cloud-clipboard-and-clipboard-history-formats). Other apps can still read the current clipboard.
+
+**From PC to iPhone**, use the existing paste or copy shortcuts. Copying something on your PC alone does not send it to your phone.
+
+If the app detects a new copy on the phone just before sending the paste shortcut, it cancels the paste.
+
+Typing from Windows and using `Ctrl + K` temporarily use the iPhone clipboard. The app tries to restore its previous contents unless something else has been copied in the meantime. Some rich formats cannot be restored, and a disconnect can interrupt restoration.
+
+An explicit `Ctrl + V` or `Ctrl + Shift + V` leaves the new item on the phone. The limit is 512 KiB of UTF-8 text or 8 MiB for an image encoded as PNG. An app can decline a paste even when the item reached the clipboard.
+
+## Troubleshooting
+
+| What you see | What to try |
+| --- | --- |
+| The phone is missing | Unlock it, check the data cable, and verify that Apple Devices recognizes it. [Check the trust prompt](https://support.apple.com/en-us/109054). |
+| Wi-Fi cannot find the phone | Unlock it and confirm the phone and PC share a network. Guest networks and some company networks block discovery or traffic between clients. Use USB if this happens. |
+| The first connection stalls | Close other screen sharing sessions. Preparing Apple's developer disk image may require internet access after a restart. |
+| Unconfirmed shutdown | Check Device Hub on the iPhone. Select that same phone and choose **Check sharing**. The app skips a server-wide stop if other sessions are present or ownership is unclear. |
+| **View only** in the title bar | Stop sharing, clear **View only** and reconnect to control the phone. |
+| The picture stays still | Reading a stationary screen does not end the session. A stalled connection or a stream that cannot be decoded can still end sharing. |
+| Text looks soft | Stop scrolling briefly, then compare at the same window size over USB and Wi-Fi. The app scales the decoded frame for your display and requests a fresh image after movement settles. The phone controls the detail available in the stream. |
+| Video freezes or input is delayed | Stale commands are discarded. Check the screen before trying again. Select the phone and connection type again after a disconnect. |
+| A black screen or an unlock prompt | Wake and unlock the iPhone itself. Return to the Home Screen or an app. |
+| The picture updates, but no app responds | Press `F5` to reconnect touch and keyboard input. If necessary, stop sharing and reconnect. |
+| Only one app ignores clicks | Try a harmless control in Calculator. If it works there, use the phone directly for the affected app. The phone can receive an input even when the app ignores it. |
+| Notification Center is open | If the phone was unlocked when you opened the panel, click the bell again or press Home. Text and clipboard commands are disabled here. If the phone went to sleep or the app cannot confirm its lock state, close the panel on the phone. |
+| The camera or microphone is unavailable | Stop screen sharing before using them. |
+
+### Developer Mode
+
+If the switch is missing, finish [setup](../README.md#get-started) through the trust prompt. With only your own iPhone connected over USB, run these PowerShell commands for the installed app.
+
+```powershell
+$homeDir = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk'
+$version = (Get-Content -LiteralPath "$homeDir\current.txt" -Raw).Trim()
+& "$homeDir\versions\$version\runtime\python.exe" -I -B -X utf8 -m pymobiledevice3 amfi reveal-developer-mode
+```
+
+[This command](https://github.com/doronz88/pymobiledevice3/blob/v11.78.1/pymobiledevice3/cli/amfi.py) asks iOS to show the switch. Review [Apple’s guidance](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) and choose whether to enable it on the phone. Enabling it reduces some security protections and requires a restart and confirmation.
+
+### Device Hub
+
+The [streaming library](https://github.com/doronz88/pymobiledevice3/blob/v11.78.1/pymobiledevice3/remote/core_device/media_stream_offer.py#L419-L431) identifies the receiver as `Mac15,9`. This can cause Device Hub to label a Windows connection as a Mac.
+
+Compare the app’s last connection time with [paired computers and recent sessions](https://support.apple.com/en-ca/guide/personal-safety/ips37dbab2a1/1.0/web/1.0). Investigate unfamiliar times or devices separately.
+
+## Privacy
+
+- Handle unlock, passwords, verification codes, payments and approvals directly on your iPhone. Stop sharing before handling sensitive information.
+- The app does not log screen images, keystrokes or clipboard contents. [Local commands](COMMANDS.md) open a local Windows pipe for one share. Other apps in the same sign-in session can read and control the phone during that time. The CLI saves a PNG only with an explicit output path. MCP sends a requested image to the calling conversation. [Auto-copy from iPhone](#clipboard) requires a separate choice for each phone.
+- Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, the view-only preference, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name.
+- If you opt in, `wifi-addresses.ini` maps each selected phone’s identifier hash to its last verified private IPv4 address. It contains no service ports or pairing keys. Keep this file private.
+- `wifi.sha256` stores a hash for each registered device. When `device.sha256` exists, the app restricts both connection types to devices on that list. Keep these files private.
+- Apple software and the device library maintain pairing records and developer image caches separately.
+
+[Report an issue](https://github.com/HanChangHun/iphonedesk/issues) with your Windows and iOS versions, the action you tried, and what happened. Omit device identifiers, personal screenshots and clipboard contents.

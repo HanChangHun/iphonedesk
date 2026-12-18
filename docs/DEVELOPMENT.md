@@ -1,0 +1,83 @@
+# Developing iPhone Desk
+
+[README](../README.md) · [한국어](DEVELOPMENT.ko.md) · [Usage](USAGE.md)
+
+## Environment
+
+Use Windows x64 and Python 3.13. Run [Setup.cmd](../Setup.cmd) in a writable checkout. It creates `.venv`, verifies SHA-256 hashes for Windows x64 wheels in [requirements.lock](../requirements.lock), installs them, checks dependencies and imports the app modules. It makes no changes to the phone. Run the commands below in PowerShell from the project root.
+
+## Offline checks
+
+```powershell
+.\.venv\Scripts\python.exe -B tools\verify.py
+# Repeat the checks with a minute of generated video.
+.\.venv\Scripts\python.exe -B tools\verify.py --soak
+```
+
+The tests simulate input, video frames and device services. They cover gestures, typing, clipboard transfers and transitions between apps, Notification Center and the Lock Screen. They also check toolbar spacing, Windows resizing and FancyZones styles, Wi-Fi registration, LAN selection and cancellation. The picker tests cover duplicate names, IP changes, USB and Wi-Fi entries for the same device, and a selected phone disappearing. Check individual iPhone apps on a physical device.
+
+[The verifier](../tools/verify.py) runs the [startup check](../selfcheck.py), [original suite](../test_desk.py), [stability tests](../test_stability.py), [incoming clipboard tests](../test_clipboard.py), [Wi-Fi address tests](../test_wifi_address.py), [picture tests](../test_picture.py) and [local command tests](../test_commands.py) offline. The clipboard tests use test doubles for both the iPhone and Windows. The optional [decoder test](../tools/soak.py) generates 1206 × 2622 HEVC frames in memory, scales them to 884 × 1922 at a target of 60 frames per second and inserts a 2.6-second pause. It checks input suspension, recovery, resumed video and clearing frames on shutdown. Separate tests check Hangul composition, language switching, minimize and restore, and idle screens with and without matching video reports. Measure network performance separately on a real phone.
+
+## Build the Windows installer
+
+Use Windows x64, Python 3.13 and the 64-bit .NET Framework C# compiler. Pick a fresh output path and keep both output and cache outside the checkout.
+
+```powershell
+py -3.13 -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
+```
+
+The [builder](../tools/build_release.py) pins the embedded CPython archive and validates PyPI metadata against the lock. [Setup](../tools/bootstrap.py) verifies a fresh version directory before switching the launch pointer. Existing dependencies can be reused only after verifying both their inventory and their contents. When changing dependencies, review a clean install with `package_inventory` before replacing `REUSE_HASH`. A mismatch forces a fresh verified download.
+
+[Update verification](../updates.py) and the [publisher tool](../tools/sign_release.py) are separate. Building the installer requires no private key. Before distributing a fork, use your own project URL and verification key or disable updates. The [setup](../test_setup.py) and [update](../test_updates.py) tests use disposable folders and test keys.
+
+## Portable review build
+
+Use CPython 3.13 for Windows x64 and the 64-bit .NET Framework C# compiler. Choose a new output directory. Only the wheel download needs network access.
+
+```powershell
+py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.lock --dest ..\desk-wheels
+py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
+& '..\desk-review\iPhone Desk\runtime\python.exe' -I -B tools\verify.py --soak
+```
+
+[The builder](../tools/build_portable.py) copies specific app files, the Python runtime, standard library and verified wheel contents. It tests both Python and the [Windows launcher](../tools/Launcher.cs) before generating a ZIP and SHA-256 file. It omits local app settings, pairings, Apple developer images and the development environment.
+
+The portable test build has no automatic updates. The ZIP checksum is for file comparison. Use the [review guide](REVIEW.md) to check real hardware.
+
+## README demo
+
+```powershell
+.\.venv\Scripts\python.exe tools\demo.py
+```
+
+[The renderer](../tools/demo.py) uses the actual Qt controls off screen, drawn sample apps, a scripted cursor, Windows fonts and Pillow. It produces [the animation](demo.gif), [the still image](overview.png) and [the device picker](devices.en.png) with fictional names and addresses. It does not connect to an iPhone, read a clipboard or capture your desktop. Add `--poster-only` to regenerate the two still images.
+
+## Checks with a phone
+
+Follow [the setup guide](../README.md#get-started). With your own trusted iPhone connected, the following command queries the media service and prints a session count without a device identifier. It does not start sharing.
+
+```powershell
+.\.venv\Scripts\python.exe probe.py
+# After Wi-Fi registration, check the LAN path with the cable unplugged.
+.\.venv\Scripts\python.exe probe.py --wifi
+```
+
+If multiple phones match, select one in the app and click **Check sharing**. The command line will not guess which phone to query.
+
+For a manual check, open [iPhoneDesk.cmd](../iPhoneDesk.cmd). Try a tap and a drag in a non-sensitive app, switch apps, and test the [city search](USAGE.md#your-first-click). Stop sharing and check the session count again. To test Wi-Fi separately, unplug USB, refresh the list and reconnect to the same phone.
+
+## Code
+
+- [language.py](../language.py) selects the interface language and translates status messages.
+- [desk.py](../desk.py) draws the Qt interface and handles Windows input.
+- [engine.py](../engine.py) queues commands and decodes the video stream.
+- [picture.py](../picture.py) scales decoded frames to physical pixels, samples luma changes and schedules a detail refresh after motion.
+- [deskctl.py](../deskctl.py) implements CLI and MCP over stdio. [local_pipe.py](../local_pipe.py) limits the pipe to the current Windows logon. [phone_commands.py](../phone_commands.py) checks permission, session, frame and one-use view before dispatching an action on the existing input queue. Tests use randomized pipe names and a fake phone.
+- [phone_clipboard.py](../phone_clipboard.py) listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
+- [link.py](../link.py) manages the USB connection, display service, input and pasteboard.
+- [wifi_address.py](../wifi_address.py) keeps optional local IPv4 addresses per phone. A unicast DNS-SD query runs alongside multicast discovery. It asks for one service on the selected subnet and checks the reply against the local pairing record. Tests cover missing replies, changed addresses, unrelated responders, cancellation and private settings.
+- [wireless.py](../wireless.py) lists trusted USB phones and checks Bonjour advertisements against local registrations. Discovery does not start a screen stream. It checks the local route and device identity before starting a Wi-Fi session. It excludes the iPhone USB tether and never falls back to USB.
+
+The app relies on internal APIs in [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1). Test any version change on hardware. Other dependencies include [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/) and [Pillow](https://python-pillow.org/).
+
+The [agent-iphone](https://github.com/minpeter/agent-iphone) project inspired the initial experiments. iPhone Desk runs without its executable. iPhone Desk uses [GPL-3.0-or-later](../LICENSE).
