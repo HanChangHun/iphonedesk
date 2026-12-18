@@ -2136,7 +2136,8 @@ class Window(QWidget):
                 self.command_timer.start()
             pairing, grant = control.pairing, control.permission
             op, until = control.activity
-            text = "MCP · " + self.ui("대기")
+            prefix = "MCP " if self.width() < 350 else "MCP · "
+            text = prefix + self.ui("대기")
             style = "color:#ffcf87;"
             if pairing is not None:
                 text = "MCP " + pairing.code
@@ -2144,13 +2145,13 @@ class Window(QWidget):
                     self.toast("입력 설정에서 확인 번호를 대조하고 권한을 선택하세요.")
                     self.last_pairing = pairing
             elif grant is not None:
-                text = "MCP · " + self.ui("조작" if grant.control else "열람")
+                text = prefix + self.ui("조작" if grant.control else "열람")
                 style = "color:#d4bcff;" if grant.control else "color:#95e4db;"
                 now = time.monotonic()
                 if op and now < until:
                     label = {"screen": "화면", "tap": "탭", "swipe": "쓸기", "type": "입력", "button": "버튼"}
-                    text = "MCP · " + self.ui(label[op])
-                    style = "color:#15101c;background:#ffd697;border-radius:4px;padding:1px 3px;"
+                    text = prefix + self.ui(label[op])
+                    style = "color:#15101c;background:#ffd697;border-radius:4px;padding:1px 2px;"
                     if self.isMinimized() and now >= self.command_flash_after:
                         # Draw attention without activating the window or taking keyboard focus.
                         QApplication.alert(self, 1500)

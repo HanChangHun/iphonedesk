@@ -619,6 +619,20 @@ class ControlMenuTests(unittest.TestCase):
                 with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted):
                     w.set_commands(True)
                 self.assertIn("MCP", w.brand.text())
+                w.resize(322, 540)
+                e.control.permission = NS(control=True)
+                for language in ("en", "ko"):
+                    w.ui = desk.Language(language)
+                    for op in ("", "screen", "button", "tap", "swipe", "type"):
+                        e.control.activity = (op, time.monotonic() + 2)
+                        w.update_brand()
+                        self.app.processEvents()
+                        self.assertEqual(w.width(), 322)
+                        self.assertLessEqual(
+                            w.brand.fontMetrics().horizontalAdvance(w.brand.text()),
+                            w.brand.contentsRect().width(),
+                            (language, op),
+                        )
                 e.control.enabled = False
                 w.set_commands(False)
                 e.control.disable.assert_called_once()
