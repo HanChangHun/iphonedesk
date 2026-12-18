@@ -38,6 +38,21 @@ def frame(angle=0):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_cli_version_exits_without_contacting_phone(self):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            patch.object(local_pipe, "call") as transport,
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as result,
+        ):
+            deskctl.main(["--version"])
+        self.assertEqual(result.exception.code, 0)
+        self.assertEqual(stdout.getvalue(), f"deskctl {deskctl.VERSION}\n")
+        self.assertEqual(stderr.getvalue(), "")
+        transport.assert_not_called()
+
     def test_lifecycle_six_restricted_tools_and_unicode_image_content(self):
         def msg(n, method, params=None):
             body = {"jsonrpc": "2.0", "method": method}
