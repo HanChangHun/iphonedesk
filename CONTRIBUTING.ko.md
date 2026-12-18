@@ -32,7 +32,7 @@ git switch -c fix/short-description
 .\.venv\Scripts\python.exe -B tools\verify.py
 ```
 
-영상 관련 수정은 `--soak`를 붙이면 합성 영상으로 1분간 검사할 수 있습니다. 파일별 역할은 [코드 구성](docs/DEVELOPMENT.ko.md#코드-구성)에서 확인하세요. 문서나 사이트를 수정할 때는 해당 화면을 미리 보고 두 언어의 링크를 확인하세요. 문서만 수정할 때는 Python이 필요 없습니다.
+영상 관련 수정은 `--soak`를 붙이면 합성 영상으로 1분간 검사할 수 있습니다. 파일별 역할은 [코드 구성](docs/DEVELOPMENT.ko.md#코드-구성)에서 확인하세요. 문서나 [웹사이트](docs/DEVELOPMENT.ko.md#웹사이트)를 수정할 때는 미리 보기에서 링크를 검사하세요. 공개된 [한국어](https://hanchanghun.github.io/iphonedesk/ko/)와 [영어](https://hanchanghun.github.io/iphonedesk/) 화면을 브라우저로 비교할 수 있습니다. 문서만 수정할 때는 Python이 필요 없습니다.
 
 ## 풀 리퀘스트 보내기
 

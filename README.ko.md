@@ -2,7 +2,7 @@
 
 Windows에서 iPhone 앱을 열고, 마우스로 화면을 쓸어 넘기고, PC 키보드로 한글과 영어를 입력하세요. 처음 한 번은 USB로 연결하고, 다음부터는 같은 네트워크에서 Wi-Fi로도 쓸 수 있습니다.
 
-**[Windows x64 다운로드 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [릴리스 안내와 체크섬](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [English](README.md)
+**[Windows x64 다운로드 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [소개와 시연 영상](https://hanchanghun.github.io/iphonedesk/ko/) · [릴리스 안내와 체크섬](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [English](README.md)
 
 Windows 11 x64 · iOS 27 이상 · 개발자 모드 필요
 

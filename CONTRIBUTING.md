@@ -32,7 +32,7 @@ Setup needs internet access the first time. It creates a local environment and v
 .\.venv\Scripts\python.exe -B tools\verify.py
 ```
 
-For video changes, add `--soak` for a minute of synthetic frames. The [module map](docs/DEVELOPMENT.md#code) connects each feature to its implementation. For documentation or site changes, preview the affected pages and check links in both languages. A documentation fix does not require Python.
+For video changes, add `--soak` for a minute of synthetic frames. The [module map](docs/DEVELOPMENT.md#code) connects each feature to its implementation. For documentation or [website changes](docs/DEVELOPMENT.md#website), preview the affected pages and check both languages. The [English](https://hanchanghun.github.io/iphonedesk/) and [Korean](https://hanchanghun.github.io/iphonedesk/ko/) pages work in a browser. A documentation fix does not require Python.
 
 ## Send a pull request
 

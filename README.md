@@ -2,7 +2,7 @@
 
 Open iPhone apps on Windows, swipe with your mouse, and type with your PC keyboard. Connect by USB the first time, then keep the cable or switch to Wi-Fi.
 
-**[Download for Windows x64 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [Release notes and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [한국어](README.ko.md)
+**[Download for Windows x64 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [Website and demo](https://hanchanghun.github.io/iphonedesk/) · [Release notes and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [한국어](README.ko.md)
 
 Windows 11 x64 · iOS 27 or later · Developer Mode required
 
