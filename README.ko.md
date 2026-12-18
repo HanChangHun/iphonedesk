@@ -76,7 +76,7 @@ iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에
 
 ## 기여하기
 
-이 공개 저장소의 `main`에서 개발합니다. [입문 이슈](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)를 고르거나 [로드맵](ROADMAP.ko.md)을 살펴보세요. 실제 iPhone 없이도 [오프라인 테스트](CONTRIBUTING.ko.md#테스트-실행하기)를 실행할 수 있습니다. 한국어와 영어 모두 환영합니다.
+이 공개 저장소의 `main`에서 개발합니다. [열린 이슈](https://github.com/HanChangHun/iphonedesk/issues)를 확인하거나 [로드맵](ROADMAP.ko.md)을 살펴보세요. 실제 iPhone 없이도 [오프라인 테스트](CONTRIBUTING.ko.md#테스트-실행하기)를 실행할 수 있습니다. 한국어와 영어 모두 환영합니다.
 
 [기여 안내](CONTRIBUTING.ko.md) · [오류 제보](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [비공개 보안 제보](SECURITY.md#한국어)
 

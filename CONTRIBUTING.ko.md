@@ -6,7 +6,7 @@ iPhone Desk는 이 공개 저장소의 `main`에서 개발합니다. 이슈와 �
 
 ## 첫 작업 고르기
 
-[처음 참여하기 좋은 이슈](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)에는 살펴볼 파일과 결과 확인 방법이 있습니다. 먼저 댓글을 읽고, 해 보려는 작업을 짧게 남기면 다른 사람과 같은 일을 하는 상황을 줄일 수 있습니다.
+[열린 이슈](https://github.com/HanChangHun/iphonedesk/issues)와 [로드맵](ROADMAP.ko.md)을 살펴보세요. 관심 있는 이슈의 댓글을 읽고 해 보려는 작업을 짧게 남기면 중복 작업을 줄일 수 있습니다.
 
 | 준비된 환경 | 시작하기 좋은 작업 |
 | --- | --- |

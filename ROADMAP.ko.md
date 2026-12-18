@@ -10,16 +10,6 @@ Windows에서 다른 일을 하면서 iPhone도 편하게 조작하는 것이 �
 
 [PR #5](https://github.com/HanChangHun/iphonedesk/pull/5)를 `main`에 병합해 [이슈 #1](https://github.com/HanChangHun/iphonedesk/issues/1)을 해결했습니다. [개발 환경](docs/DEVELOPMENT.ko.md#개발-환경)을 준비한 뒤 `.\.venv\Scripts\python.exe -B deskctl.py --version`을 실행하면 iPhone 연결 없이 버전을 확인할 수 있습니다. 1.0.0 설치 파일에는 아직 이 기능이 없습니다.
 
-## 처음 참여할 때
-
-| 분야 | 작업 | 확인 방법 |
-| --- | --- | --- |
-| 접근성 | [Ctrl+K 문장 작성란에 이름 지정](https://github.com/HanChangHun/iphonedesk/issues/2) | 메뉴 언어를 바꿔도 글이 유지되는지 확인합니다. |
-| 문서 | [시연 GIF에 글로 된 설명 추가](https://github.com/HanChangHun/iphonedesk/issues/3) | 영상을 보지 않고도 순서를 따라갈 수 있는지 확인합니다. |
-| 업데이트 | [자동 확인을 건너뛰는 조건 테스트](https://github.com/HanChangHun/iphonedesk/issues/4) | 가상 시계로 업데이트가 시작되는 시점을 확인합니다. |
-
-지금 참여할 수 있는 작업은 [열린 입문 이슈](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)에서 확인하세요.
-
 ## 다음 우선순위
 
 - **첫 연결.** Apple 기기 앱이 없는 경우, 신뢰를 승인하지 않은 경우, 잠금 상태, 개발자 모드 메뉴가 숨겨진 경우를 구분해 안내합니다. 새 Windows 계정에서 확인하고, 신뢰 승인은 iPhone에서 직접 하도록 유지합니다.

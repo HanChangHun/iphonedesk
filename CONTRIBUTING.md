@@ -6,7 +6,7 @@ We develop iPhone Desk here on `main`. Anyone can propose a fix in English or Ko
 
 ## Pick a first task
 
-Browse [open good first issues](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Each one names the files to read and a way to check the result. If someone has already started, ask how to help or pick another issue. A short comment about what you plan to try helps avoid duplicate work.
+Browse the [open issues](https://github.com/HanChangHun/iphonedesk/issues) and the [roadmap](ROADMAP.md). Read the discussion before you start. A short comment about what you plan to try helps avoid duplicate work.
 
 | If you have… | You can start with… |
 | --- | --- |

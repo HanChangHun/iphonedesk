@@ -10,16 +10,6 @@ The [Windows app](https://github.com/HanChangHun/iphonedesk/releases) connects o
 
 [PR #5](https://github.com/HanChangHun/iphonedesk/pull/5) added offline version checks to `main` and resolved [issue #1](https://github.com/HanChangHun/iphonedesk/issues/1). After [source setup](docs/DEVELOPMENT.md#environment), run `.\.venv\Scripts\python.exe -B deskctl.py --version` with the phone unplugged. The 1.0.0 installer predates this change.
 
-## Open for a first contribution
-
-| Area | Task | How to check it |
-| --- | --- | --- |
-| Accessibility | [Name the Ctrl+K draft field](https://github.com/HanChangHun/iphonedesk/issues/2) | Switch languages while the text stays intact. |
-| Documentation | [Write a text walkthrough of the demo](https://github.com/HanChangHun/iphonedesk/issues/3) | Follow the sequence with the animation hidden. |
-| Updates | [Cover the daily check’s skip conditions](https://github.com/HanChangHun/iphonedesk/issues/4) | Use a mocked clock and check when the updater starts. |
-
-Check the [live list](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) for work that is still open.
-
 ## Next priorities
 
 - **First connection.** Help people distinguish a missing Apple Devices installation, an untrusted cable connection, a locked phone, and a missing Developer Mode switch. Test with a fresh Windows account and keep all trust decisions on the phone.

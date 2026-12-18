@@ -76,7 +76,7 @@ Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). Audio and Blue
 
 ## Contribute
 
-We develop iPhone Desk here on `main`. [Choose a first issue](https://github.com/HanChangHun/iphonedesk/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or check the [roadmap](ROADMAP.md). You can [run the offline tests](CONTRIBUTING.md#run-a-test) without an iPhone. English and Korean are both welcome.
+We develop iPhone Desk here on `main`. [Browse open issues](https://github.com/HanChangHun/iphonedesk/issues) or check the [roadmap](ROADMAP.md). You can [run the offline tests](CONTRIBUTING.md#run-a-test) without an iPhone. English and Korean are both welcome.
 
 [Contributing guide](CONTRIBUTING.md) · [Report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [Report a security issue privately](SECURITY.md)
 
