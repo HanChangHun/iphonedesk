@@ -8,7 +8,7 @@ Windows에서 다른 일을 하면서 iPhone도 편하게 조작하는 것이 �
 
 [Windows 앱](https://github.com/HanChangHun/iphonedesk/releases)은 USB나 등록한 Wi-Fi로 iPhone에 연결됩니다. 보기 전용, 마우스 제스처, PC 키보드 입력과 선택적 클립보드 동기화를 지원합니다. 로컬 명령은 사용자가 허용한 공유에서만 쓸 수 있습니다. [시작 조건](README.ko.md#시작하기)을 먼저 확인하세요.
 
-[PR #5](https://github.com/HanChangHun/iphonedesk/pull/5)를 `main`에 병합해 [이슈 #1](https://github.com/HanChangHun/iphonedesk/issues/1)을 해결했습니다. [개발 환경](docs/DEVELOPMENT.ko.md#개발-환경)을 준비한 뒤 `.\.venv\Scripts\python.exe -B deskctl.py --version`을 실행하면 iPhone 연결 없이 버전을 확인할 수 있습니다. 1.0.0 설치 파일에는 아직 이 기능이 없습니다.
+[PR #5](https://github.com/HanChangHun/iphonedesk/pull/5)를 `main`에 병합해 [이슈 #1](https://github.com/HanChangHun/iphonedesk/issues/1)을 해결했습니다. [개발 환경](DEVELOPMENT.ko.md#개발-환경)을 준비한 뒤 `.\.venv\Scripts\python.exe -B app\deskctl.py --version`을 실행하면 iPhone 연결 없이 버전을 확인할 수 있습니다. 1.0.0 설치 파일에는 아직 이 기능이 없습니다.
 
 ## 다음 우선순위
 

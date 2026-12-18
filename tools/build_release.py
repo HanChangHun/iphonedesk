@@ -17,7 +17,8 @@ from packaging.tags import compatible_tags, cpython_tags
 from packaging.utils import parse_wheel_filename
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    checkout = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(checkout / "app"), str(checkout)]
 
 from support import VERSION, dependencies
 from tools.build_portable import APP_FILES, ROOT, app_source, launcher
@@ -171,9 +172,9 @@ def main():
             "/optimize+",
             "/debug-",
             "/r:System.IO.Compression.dll",
-            "/win32icon:" + str(ROOT / "iPhoneDesk.ico"),
+            "/win32icon:" + str(app_source("iPhoneDesk.ico")),
             "/resource:" + str(package) + ",bundle.zip",
-            "/resource:" + str(ROOT / "iPhoneDesk.ico") + ",iPhoneDesk.ico",
+            "/resource:" + str(app_source("iPhoneDesk.ico")) + ",iPhoneDesk.ico",
             "/out:" + str(setup),
             str(source),
         ],

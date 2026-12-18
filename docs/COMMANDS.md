@@ -75,4 +75,4 @@ Coordinates start at the top left of the returned image, with the first pixel at
 - If `access` is false, check the share, the switch and the path of the registered copy. If `ready` is false, check that the phone is unlocked and video is available.
 - If the screen changes, wait for the animation to finish and read it again. After any timeout, check what happened on the phone before deciding whether to repeat an action. A successful send alone does not confirm the app accepted it.
 - Text entry temporarily uses the iPhone clipboard and attempts to restore it. The separate **Auto-copy from iPhone** setting can still copy new phone content to Windows. Command arguments can appear in shell history.
-- For a source checkout, use `.\.venv\Scripts\python.exe -B -X utf8 .\deskctl.py status` after setup. Run the app and client from the same checkout. Use `mcp` in place of `status` for a stdio client.
+- For a source checkout, use `.\.venv\Scripts\python.exe -B -X utf8 .\app\deskctl.py status` after setup. Run the app and client from the same checkout. Use `mcp` in place of `status` for a stdio client.

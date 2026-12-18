@@ -1,0 +1,55 @@
+# Security
+
+[한국어](#한국어)
+
+For a security issue in the latest release, [report a vulnerability privately](https://github.com/HanChangHun/iphonedesk/security/advisories/new). Include the version and steps using synthetic examples. Keep device identifiers, addresses, account names, pairing files, clipboard contents and personal screenshots out of reports. Use [Issues](https://github.com/HanChangHun/iphonedesk/issues) for ordinary bugs.
+
+## Verify the first download
+
+Use the [official release](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0). The 1.0.0 installer has no Authenticode signature. Windows may show an unknown publisher warning. From the folder containing the download, run the following in PowerShell and compare the full SHA-256 with the value on the official release page.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\iPhoneDesk-1.0.0-Setup-x64.exe
+```
+
+A matching checksum checks the contents against that page. It cannot independently prove who published the file. If you are unsure of the source or the digest differs, stop. Keep system protections enabled. You can also [build from source](DEVELOPMENT.md).
+
+To verify the publisher signature offline, use a separately trusted copy of the development branch and its [Python environment](DEVELOPMENT.md). Put the installer, `update.json`, `update.sig` and `SHA256SUMS.txt` together. For versions above 1.0.0 include `update-proof.json` too. Run this from the checkout, adjusting the path. It checks the files without running the installer or accessing a private key.
+
+```powershell
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-1.0.0-Setup-x64.exe
+```
+
+## Updates
+
+Installed copies check GitHub about once a day while running. The request contains no iPhone name, identifier or screen data. As with any web request, the host can see the connecting IP address. Choose **⋯ → Updates** to disable automatic updates or check manually. The first setup and dependency changes require access to PyPI.
+
+The app checks the [Ed25519 public key](../app/iphonedesk/update_key.py) against a signature over the version, exact download URL, size and SHA-256 digest. It verifies the installer again before launching it on normal exit. A release candidate can receive newer candidates and stable releases. Stable versions skip candidates. Setup checks the new files before switching versions and keeps the previous installation for recovery. A failed update leaves the current version selected.
+
+**Development builds** also require a signed proof for releases above 1.0.0. The updater checks the signing authority and a lifetime of at most 180 days before download and again before launch. It retains a signed record of the highest verified version and signing generation in the local update cache. Shipped clients still check only the original signature.
+
+Keep the PC clock accurate. If a proof expires, automatic installation stops. Check the official releases for a newer version. A missing release cannot always be detected, especially before the first verified update or after clearing the cache.
+
+## Phone access
+
+Use your own PC and a trusted network. [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) reduces some device protections. Minimizing the window leaves sharing active. End sharing before entering sensitive information. [Wi-Fi pairing](USAGE.md#wi-fi), [incoming clipboard sync](USAGE.md#clipboard) and [local commands](COMMANDS.md) have separate permissions.
+
+In **v1.0.0**, other programs in your Windows sign-in session can use enabled local commands. In development builds, compare the codes yourself and approve only the required access for one tool. Screen reads never extend the five-minute timeout. A requested image goes to the client. Keep CLI keys private. [Uninstall and revoke access](USAGE.md#uninstall-and-revoke-access) when you stop using this PC.
+
+## 한국어
+
+보안 문제가 있으면 [비공개로 제보해 주세요](https://github.com/HanChangHun/iphonedesk/security/advisories/new). 사용한 버전과 재현 순서만 알려 주세요. 기기 식별자, IP 주소, 계정, 페어링 파일, 클립보드 내용이나 개인 화면은 보내지 마세요. 일반 오류는 [이슈](https://github.com/HanChangHun/iphonedesk/issues)에 남겨 주세요.
+
+[공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0)에서 설치 파일을 받으세요. 1.0.0 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 다운로드 폴더에서 위의 PowerShell 명령을 실행하고 SHA-256 전체를 배포 페이지와 비교하세요. 해시는 파일 대조용이며 게시자의 신원을 보증하지 않습니다. 출처가 불분명하거나 값이 다르면 실행하지 마세요. [소스에서 직접 빌드](DEVELOPMENT.ko.md)할 수도 있습니다.
+
+설치판은 실행 중 하루에 한 번 GitHub에 새 버전을 확인합니다. iPhone 이름이나 식별자, 화면은 전송하지 않습니다. 접속한 서버에는 PC의 공인 IP가 보일 수 있습니다. **⋯ → 업데이트**에서 자동 업데이트를 끄거나 수동으로 확인할 수 있습니다. 처음 설치하거나 의존성이 바뀌면 PyPI에서 필요한 파일을 받습니다.
+
+버전, 다운로드 주소, 크기, SHA-256을 담은 파일의 Ed25519 서명을 검증합니다. 앱을 닫을 때 설치 파일을 다시 확인하고 새 버전의 시작 검사가 통과하면 실행 경로를 바꿉니다. 직전 버전은 보관합니다. 시험판은 더 최근 시험판과 정식판을 받으며, 정식판은 정식 업데이트만 받습니다.
+
+직접 서명을 확인하려면 신뢰할 수 있는 경로로 별도 확보한 개발판 소스와 [Python 환경](DEVELOPMENT.ko.md)을 사용하세요. 설치 파일과 `update.json`, `update.sig`, `SHA256SUMS.txt`를 한 폴더에 저장하세요. 1.0.0보다 높은 버전은 `update-proof.json`도 필요합니다. 위의 `--verify` 명령에서 설치 파일 경로를 바꿔 소스 폴더에서 실행하세요. 설치 파일을 실행하거나 비공개 키를 읽지 않습니다.
+
+**개발판**은 1.0.0보다 높은 버전에서 설치 파일을 받기 전과 실행 직전에 서명자의 권한과 최대 180일의 유효기간을 추가로 검사합니다. 지금까지 검증한 가장 높은 버전과 서명 키 세대를 서명된 기록으로 업데이트 폴더에 보관합니다. 기존 설치판에는 이전의 서명 검사만 적용됩니다. PC 시계가 정확한지 확인하세요. 유효기간이 지나면 자동 설치가 차단되므로 공식 배포 페이지에서 더 최근 버전을 확인하세요. 처음 업데이트하거나 기록을 지운 경우 등에는 배포 목록에서 새 버전이 누락돼도 알아내기 어렵습니다.
+
+본인의 PC와 신뢰하는 네트워크를 사용하세요. [개발자 모드](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 켜면 기기의 일부 보안 보호 수준이 낮아집니다. 최소화해도 연결이 유지되므로 민감한 정보를 다루기 전에 공유를 끝내세요. [Wi-Fi 등록](USAGE.ko.md#wi-fi), [자동 복사](USAGE.ko.md#클립보드), [로컬 명령](COMMANDS.ko.md)은 각각 허용해야 합니다.
+
+**v1.0.0**에서 로컬 명령을 허용하면 같은 Windows 로그인 세션의 다른 프로그램도 접근할 수 있습니다. 개발판에서는 확인 번호를 직접 대조하고 도구 하나에 필요한 권한만 허용하세요. 화면을 조회해도 5분 제한은 연장되지 않습니다. 요청한 화면은 해당 클라이언트로 전달됩니다. CLI 키를 공유하지 마세요. 사용을 중단할 때는 [앱 삭제와 PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제) 절차를 확인하세요.

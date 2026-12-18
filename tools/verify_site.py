@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 REPO = "https://github.com/HanChangHun/iphonedesk"
 HOME = "https://hanchanghun.github.io/iphonedesk/"
+REPO_FILES = f"{REPO}/blob/main/"
 
 
 class Page(HTMLParser):
@@ -43,6 +44,11 @@ class Page(HTMLParser):
         for target in self.resources:
             url = urlsplit(target)
             if url.scheme == "https" and url.netloc:
+                if target.startswith(REPO_FILES):
+                    path = unquote(urlsplit(target.removeprefix(REPO_FILES)).path)
+                    source = (ROOT / path).resolve()
+                    if not source.is_relative_to(ROOT) or not source.is_file():
+                        raise ValueError(f"Missing repository file {target}")
                 continue
             if url.scheme or url.netloc or url.path.startswith("/"):
                 raise ValueError(f"Expected HTTPS or a relative path for {target}")
@@ -66,13 +72,13 @@ def main():
     if en.ids != ko.ids:
         raise ValueError(f"Language switching needs matching section IDs ({en.ids ^ ko.ids})")
     version = re.search(
-        r'^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$', (ROOT / "support.py").read_text("utf8"), re.MULTILINE
+        r'^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$', (ROOT / "app/support.py").read_text("utf8"), re.MULTILINE
     )
     if not version:
         raise ValueError("Run this check against a stable release checkout")
     tag = "v" + version[1]
     download = f"{REPO}/releases/download/{tag}/iPhoneDesk-{version[1]}-Setup-x64.exe"
-    for page, readme in ((en, "README.md"), (ko, "README.ko.md")):
+    for page, readme in ((en, "README.md"), (ko, "docs/README.ko.md")):
         if not {HOME, HOME + "ko/", download, f"{REPO}/releases/tag/{tag}"} <= page.resources:
             raise ValueError(f"Check site and stable release links for {page.language}")
         if download not in (ROOT / readme).read_text(encoding="utf8"):

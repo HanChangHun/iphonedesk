@@ -21,8 +21,8 @@ For a feature or a change to access, dependencies, installation, updates or rele
 새 기능이나 접근 권한, 외부 패키지, 설치, 업데이트, 배포 권한을 변경한다면 사전에 논의한 공개 이슈를 연결해 주세요.
 For sensitive changes, describe what happens if permission is denied or verification fails.
 민감한 변경이라면 권한 거부나 검증 실패 시의 동작도 설명해 주세요.
-https://github.com/HanChangHun/iphonedesk/blob/main/CONTRIBUTING.md#when-to-discuss-a-change-first
-https://github.com/HanChangHun/iphonedesk/blob/main/CONTRIBUTING.ko.md#사전-논의가-필요한-변경 -->
+https://github.com/HanChangHun/iphonedesk/blob/main/docs/CONTRIBUTING.md#when-to-discuss-a-change-first
+https://github.com/HanChangHun/iphonedesk/blob/main/docs/CONTRIBUTING.ko.md#사전-논의가-필요한-변경 -->
 
 - [ ] I checked the diff for personal data, pairing records, credentials and unrelated changes.
   변경 내역에 개인정보, 페어링 기록, 인증 정보나 무관한 수정이 없는지 확인했습니다.

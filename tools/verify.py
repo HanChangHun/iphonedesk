@@ -19,12 +19,12 @@ def main():
     # With the isolated portable runtime, all application imports must resolve
     # in the bundle. Append the checkout only after loading the app modules.
     if not sys.flags.isolated:
-        sys.path.insert(0, str(ROOT))
+        sys.path.insert(0, str(ROOT / "app"))
     import support
 
     if sys.flags.isolated and not support.PORTABLE:
         raise RuntimeError("Expected a portable runtime")
-    if not sys.flags.isolated and support.ROOT != ROOT:
+    if not sys.flags.isolated and support.ROOT != ROOT / "app":
         raise RuntimeError("Expected the application in this checkout")
     for name, relative_path in support.app_sources().items():
         module = import_module(name)

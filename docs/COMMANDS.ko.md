@@ -75,4 +75,4 @@ Remove-Item Env:IPHONE_DESK_CLI_KEY
 - `access`가 꺼져 있으면 공유 상태와 명령 허용 여부, 등록한 폴더를 확인하세요. `ready`가 꺼져 있으면 잠금이 풀려 있고 영상이 들어오는지 확인하세요.
 - 화면이 바뀌었다면 움직임이 멈춘 뒤 다시 읽으세요. 응답이 늦어도 같은 동작을 반복하기 전에 화면을 확인하세요. 전송에 성공해도 앱에서 입력을 무시할 수 있습니다.
 - 글을 입력할 때는 iPhone 클립보드를 잠깐 쓰고 복원을 시도합니다. **iPhone → PC 자동 복사**를 별도로 켜 두면 iPhone에서 새로 복사한 내용은 계속 Windows에 전달됩니다. 명령줄에 적은 글은 셸 기록에 남을 수 있습니다.
-- 소스판은 설치 후 같은 저장소에서 앱을 실행하고 `.\.venv\Scripts\python.exe -B -X utf8 .\deskctl.py status`로 확인하세요. 표준 입출력 방식의 MCP 클라이언트에서는 `status` 자리에 `mcp`를 씁니다.
+- 소스판은 설치 후 같은 저장소에서 앱을 실행하고 `.\.venv\Scripts\python.exe -B -X utf8 .\app\deskctl.py status`로 확인하세요. 표준 입출력 방식의 MCP 클라이언트에서는 `status` 자리에 `mcp`를 씁니다.

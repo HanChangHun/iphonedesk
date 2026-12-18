@@ -1,6 +1,6 @@
 # Contributing to iPhone Desk
 
-[한국어](CONTRIBUTING.ko.md) · [Roadmap](ROADMAP.md) · [Development guide](docs/DEVELOPMENT.md)
+[한국어](CONTRIBUTING.ko.md) · [Roadmap](ROADMAP.md) · [Development guide](DEVELOPMENT.md)
 
 We develop iPhone Desk here on `main`. Anyone can propose a fix in English or Korean. You can read the source, build the app, and run the offline tests without a private repository, a signing key, or a physical iPhone.
 
@@ -10,9 +10,9 @@ Browse the [open issues](https://github.com/HanChangHun/iphonedesk/issues) and t
 
 | If you have… | You can start with… |
 | --- | --- |
-| A browser | Improve an explanation, test a link, or compare the [English](README.md) and [Korean](README.ko.md) instructions. GitHub’s editor can open a pull request from your fork. |
+| A browser | Improve an explanation, test a link, or compare the [English](../README.md) and [Korean](README.ko.md) instructions. GitHub’s editor can open a pull request from your fork. |
 | Windows x64 and Python 3.13 | Exercise the simulated phone, UI, installer, or update tests. |
-| A compatible iPhone | Confirm a specific behavior on hardware using the [test checklist](docs/REVIEW.md). Start with Calculator and avoid sensitive information. |
+| A compatible iPhone | Confirm a specific behavior on hardware using the [test checklist](REVIEW.md). Start with Calculator and avoid sensitive information. |
 
 ## When to discuss a change first
 
@@ -45,7 +45,7 @@ Fork [HanChangHun/iphonedesk](https://github.com/HanChangHun/iphonedesk/fork), c
 
 ```powershell
 git switch -c fix/short-description
-.\Setup.cmd
+.\app\Setup.cmd
 .\.venv\Scripts\python.exe -B -m unittest tests.test_commands.ProtocolTests
 ```
 
@@ -55,15 +55,15 @@ Setup needs internet access the first time. It creates a local environment and v
 .\.venv\Scripts\python.exe -B tools\verify.py
 ```
 
-For video changes, add `--soak` for a minute of synthetic frames. The [module map](docs/DEVELOPMENT.md#code) connects each feature to its implementation. For documentation or [website changes](docs/DEVELOPMENT.md#website), preview the affected pages and check both languages. The [English](https://hanchanghun.github.io/iphonedesk/) and [Korean](https://hanchanghun.github.io/iphonedesk/ko/) pages work in a browser. A documentation fix does not require Python.
+For video changes, add `--soak` for a minute of synthetic frames. The [module map](DEVELOPMENT.md#code) connects each feature to its implementation. For documentation or [website changes](DEVELOPMENT.md#website), preview the affected pages and check both languages. The [English](https://hanchanghun.github.io/iphonedesk/) and [Korean](https://hanchanghun.github.io/iphonedesk/ko/) pages work in a browser. A documentation fix does not require Python.
 
 ## Send a pull request
 
 1. Check [what reviewers need](#what-reviewers-need). Keep each pull request focused on one problem.
-2. Check `git status --short`. This project tracks new files selectively to protect personal data. If a new file is missing, run `git check-ignore -v -- PATH` and review a narrow exception in [the ignore rules](.gitignore).
+2. Check `git status --short`. This project tracks new files selectively to protect personal data. If a new file is missing, run `git check-ignore -v -- PATH` and review a narrow exception in [the ignore rules](../.gitignore).
 3. Stage only the intended files. Read `git diff --cached` and run `git diff --cached --check` before committing.
-4. Target `HanChangHun/iphonedesk:main` and fill out the [pull request template](.github/pull_request_template.md) in English or Korean. Use a draft if you need feedback or help with testing.
+4. Target `HanChangHun/iphonedesk:main` and fill out the [pull request template](../.github/pull_request_template.md) in English or Korean. Use a draft if you need feedback or help with testing.
 
 Use fictional data for test fixtures and screenshots. Omit device names, addresses, identifiers, pairing records, clipboard text, personal captures, and signing material.
 
-Contributions are distributed under [GPL-3.0-or-later](LICENSE). Include only work you have the right to contribute and preserve third-party notices.
+Contributions are distributed under [GPL-3.0-or-later](../LICENSE). Include only work you have the right to contribute and preserve third-party notices.

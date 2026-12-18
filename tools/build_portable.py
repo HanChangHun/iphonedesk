@@ -15,7 +15,8 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    checkout = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(checkout / "app"), str(checkout)]
 
 from support import VERSION, app_sources, dependencies, package_name
 from tools.runtime_files import SKIP_DIRS, packages
@@ -37,7 +38,7 @@ RUNTIME_FILES = {
 
 def app_source(name):
     # Existing launchers and the upgrade reuse check expect the full pins next to the app.
-    return ROOT / ("requirements.txt" if name == "requirements.lock" else name)
+    return ROOT / "requirements.txt" if name == "requirements.lock" else ROOT / "app" / name
 
 
 def digest(path):
@@ -118,7 +119,7 @@ def launcher(output, folder):
             "/platform:x64",
             "/optimize+",
             "/debug-",
-            "/win32icon:" + str(ROOT / "iPhoneDesk.ico"),
+            "/win32icon:" + str(app_source("iPhoneDesk.ico")),
             "/out:" + str(folder / "iPhone Desk.exe"),
             str(source),
             str(ROOT / "tools/windows/Paths.cs"),
@@ -134,7 +135,7 @@ def launcher(output, folder):
             "/platform:x64",
             "/optimize+",
             "/debug-",
-            "/win32icon:" + str(ROOT / "iPhoneDesk.ico"),
+            "/win32icon:" + str(app_source("iPhoneDesk.ico")),
             "/out:" + str(folder / "deskctl.exe"),
             str(ROOT / "tools/windows/Console.cs"),
             str(ROOT / "tools/windows/Paths.cs"),

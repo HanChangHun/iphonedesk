@@ -58,7 +58,8 @@ def portable_layout(root, runtime):
 
 def state_dir(root, portable):
     if not portable:
-        return root
+        # Source checkouts keep device registrations and preferences beside .venv.
+        return root.parent
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     if not base.is_absolute():
         raise RuntimeError("No local Windows profile")
@@ -67,7 +68,7 @@ def state_dir(root, portable):
 
 PORTABLE = portable_layout(ROOT, Path(sys.executable).resolve().parent)
 STATE = state_dir(ROOT, PORTABLE)
-REQUIREMENTS = ROOT / ("requirements.lock" if PORTABLE else "requirements.txt")
+REQUIREMENTS = ROOT / "requirements.lock" if PORTABLE else ROOT.parent / "requirements.txt"
 # The installed launcher is stable across side-by-side application updates.
 INSTALL = (
     ROOT.parents[2]

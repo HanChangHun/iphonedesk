@@ -1,6 +1,6 @@
 # iPhone Desk에 기여하기
 
-[English](CONTRIBUTING.md) · [로드맵](ROADMAP.ko.md) · [개발 안내](docs/DEVELOPMENT.ko.md)
+[English](CONTRIBUTING.md) · [로드맵](ROADMAP.ko.md) · [개발 안내](DEVELOPMENT.ko.md)
 
 iPhone Desk는 이 공개 저장소의 `main`에서 개발합니다. 이슈와 풀 리퀘스트는 한국어나 영어로 작성해 주세요. 비공개 저장소 접근 권한, 서명 키, 실제 iPhone 없이도 앱을 빌드하고 오프라인 테스트를 실행할 수 있습니다.
 
@@ -10,9 +10,9 @@ iPhone Desk는 이 공개 저장소의 `main`에서 개발합니다. 이슈와 �
 
 | 준비된 환경 | 시작하기 좋은 작업 |
 | --- | --- |
-| 웹 브라우저 | 설명이나 링크를 고치고 [한국어](README.ko.md)와 [영어](README.md) 안내를 대조합니다. GitHub 편집기에서 바로 수정해 본인 포크로 풀 리퀘스트를 열 수 있습니다. |
+| 웹 브라우저 | 설명이나 링크를 고치고 [한국어](README.ko.md)와 [영어](../README.md) 안내를 대조합니다. GitHub 편집기에서 바로 수정해 본인 포크로 풀 리퀘스트를 열 수 있습니다. |
 | Windows x64와 Python 3.13 | 모의 기기, 화면, 설치 파일, 업데이트 동작을 테스트합니다. |
-| 호환되는 iPhone | [실기기 검수표](docs/REVIEW.ko.md)에서 한 가지 동작을 확인합니다. 개인정보가 없는 계산기로 시작해 보세요. |
+| 호환되는 iPhone | [실기기 검수표](REVIEW.ko.md)에서 한 가지 동작을 확인합니다. 개인정보가 없는 계산기로 시작해 보세요. |
 
 ## 사전 논의가 필요한 변경
 
@@ -45,7 +45,7 @@ iPhone Desk는 이 공개 저장소의 `main`에서 개발합니다. 이슈와 �
 
 ```powershell
 git switch -c fix/short-description
-.\Setup.cmd
+.\app\Setup.cmd
 .\.venv\Scripts\python.exe -B -m unittest tests.test_commands.ProtocolTests
 ```
 
@@ -55,15 +55,15 @@ git switch -c fix/short-description
 .\.venv\Scripts\python.exe -B tools\verify.py
 ```
 
-영상 관련 수정은 `--soak`를 붙이면 합성 영상으로 1분간 검사할 수 있습니다. 파일별 역할은 [코드 구성](docs/DEVELOPMENT.ko.md#코드-구성)에서 확인하세요. 문서나 [웹사이트](docs/DEVELOPMENT.ko.md#웹사이트)를 수정할 때는 미리 보기에서 링크를 검사하세요. 공개된 [한국어](https://hanchanghun.github.io/iphonedesk/ko/)와 [영어](https://hanchanghun.github.io/iphonedesk/) 화면을 브라우저로 비교할 수 있습니다. 문서만 수정할 때는 Python이 필요 없습니다.
+영상 관련 수정은 `--soak`를 붙이면 합성 영상으로 1분간 검사할 수 있습니다. 파일별 역할은 [코드 구성](DEVELOPMENT.ko.md#코드-구성)에서 확인하세요. 문서나 [웹사이트](DEVELOPMENT.ko.md#웹사이트)를 수정할 때는 미리 보기에서 링크를 검사하세요. 공개된 [한국어](https://hanchanghun.github.io/iphonedesk/ko/)와 [영어](https://hanchanghun.github.io/iphonedesk/) 화면을 브라우저로 비교할 수 있습니다. 문서만 수정할 때는 Python이 필요 없습니다.
 
 ## 풀 리퀘스트 보내기
 
 1. [검토에 필요한 내용](#검토에-필요한-내용)을 확인하고 한 가지 문제에 집중해 주세요.
-2. `git status --short`로 변경 파일을 확인합니다. 개인정보 보호를 위해 새 파일은 일부 경로만 추적합니다. 새 파일이 보이지 않으면 `git check-ignore -v -- 경로`로 이유를 확인하고 [무시 규칙](.gitignore)에 필요한 경로만 추가하세요.
+2. `git status --short`로 변경 파일을 확인합니다. 개인정보 보호를 위해 새 파일은 일부 경로만 추적합니다. 새 파일이 보이지 않으면 `git check-ignore -v -- 경로`로 이유를 확인하고 [무시 규칙](../.gitignore)에 필요한 경로만 추가하세요.
 3. 의도한 파일만 스테이징하고 `git diff --cached`와 `git diff --cached --check`로 내용을 확인한 뒤 커밋합니다.
-4. 대상을 `HanChangHun/iphonedesk:main`으로 정하고 [풀 리퀘스트 양식](.github/pull_request_template.md)을 한국어나 영어로 작성하세요. 의견이나 테스트 지원이 필요하면 초안으로 열어도 됩니다.
+4. 대상을 `HanChangHun/iphonedesk:main`으로 정하고 [풀 리퀘스트 양식](../.github/pull_request_template.md)을 한국어나 영어로 작성하세요. 의견이나 테스트 지원이 필요하면 초안으로 열어도 됩니다.
 
 테스트나 화면 예시는 가상 데이터로 만드세요. 기기 이름, 주소, 식별자, 페어링 기록, 클립보드 내용, 개인 화면, 서명 키를 공개하지 마세요.
 
-기여한 코드는 [GPL-3.0-or-later](LICENSE)로 배포됩니다. 기여할 권한이 있는 자료만 포함하고 외부 라이브러리의 고지 사항을 보존해 주세요.
+기여한 코드는 [GPL-3.0-or-later](../LICENSE)로 배포됩니다. 기여할 권한이 있는 자료만 포함하고 외부 라이브러리의 고지 사항을 보존해 주세요.

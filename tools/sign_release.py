@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "app"))
 from support import VERSION  # noqa: E402 - direct CLI execution needs the checkout on sys.path
 
 KEY_FILE = Path(os.environ["LOCALAPPDATA"]) / "iPhoneDesk Publisher" / "update-key.dpapi"
@@ -183,7 +183,7 @@ def provision(identity, path, previous=None, *, initial_pin=None):
 
 
 def init(path):
-    pin = ROOT / "iphonedesk" / "update_key.py"
+    pin = ROOT / "app" / "iphonedesk" / "update_key.py"
     if KEY_FILE.exists() or pin.exists():
         raise RuntimeError("A signing identity already exists. Never replace it as part of a build.")
     identity = Identity(Ed25519PrivateKey.generate())

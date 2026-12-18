@@ -8,7 +8,7 @@ This guide covers the first stable release for Windows 11 x64. Finish any work i
 
 - **Installer**. Run setup and select **Install**. You need internet access the first time. Open iPhone Desk from Start and manage automatic updates under **⋯ → Updates**.
 - **Portable ZIP**. Extract the entire archive into a new folder. Open `iPhone Desk.exe` and keep `app` and `runtime` beside it. Python is included.
-- **Source checkout**. Use 64-bit Python 3.13 for Windows. Run `Setup.cmd` once, then `iPhoneDesk.cmd`.
+- **Source checkout**. Use 64-bit Python 3.13 for Windows. Run `app\Setup.cmd` once, then `app\iPhoneDesk.cmd`.
 - Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 

@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_SCALE_FACTOR"] = "2"
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from PIL import Image
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
@@ -51,7 +51,7 @@ NONE = Qt.PenStyle.NoPen
 LENGTH = 12.8
 POSTER = 2.40
 FPS = 20
-DOCS = ROOT / "docs"
+DOCS = ROOT.parent / "docs"
 
 
 def smooth(a, b, t):

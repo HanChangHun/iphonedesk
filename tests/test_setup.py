@@ -57,12 +57,13 @@ class SetupTests(unittest.TestCase):
         from tools.build_portable import APP_FILES, ROOT, app_source
 
         # Walk optional imports as well as those reached by the startup check.
+        app = ROOT / "app"
         pending = {"desk.py", "deskctl.py", "probe.py", "selfcheck.py"}
         required = set()
         while pending:
             name = pending.pop()
             required.add(name)
-            source = (ROOT / name).read_text(encoding="utf-8")
+            source = (app / name).read_text(encoding="utf-8")
             for node in ast.walk(ast.parse(source)):
                 if isinstance(node, ast.Import):
                     imports = [alias.name for alias in node.names]
@@ -76,13 +77,15 @@ class SetupTests(unittest.TestCase):
                     for depth in range(1, len(parts) + 1):
                         candidates.append("/".join(parts[:depth]) + "/__init__.py")
                     for path in candidates:
-                        if path not in required and (ROOT / path).is_file():
+                        if path not in required and (app / path).is_file():
                             pending.add(path)
 
         expected = required | {"iPhoneDesk.ico", "requirements.lock"}
         self.assertCountEqual(APP_FILES, expected)
         for name in APP_FILES:
             self.assertTrue(app_source(name).is_file(), name)
+            if name != "requirements.lock":
+                self.assertEqual(app_source(name), app / name)
 
     def test_wheel_selection_prefers_the_embedded_python_and_enforces_hashes(self):
         from tools.build_release import select_wheel

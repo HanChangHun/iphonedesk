@@ -2,7 +2,7 @@
 
 Open iPhone apps on Windows, swipe with your mouse, and type with your PC keyboard. Connect by USB the first time, then keep the cable or switch to Wi-Fi.
 
-**[Download for Windows x64 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [Website and demo](https://hanchanghun.github.io/iphonedesk/) · [Release notes and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [한국어](README.ko.md)
+**[Download for Windows x64 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [Website and demo](https://hanchanghun.github.io/iphonedesk/) · [Release notes and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [한국어](docs/README.ko.md)
 
 Windows 11 x64 · iOS 27 or later · Developer Mode required
 
@@ -34,7 +34,7 @@ iPhone Desk is on the left and the iPhone is on the right. The note and map are 
 
 The app starts in Korean on Korean Windows installations and in English elsewhere. Use **⋯ → Language / 언어** to change it without changing your keyboard.
 
-**Automatic updates** check daily, verify the release signature and file, and install when you close the app. Choose **⋯ → Updates** to turn them off or check now. The first installer has no Windows code signature, so Windows may show an unknown publisher warning. [Verification and updates](SECURITY.md)
+**Automatic updates** check daily, verify the release signature and file, and install when you close the app. Choose **⋯ → Updates** to turn them off or check now. The first installer has no Windows code signature, so Windows may show an unknown publisher warning. [Verification and updates](docs/SECURITY.md)
 
 ## Wi-Fi
 
@@ -78,10 +78,10 @@ Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). Audio and Blue
 
 ## Contribute
 
-We develop iPhone Desk here on `main`. [Browse open issues](https://github.com/HanChangHun/iphonedesk/issues) or check the [roadmap](ROADMAP.md). You can [run the offline tests](CONTRIBUTING.md#run-a-test) without an iPhone. English and Korean are both welcome.
+We develop iPhone Desk here on `main`. [Browse open issues](https://github.com/HanChangHun/iphonedesk/issues) or check the [roadmap](docs/ROADMAP.md). You can [run the offline tests](docs/CONTRIBUTING.md#run-a-test) without an iPhone. English and Korean are both welcome.
 
-[Contributing guide](CONTRIBUTING.md) · [Report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [Report a security issue privately](SECURITY.md)
+[Contributing guide](docs/CONTRIBUTING.md) · [Report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [Report a security issue privately](docs/SECURITY.md)
 
 ## Source and license
 
-iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](SECURITY.md)
+iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](docs/SECURITY.md)

@@ -1,14 +1,14 @@
-# <img src="docs/logo.png" width="42" alt="" align="absmiddle"> iPhone Desk
+# <img src="logo.png" width="42" alt="" align="absmiddle"> iPhone Desk
 
 Windows에서 iPhone 앱을 열고, 마우스로 화면을 쓸어 넘기고, PC 키보드로 한글과 영어를 입력하세요. 처음 한 번은 USB로 연결하고, 다음부터는 같은 네트워크에서 Wi-Fi로도 쓸 수 있습니다.
 
-**[Windows x64 다운로드 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [소개와 시연 영상](https://hanchanghun.github.io/iphonedesk/ko/) · [릴리스 안내와 체크섬](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [English](README.md)
+**[Windows x64 다운로드 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [소개와 시연 영상](https://hanchanghun.github.io/iphonedesk/ko/) · [릴리스 안내와 체크섬](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [English](../README.md)
 
 Windows 11 x64 · iOS 27 이상 · 개발자 모드 필요
 
-![Windows 마우스로 iPhone의 앱 전환기를 열어 메모에서 지도로 이동한 뒤 서울숲을 검색하고 지도를 움직이는 모습](docs/demo.gif)
+![Windows 마우스로 iPhone의 앱 전환기를 열어 메모에서 지도로 이동한 뒤 서울숲을 검색하고 지도를 움직이는 모습](demo.gif)
 
-왼쪽은 iPhone Desk, 오른쪽은 iPhone입니다. 메모와 지도는 시연용으로 그렸습니다. [GIF 보기](docs/demo.gif?raw=true) · [정지 화면](docs/overview.png)
+왼쪽은 iPhone Desk, 오른쪽은 iPhone입니다. 메모와 지도는 시연용으로 그렸습니다. [GIF 보기](demo.gif?raw=true) · [정지 화면](overview.png)
 
 <details>
 <summary>시연 순서를 글로 보기</summary>
@@ -19,17 +19,17 @@ Windows 11 x64 · iOS 27 이상 · 개발자 모드 필요
 4. 지도를 왼쪽 아래로 드래그해 주변을 살펴봅니다.
 5. 하단 도구 모음에서 **앱 전환기**를 누르고 메모 앱 카드를 클릭해 원래 메모로 돌아갑니다.
 
-[마우스와 키보드 조작법](docs/USAGE.ko.md#마우스와-키보드)
+[마우스와 키보드 조작법](USAGE.ko.md#마우스와-키보드)
 
 </details>
 
-[시작하기](#시작하기) · [Wi-Fi](#wi-fi) · [조작법](docs/USAGE.ko.md) · [로컬 Codex 연동](docs/COMMANDS.ko.md) · [문제 해결](docs/USAGE.ko.md#문제-해결)
+[시작하기](#시작하기) · [Wi-Fi](#wi-fi) · [조작법](USAGE.ko.md) · [로컬 Codex 연동](COMMANDS.ko.md) · [문제 해결](USAGE.ko.md#문제-해결)
 
 ## 시작하기
 
 1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-1.0.0-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
 2. iPhone의 잠금을 풀고 USB 데이터 케이블로 연결하세요. [신뢰 요청](https://support.apple.com/ko-kr/109054)이 뜨면 본인 PC인지 확인하고 승인하세요.
-3. [화면 공유](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/)에는 보기 전용도 **개발자 모드**가 필요합니다. 일부 보안 보호 수준이 낮아지므로 [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 먼저 확인하세요. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**에서 켜고 재시동한 뒤 다시 승인합니다. [메뉴가 보이지 않을 때](docs/USAGE.ko.md#개발자-모드)
+3. [화면 공유](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/)에는 보기 전용도 **개발자 모드**가 필요합니다. 일부 보안 보호 수준이 낮아지므로 [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 먼저 확인하세요. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**에서 켜고 재시동한 뒤 다시 승인합니다. [메뉴가 보이지 않을 때](USAGE.ko.md#개발자-모드)
 4. 시작 메뉴에서 **iPhone Desk**를 엽니다. **iPhone 찾기** 또는 `F5`로 목록을 갱신하고, 본인 iPhone을 골라 **USB 연결**을 누르세요. 첫 연결에는 인터넷이 필요할 수 있습니다.
 
 한국어 Windows에서는 한국어로, 그 외에는 영어로 시작합니다. **⋯ → 언어 / Language**에서 PC 한/영 입력과 별도로 메뉴 언어를 바꿀 수 있습니다.
@@ -46,23 +46,23 @@ USB로만 쓰려면 이 단계를 건너뛰세요. 무선으로 쓰려면 먼저
 
 이름만 보이고 IP 주소가 뜨지 않으면 해당 iPhone을 선택하고 **⋯ → Wi-Fi 관리 → IP 주소로 찾기…**를 여세요. iPhone의 IPv4 주소를 한 번 저장하면 다음부터 이 PC에서 자동 검색과 함께 확인합니다.
 
-[기기 선택](docs/USAGE.ko.md#기기-선택) · [무선 연결 조건과 권한 해제 방법](docs/USAGE.ko.md#wi-fi)
+[기기 선택](USAGE.ko.md#기기-선택) · [무선 연결 조건과 권한 해제 방법](USAGE.ko.md#wi-fi)
 
 ## 이렇게 써 보세요
 
 - 화면 아래 중앙에서 위로 드래그하고 잠시 멈췄다가 놓으면 앱 전환기가 열립니다. `Ctrl + ↑`를 눌러도 됩니다.
 - 휠로 스크롤하고 `Ctrl + 휠`로 확대하거나 축소하세요. 휠을 클릭하면 홈 화면으로 돌아갑니다.
 - 검색란을 클릭하고 PC 한/영 키로 `서울숲`이나 `Seoul`을 입력해 보세요. 잠시 멈추면 글자가 iPhone에 들어갑니다.
-- iPhone의 링크를 PC에서 쓰려면 **⋯ → 입력 설정 → [iPhone → PC 자동 복사](docs/USAGE.ko.md#클립보드)**를 켜고, iPhone에서 링크를 복사한 뒤 Windows 앱에 붙여넣으세요.
+- iPhone의 링크를 PC에서 쓰려면 **⋯ → 입력 설정 → [iPhone → PC 자동 복사](USAGE.ko.md#클립보드)**를 켜고, iPhone에서 링크를 복사한 뒤 Windows 앱에 붙여넣으세요.
 - 왼쪽 아래 종 버튼이나 `Ctrl + ↓`로 알림 센터를 열고 닫을 수 있습니다.
 
 ## PC에서 다른 일을 하면서 조작하기
 
-iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에 계산을 맡겨 보세요. [로컬 명령과 MCP](docs/COMMANDS.ko.md)는 iPhone에서 화면을 받아 기기로 직접 입력을 보냅니다. PC에서는 쓰던 앱에서 마우스와 키보드를 계속 사용할 수 있습니다.
+iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에 계산을 맡겨 보세요. [로컬 명령과 MCP](COMMANDS.ko.md)는 iPhone에서 화면을 받아 기기로 직접 입력을 보냅니다. PC에서는 쓰던 앱에서 마우스와 키보드를 계속 사용할 수 있습니다.
 
-공유할 때마다 **⋯ → 입력 설정 → 로컬 명령 허용 · MCP**에서 직접 켜세요. **설치판 v1.0.0**에서는 허용한 동안 같은 Windows 로그인 세션의 다른 앱도 접근할 수 있습니다. **개발판**에서는 [확인 번호를 대조하고 한 도구의 권한을 선택](docs/COMMANDS.ko.md)합니다. 에이전트가 요청한 화면은 대화에 전달됩니다.
+공유할 때마다 **⋯ → 입력 설정 → 로컬 명령 허용 · MCP**에서 직접 켜세요. **설치판 v1.0.0**에서는 허용한 동안 같은 Windows 로그인 세션의 다른 앱도 접근할 수 있습니다. **개발판**에서는 [확인 번호를 대조하고 한 도구의 권한을 선택](COMMANDS.ko.md)합니다. 에이전트가 요청한 화면은 대화에 전달됩니다.
 
-[앱 삭제와 PC 권한 해제](docs/USAGE.ko.md#앱-삭제와-pc-권한-해제)
+[앱 삭제와 PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제)
 
 ## 알아둘 점
 
@@ -72,9 +72,9 @@ iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에
 
 **최소화해도 연결이 유지됩니다.** 공유를 끝내려면 **⋯ → 화면 공유 종료**를 누르거나 창을 닫으세요. 종료를 확인하지 못했다는 안내가 뜨면 iPhone의 기기 허브를 확인하세요. 화면은 움직이는데 여러 앱에서 클릭이 안 되면 `F5`로 입력을 다시 연결하세요.
 
-기기 허브에는 [이 PC가 Mac으로 표시될 수 있습니다](docs/USAGE.ko.md#기기-허브). 오디오 전송과 Bluetooth 제어는 지원하지 않습니다.
+기기 허브에는 [이 PC가 Mac으로 표시될 수 있습니다](USAGE.ko.md#기기-허브). 오디오 전송과 Bluetooth 제어는 지원하지 않습니다.
 
-[조작법과 문제 해결](docs/USAGE.ko.md) · [개발 안내](docs/DEVELOPMENT.ko.md) · [문제 제보](https://github.com/HanChangHun/iphonedesk/issues)
+[조작법과 문제 해결](USAGE.ko.md) · [개발 안내](DEVELOPMENT.ko.md) · [문제 제보](https://github.com/HanChangHun/iphonedesk/issues)
 
 ## 기여하기
 
@@ -84,4 +84,4 @@ iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에
 
 ## 소스와 라이선스
 
-iPhone Desk는 [GPL-3.0-or-later](LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)
+iPhone Desk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)

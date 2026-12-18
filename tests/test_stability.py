@@ -730,7 +730,8 @@ class ProfileTests(unittest.TestCase):
 
         from support import ROOT, state_dir
 
-        self.assertEqual(state_dir(ROOT, False), ROOT)
+        self.assertEqual(ROOT.name, "app")
+        self.assertEqual(state_dir(ROOT, False), ROOT.parent)
         with patch.dict(os.environ, {"LOCALAPPDATA": str(ROOT.parent / "Example")}):
             self.assertEqual(state_dir(ROOT, True), ROOT.parent / "Example" / "iPhoneDesk")
         with patch.dict(os.environ, {"LOCALAPPDATA": str(Path("relative"))}), self.assertRaises(RuntimeError):
