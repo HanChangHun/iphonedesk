@@ -10,6 +10,19 @@ Windows 11 x64 · iOS 27 이상 · 개발자 모드 필요
 
 왼쪽은 iPhone Desk, 오른쪽은 iPhone입니다. 메모와 지도는 시연용으로 그렸습니다. [GIF 보기](docs/demo.gif?raw=true) · [정지 화면](docs/overview.png)
 
+<details>
+<summary>시연 순서를 글로 보기</summary>
+
+1. iPhone Desk에서 메모 앱을 연 상태로 iPhone 화면 아래 중앙에서 위로 드래그합니다. 잠시 멈췄다가 마우스 버튼을 놓으면 앱 전환기가 열립니다.
+2. 앱 카드를 오른쪽으로 드래그한 뒤 지도 앱 카드를 클릭합니다.
+3. 검색란을 클릭하고 PC 키보드로 `서울숲`을 입력합니다. 잠시 기다렸다가 검색 결과에서 **Seoul Forest**를 클릭합니다.
+4. 지도를 왼쪽 아래로 드래그해 주변을 살펴봅니다.
+5. 하단 도구 모음에서 **앱 전환기**를 누르고 메모 앱 카드를 클릭해 원래 메모로 돌아갑니다.
+
+[마우스와 키보드 조작법](docs/USAGE.ko.md#마우스와-키보드)
+
+</details>
+
 [시작하기](#시작하기) · [Wi-Fi](#wi-fi) · [조작법](docs/USAGE.ko.md) · [로컬 Codex 연동](docs/COMMANDS.ko.md) · [문제 해결](docs/USAGE.ko.md#문제-해결)
 
 ## 시작하기

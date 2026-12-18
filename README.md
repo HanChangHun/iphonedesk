@@ -10,6 +10,19 @@ Windows 11 x64 · iOS 27 or later · Developer Mode required
 
 iPhone Desk is on the left and the iPhone is on the right. The note and map are illustrations. [Watch the GIF](docs/demo.gif?raw=true) · [Still image](docs/overview.png)
 
+<details>
+<summary>Follow the demo in text</summary>
+
+1. With Notes open in iPhone Desk, drag up from the bottom center of the iPhone screen. Pause, then release to open the app switcher.
+2. Drag the cards to the right, then click the Maps card.
+3. Click the search field, type `서울숲` on your PC keyboard and pause briefly. Click **Seoul Forest** in the results.
+4. Drag the map down and to the left to see more of the area.
+5. Click **App Switcher** on the bottom toolbar, then click the Notes card to return to your note.
+
+[Mouse and keyboard controls](docs/USAGE.md#mouse-and-keyboard)
+
+</details>
+
 [Get started](#get-started) · [Wi-Fi](#wi-fi) · [Controls](docs/USAGE.md) · [Local Codex](docs/COMMANDS.md) · [Troubleshooting](docs/USAGE.md#troubleshooting)
 
 ## Get started
