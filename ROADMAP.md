@@ -8,11 +8,12 @@ The goal is to use an iPhone from Windows while leaving the PC available for oth
 
 The [Windows app](https://github.com/HanChangHun/iphonedesk/releases) connects over USB or paired Wi-Fi. It supports view-only sessions, mouse gestures, Windows keyboard input, optional clipboard sync, and local commands during a share you explicitly authorize. [Check the requirements](README.md#get-started) before trying it.
 
+[PR #5](https://github.com/HanChangHun/iphonedesk/pull/5) added offline version checks to `main` and resolved [issue #1](https://github.com/HanChangHun/iphonedesk/issues/1). After [source setup](docs/DEVELOPMENT.md#environment), run `.\.venv\Scripts\python.exe -B deskctl.py --version` with the phone unplugged. The 1.0.0 installer predates this change.
+
 ## Open for a first contribution
 
 | Area | Task | How to check it |
 | --- | --- | --- |
-| Command line | [Print the installed CLI version offline](https://github.com/HanChangHun/iphonedesk/issues/1) | Run a protocol test with the app closed. |
 | Accessibility | [Name the Ctrl+K draft field](https://github.com/HanChangHun/iphonedesk/issues/2) | Switch languages while the text stays intact. |
 | Documentation | [Write a text walkthrough of the demo](https://github.com/HanChangHun/iphonedesk/issues/3) | Follow the sequence with the animation hidden. |
 | Updates | [Cover the daily check’s skip conditions](https://github.com/HanChangHun/iphonedesk/issues/4) | Use a mocked clock and check when the updater starts. |

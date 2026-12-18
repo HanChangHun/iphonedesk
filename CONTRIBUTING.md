@@ -14,7 +14,30 @@ Browse [open good first issues](https://github.com/HanChangHun/iphonedesk/issues
 | Windows x64 and Python 3.13 | Exercise the simulated phone, UI, installer, or update tests. |
 | A compatible iPhone | Confirm a specific behavior on hardware using the [test checklist](docs/REVIEW.md). Start with Calculator and avoid sensitive information. |
 
-For a small fix, open a pull request directly. For a new feature or a change to pairing, input permissions, or update behavior, [start a discussion in an issue](https://github.com/HanChangHun/iphonedesk/issues/new/choose) so people can review the trade-offs first.
+## When to discuss a change first
+
+**Report suspected vulnerabilities [privately](https://github.com/HanChangHun/iphonedesk/security/advisories/new).** Keep the report and its details out of public issues and pull requests. See [SECURITY.md](SECURITY.md).
+
+You can submit a focused, low-risk fix directly. For a new feature or a sensitive change, discuss the scope with a maintainer in an existing issue or [open a proposal](https://github.com/HanChangHun/iphonedesk/issues/new/choose) before implementation. Link that discussion in the pull request.
+
+- **Device access** covers pairing, Wi-Fi discovery, lock and view-only safeguards, and permissions for input, screen capture, clipboard sync or local commands (CLI and MCP).
+- **Software delivery** covers dependency changes, installation, automatic updates, signature verification and the permissions of build or release workflows.
+
+For sensitive changes, explain who gains access, what the app will trust and how it should respond if permission is denied or verification fails.
+
+## What reviewers need
+
+Even a one-line change should identify a concrete problem and show how someone else can verify the result. Keep unrelated cleanup separate.
+
+| Change | What to include |
+| --- | --- |
+| Fix or feature | Describe what happened before and what happens now. Include a regression test or repeatable steps, the environment and the observed result. |
+| Test | Explain what failure it catches and give the command and result. |
+| Documentation or translation | Point to the step that was confusing or inaccurate. Name the page, example or link you checked and what you verified. |
+
+For example, the [offline version check](https://github.com/HanChangHun/iphonedesk/pull/5) tests the output and exit code of `deskctl --version` and verifies that the command sends no request to the phone.
+
+Distinguish simulated tests from hardware checks and mention what you could not verify.
 
 ## Run a test
 
@@ -36,11 +59,11 @@ For video changes, add `--soak` for a minute of synthetic frames. The [module ma
 
 ## Send a pull request
 
-1. Keep the change focused. Add a regression test for a bug, or explain how to reproduce it.
+1. Check [what reviewers need](#what-reviewers-need). Keep each pull request focused on one problem.
 2. Check `git status --short`. This project tracks new files selectively to protect personal data. If a new file is missing, run `git check-ignore -v -- PATH` and review a narrow exception in [the ignore rules](.gitignore).
 3. Stage only the intended files. Read `git diff --cached` and run `git diff --cached --check` before committing.
-4. Target `HanChangHun/iphonedesk:main`. Describe the user-visible effect, link the issue, and list the checks you ran. Distinguish simulated tests from a real USB or Wi-Fi session. A draft is welcome if you want feedback.
+4. Target `HanChangHun/iphonedesk:main` and fill out the [pull request template](.github/pull_request_template.md) in English or Korean. Use a draft if you need feedback or help with testing.
 
-Use fictional data for test fixtures and screenshots. Omit device names, addresses, identifiers, pairing records, clipboard text, personal captures, and signing material. Report security concerns [privately](https://github.com/HanChangHun/iphonedesk/security/advisories/new) as described in [SECURITY.md](SECURITY.md).
+Use fictional data for test fixtures and screenshots. Omit device names, addresses, identifiers, pairing records, clipboard text, personal captures, and signing material.
 
 Contributions are distributed under [GPL-3.0-or-later](LICENSE). Include only work you have the right to contribute and preserve third-party notices.
