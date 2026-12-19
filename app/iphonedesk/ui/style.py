@@ -156,6 +156,10 @@ QCheckBox:focus {color:#fefaff;}
 QPushButton#inspect {color:#c4a2fa;padding:6px 8px;font-size:12px;}
 QPushButton:focus {border:1px solid #bd92fa;}
 QLabel#description {color:#ccc5da;font-size:13px;}
+QLabel#pairValue, QLineEdit#pairName {color:#f6eeff;background:#302145;border:1px solid #63458d;border-radius:12px;padding:12px;font-size:17px;font-weight:600;}
+QLabel#pairValue[code="true"] {font-family:Consolas;font-size:32px;letter-spacing:4px;}
+QWidget#sheet QComboBox {background:#2a233b;border:1px solid #675388;color:#faf7ff;padding:0 8px;border-radius:8px;}
+QWidget#sheet QComboBox QAbstractItemView {background:#2a233b;color:#faf7ff;selection-background-color:#7240bd;}
 QWidget#intro {background:#251e34;border-radius:14px;}
 QLabel#step {color:#ded7ed;font-size:13px;}
 QLabel#number {color:#e0c3ff;font-weight:bold;font-size:12px;background:#47345f;border-radius:11px;}

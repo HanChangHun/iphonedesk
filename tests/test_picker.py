@@ -36,7 +36,7 @@ class PickerTests(InputWindowTestCase):
         finally:
             phones.blockSignals(False)
 
-    def test_first_use_is_a_refresh_only_until_a_phone_is_found(self):
+    def test_first_use_offers_explicit_wireless_setup_and_a_separate_usb_refresh(self):
         with patch.object(wireless, "registered", return_value=False):
             for lang in ("ko", "en"):
                 self.window.set_language(lang)
@@ -46,8 +46,10 @@ class PickerTests(InputWindowTestCase):
                 self.assertTrue(
                     self.window.picker.intro.testAttribute(Qt.WidgetAttribute.WA_StyledBackground)
                 )
-                self.assertIn("https://apps.microsoft.com/detail/", self.window.picker.intro.steps[0].text())
-                self.assertIn("USB", self.window.picker.intro.steps[1].text())
+                self.assertIn("https://apps.microsoft.com/detail/", self.window.picker.intro.usb_help.text())
+                self.assertIn("USB", self.window.picker.intro.usb_help.text())
+                self.assertIn(self.window.picker.pair_btn.text(), self.window.picker.intro.steps[2].text())
+                self.assertTrue(self.window.picker.pair_btn.isVisible())
                 self.assertTrue(
                     self.window.picker.connect_btn.isHidden() and self.window.picker.wifi_btn.isHidden()
                 )

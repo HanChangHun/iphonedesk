@@ -185,7 +185,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             rsd.product_version = "27"
             rsd.get_value.return_value = "Test\nPhone"
             await e.session(e.generation)
-            wifi.assert_called_once_with(digest, check=ANY)
+            wifi.assert_called_once_with(digest, check=ANY, prepare=ANY)
             stream.assert_awaited_once_with(rsd, e.generation, "27")
             self.assertEqual(names, [(digest, "Test Phone")])
 

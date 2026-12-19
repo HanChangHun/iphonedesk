@@ -21,6 +21,7 @@ APP_MODULES = (
     "iphonedesk.connection",
     "iphonedesk.device.clipboard",
     "iphonedesk.device.link",
+    "iphonedesk.device.pairing",
     "iphonedesk.device.picture",
     "iphonedesk.device.probe",
     "iphonedesk.device.wifi_address",

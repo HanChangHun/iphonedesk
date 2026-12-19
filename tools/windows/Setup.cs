@@ -235,8 +235,8 @@ internal sealed class Setup : Form
             complete=true;
             body.Text=T("설치를 마쳤습니다. 시작 메뉴에서 iPhone Desk를 열 수 있습니다.",
                 "Setup is complete. Find iPhone Desk in the Windows Start menu.");
-            detail.Text=T("먼저 USB로 연결하고 iPhone에서 이 컴퓨터를 신뢰하세요.",
-                "Connect by USB first and trust this computer on your iPhone.");
+            detail.Text=T("앱에서 무선 등록을 선택하거나 USB로 연결하세요.",
+                "Choose Wi-Fi setup in the app or connect by USB.");
             action.Text=T("앱 열기","Open app");
         };
         action.Click+=delegate

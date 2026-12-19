@@ -42,6 +42,8 @@ The development build can save local [recordings and diagnostic ZIPs](USAGE.md#r
 
 Use your own PC and a trusted network. [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) reduces some device protections. Minimizing the window leaves sharing active. End sharing before entering sensitive information. [Wi-Fi pairing](USAGE.md#wi-fi), [incoming clipboard sync](USAGE.md#clipboard) and [local commands](COMMANDS.md) have separate permissions.
 
+In the development build, [wireless setup](USAGE.md#pair-without-a-cable) advertises a new display name and host identifier for each attempt, along with the selected PC address to the local network for up to two minutes. Start it only on a trusted LAN. Enter the code only on your own iPhone. Check the device name before approving access on the PC. Approval saves a pairing record in the library’s local cache and adds that phone to the app’s Wi-Fi list and any existing device allowlist. Keep pairing files private. Cancelling on the PC after entering the code may leave a pairing on the iPhone. [Revoke it on the phone](USAGE.md#remove-a-phone) if needed.
+
 In **v1.0.0**, other programs in your Windows sign-in session can use enabled local commands. In v1.1.0 and later, compare the codes yourself and approve only the required access for one tool. Screen reads never extend the five-minute timeout. A requested image goes to the client. Keep CLI keys private. [Uninstall and revoke access](USAGE.md#uninstall-and-revoke-access) when you stop using this PC.
 
 ## 한국어
@@ -67,5 +69,7 @@ v1.1.0 이후 개발판은 배포 목록을 5개씩 나눠 최대 30개까지 �
 개발판의 [녹화와 진단](USAGE.ko.md#녹화와-진단) 기능은 PC에 파일을 저장합니다. 진단 ZIP에는 실제 화면 영상이 포함됩니다. 개인 화면이 들어간 파일은 이슈, PR, 공개 로그에 올리지 마세요. 영상을 공유하기 전에 전체 구간을 확인하세요.
 
 본인의 PC와 신뢰하는 네트워크를 사용하세요. [개발자 모드](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 켜면 기기의 일부 보안 보호 수준이 낮아집니다. 최소화해도 연결이 유지되므로 민감한 정보를 다루기 전에 공유를 끝내세요. [Wi-Fi 등록](USAGE.ko.md#wi-fi), [자동 복사](USAGE.ko.md#클립보드), [로컬 명령](COMMANDS.ko.md)은 각각 허용해야 합니다.
+
+개발판에서 [무선 등록](USAGE.ko.md#케이블-없이-등록하기)을 시작하면 매번 새로 만든 표시 이름과 호스트 식별자, 선택한 PC 주소를 최대 2분 동안 로컬 네트워크에 알립니다. 신뢰할 수 있는 네트워크에서만 진행하세요. 인증번호는 본인 iPhone에만 입력하고 PC에서 기기 이름을 확인한 뒤 승인하세요. 승인하면 라이브러리의 로컬 캐시에 페어링 기록이 저장되고 앱의 Wi-Fi 목록에 기기가 추가됩니다. 별도 허용 목록을 쓰고 있다면 그 목록에도 추가됩니다. 페어링 파일은 다른 사람과 공유하지 마세요. 번호 입력 후 PC에서 취소해도 iPhone에는 기록이 남을 수 있습니다. 필요하면 [iPhone에서 페어링을 해제하세요](USAGE.ko.md#목록에서-기기-빼기).
 
 **v1.0.0**에서 로컬 명령을 허용하면 같은 Windows 로그인 세션의 다른 프로그램도 접근할 수 있습니다. v1.1.0부터는 확인 번호를 직접 대조하고 도구 하나에 필요한 권한만 허용하세요. 화면을 조회해도 5분 제한은 연장되지 않습니다. 요청한 화면은 해당 클라이언트로 전달됩니다. CLI 키를 공유하지 마세요. 사용을 중단할 때는 [앱 삭제와 PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제) 절차를 확인하세요.

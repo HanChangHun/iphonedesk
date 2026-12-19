@@ -145,10 +145,80 @@ ENGLISH = {
     "창 작게 · 크게": "Smaller or larger window",
     "최근 30초 저장": "Save last 30 seconds",
     "첫 연결 준비": "Set up your iPhone",
+    "PC와 iPhone을 같은 네트워크에 연결하세요.": "Connect your PC and iPhone to the same network.",
+    "USB로 시작할 때는 Apple 기기 설치": "For USB, install Apple Devices",
+    "무선 등록을 누르고 iPhone에서 이 PC를 선택하세요.": "Choose Wi-Fi setup, then select this PC on your iPhone.",
+    "USB 찾기": "Find USB",
+    "찾는 중…": "Searching…",
+    "무선 등록": "Wi-Fi setup",
+    "케이블 없이 등록…": "Pair without a cable…",
+    "등록 시작": "Start pairing",
+    "등록 취소": "Cancel setup",
+    "이 기기 등록": "Add iPhone",
+    "무선 등록을 준비하고 있습니다.": "Preparing wireless pairing.",
+    "등록을 취소하고 있습니다.": "Cancelling wireless pairing.",
+    "iPhone 확인": "Confirm iPhone",
+    "iPhone에 인증번호 입력": "Enter on iPhone",
+    "PC의 네트워크 주소": "PC network address",
+    "iPhone과 같은 네트워크에 연결된 PC의 주소를 선택하세요.": "Choose the PC address on your iPhone’s network.",
+    "iOS 27 이상에서 개발자 모드를 켜고 PC와 같은 네트워크에 연결하세요. 개발자 메뉴가 보이지 않으면 USB로 시작하세요.": (
+        "Use iOS 27 or later, enable Developer Mode and join the same network as your PC. "
+        "If Developer settings are missing, start with USB."
+    ),
+    "신뢰하는 네트워크에서만 진행하세요. 이 PC가 최대 2분 동안 주변 기기에 표시되며 iPhone에서는 Mac으로 보일 수 있습니다.": (
+        "Use a trusted network. This PC will be discoverable for up to two minutes and may appear as a Mac on your iPhone."
+    ),
+    "번호를 입력하면 iPhone에 페어링 기록이 남을 수 있습니다. PC에서 승인하면 이 기기의 화면을 보고 조작할 수 있습니다.": (
+        "Your iPhone may keep a pairing after you enter the code. Approving on this PC lets you view "
+        "and control that iPhone."
+    ),
+    "처음 연결할 때 Apple 개발자 이미지를 내려받을 수 있습니다.": (
+        "The first connection may download an Apple developer image."
+    ),
+    "2분 안에 iPhone의 설정 → 개발자 → 페어링된 Mac(Paired Macs)에서 위 이름을 선택하고 페어링을 누르세요.": (
+        "Within two minutes, open Settings → Developer → Paired Macs on your iPhone. "
+        "Select the name above and tap Pair."
+    ),
+    "방금 선택한 iPhone에만 이 번호를 입력하세요. 직접 시작하지 않았다면 취소하세요.": (
+        "Enter this code only on your iPhone. Cancel if you did not start pairing."
+    ),
+    "번호를 입력한 iPhone이 맞으면 1분 안에 등록하세요. 이 PC에서 연결을 허용합니다. 화면 공유는 따로 시작합니다.": (
+        "If you entered the code on this iPhone, add it to this PC within one minute. Screen sharing stays off."
+    ),
+    "등록했습니다. iPhone을 선택하고 Wi-Fi 연결을 누르세요.": "Paired. Select your iPhone and choose Use Wi-Fi.",
+    "무선 등록이 이미 완료되었습니다. Wi-Fi 관리에서 확인하세요.": (
+        "Pairing had already finished. Check Manage Wi-Fi."
+    ),
+    "같은 공유기에 연결된 PC의 사설 IPv4 주소가 필요합니다. USB로도 등록할 수 있습니다.": (
+        "Use a private IPv4 network shared by your PC and iPhone. You can also pair by USB."
+    ),
+    "무선 등록을 시작하지 못했습니다. PC 네트워크와 방화벽 설정을 확인하세요.": (
+        "Couldn’t start wireless pairing. Check the network and firewall settings on the PC."
+    ),
+    "무선 등록 시간이 지났습니다. iPhone의 개발자 설정을 확인한 뒤 다시 시도하세요.": (
+        "Pairing timed out. Check Developer settings on your iPhone and try again."
+    ),
+    "무선 등록을 완료하지 못했습니다. iPhone에서 등록 상태를 확인하고 잠시 후 다시 시도하세요.": (
+        "Pairing failed. Check the pairing status on your iPhone and wait a moment before trying again."
+    ),
+    "iPhone 기기 정보를 확인하지 못해 등록하지 않았습니다.": "Couldn’t verify the iPhone. No registration was saved.",
+    "기존 페어링을 유지했습니다. iPhone에서 이번에 추가한 PC를 확인하고 기존 Wi-Fi 연결을 사용하거나 USB로 다시 등록하세요.": (
+        "Kept the existing pairing. Review the new entry on your iPhone. Use the existing Wi-Fi connection "
+        "or pair again over USB."
+    ),
+    "이 PC에 등록 정보를 저장하지 못했습니다. iPhone에서 페어링 상태를 확인하세요.": (
+        "Couldn’t save the pairing on this PC. Check the pairing status on your iPhone."
+    ),
+    "Wi-Fi 관리에서 무선 등록을 시작하거나 USB로 등록하세요.": "Start pairing in Manage Wi-Fi or pair by USB.",
+    "Wi-Fi로 개발자 이미지를 준비하지 못했습니다. 인터넷 연결을 확인하거나 USB로 한 번 연결하세요.": (
+        "Couldn’t prepare the developer image over Wi-Fi. Check your internet connection or connect once over USB."
+    ),
+    "선택한 iPhone이 바뀌어 연결을 중단했습니다.": "The selected iPhone changed. Connection stopped.",
+    "개발자 이미지를 준비했습니다. Wi-Fi로 다시 연결하고 있습니다.": "Developer image ready. Reconnecting over Wi-Fi.",
+    "케이블 없이 처음 등록하려면 기기 선택 화면에서 ⋯ → Wi-Fi 관리 → 케이블 없이 등록을 선택하세요.": (
+        "To pair wirelessly, choose ⋯ → Manage Wi-Fi → Pair without a cable on the device picker."
+    ),
     "iPhone 찾기": "Find iPhone",
-    "연결된 iPhone이 없습니다.": "No iPhone found.",
-    "Windows용 Apple 기기 설치": "Get Apple Devices for Windows",
-    "USB로 연결하고 iPhone에서 이 PC를 신뢰하세요.": "Connect by USB. Tap Trust on your unlocked iPhone.",
     "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요.": "Turn on Developer Mode in Settings → Privacy & Security.",
     "이미지를 읽을 수 없습니다.": "Couldn’t read the image.",
     "이미지가 너무 큽니다. 화면 일부를 복사해 주세요.": "This image is too large. Copy a smaller area.",
@@ -415,7 +485,6 @@ ENGLISH = {
     "iPhone에 연결하는 중입니다.": "Connecting to iPhone…",
     "개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.": "Check the developer image and reconnect the iPhone.",
     "Apple 개발자 이미지를 준비하고 있습니다.": "Preparing the Apple developer image…",
-    "iPhone을 USB로 연결하고 Wi-Fi 등록을 진행해 주세요.": "Connect your iPhone by USB to set up Wi-Fi.",
     "같은 네트워크에서 iPhone의 Wi-Fi와 잠금 해제를 확인해 주세요.": (
         "Unlock your iPhone and check that both devices are on the same network."
     ),
@@ -442,7 +511,6 @@ ENGLISH = {
     ),
     "등록한 iPhone과 달라서 Wi-Fi 연결을 중단했습니다.": "Wi-Fi stopped because the iPhone didn’t match the paired device.",
     "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.": "Turn on Developer Mode in Settings → Privacy & Security.",
-    "개발자 모드를 확인하고 USB로 한 번 연결한 뒤 다시 시도해 주세요.": "Check Developer Mode, connect once by USB and try again.",
     "등록한 기기 정보를 읽을 수 없습니다.": "Couldn’t read the list of trusted devices.",
     "이 PC에 등록된 iPhone 정보가 없습니다.": "No iPhone is registered on this PC.",
     "기기 허용 목록을 비울 수 없습니다.": "The list of trusted devices cannot be empty.",

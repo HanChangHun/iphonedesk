@@ -853,6 +853,7 @@ class Window(QWidget):
                 "입력 설정에서 로컬 명령을 켜고 확인 번호를 대조한 뒤 화면 열람이나 조작을 허용하세요. 5분간 입력이 없으면 꺼집니다.",
                 "암호 입력과 결제는 iPhone에서 직접 처리하세요.",
                 "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 기기 허브에는 이 PC가 Mac으로 표시될 수 있습니다.",
+                "케이블 없이 처음 등록하려면 기기 선택 화면에서 ⋯ → Wi-Fi 관리 → 케이블 없이 등록을 선택하세요.",
                 "화면만 보려면 연결 전에 보기 전용을 선택하세요. 조작하려면 공유를 끝내고 선택을 해제한 뒤 다시 연결하세요.",
                 "iPhone Desk  " + VERSION,
             ],
@@ -937,6 +938,8 @@ class Window(QWidget):
             if self.isMinimized():
                 if hasattr(self, "activity"):
                     self.activity.interrupt()
+                if self.engine.transport == "pair" and self.engine.enabled:
+                    self.deactivate()
                 self.view.home_timer.stop()
                 self.picker.pause_retries()
                 self.engine.set_minimized(True)
@@ -959,12 +962,17 @@ class Window(QWidget):
         if self.closing or not self.engine.enabled:
             return
         # Revoke input before returning to Windows, even inside a modal dialog.
+        pairing = self.engine.transport == "pair"
         self.engine.change(False)
+        if pairing:
+            self.picker.clear_pairing()
         generation = self.engine.generation
 
         def show_stopping():
             if generation == self.engine.generation and self.state in ("live", "loading"):
-                self.status("off", "화면 공유를 종료하는 중입니다.")
+                self.status(
+                    "off", "등록을 취소하고 있습니다." if pairing else "화면 공유를 종료하는 중입니다."
+                )
 
         if defer_ui:
             QTimer.singleShot(0, show_stopping)
@@ -982,6 +990,7 @@ class Window(QWidget):
             self.settings.setValue("geometry", self.saveGeometry())
             self.settings.sync()
         self.closing = True
+        self.picker.clear_pairing()
         self.activity.close()
         self.picker.stop_timers()
         if self.wts:

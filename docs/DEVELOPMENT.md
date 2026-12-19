@@ -25,7 +25,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 | Area | Tests |
 | --- | --- |
 | Desktop | [Window and input](../tests/test_desk.py), [device picker and view-only mode](../tests/test_picker.py), [taskbar](../tests/test_taskbar.py) |
-| Connections | [USB and CoreDevice](../tests/test_link.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py), [late replies and session changes](../tests/test_sessions.py) |
+| Connections | [USB and CoreDevice](../tests/test_link.py), [wireless pairing and image preparation](../tests/test_pairing.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py), [late replies and session changes](../tests/test_sessions.py) |
 | [Usage statistics and reports](CONNECTION_STATS.md) | [Reports and consent](../tests/test_diagnostics.py), [loopback delivery, revocation and aggregate storage](../tests/test_metrics.py) |
 | Sharing | [Input queue](../tests/test_inputs.py), [stream recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
 | Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py), [startup and portable controls](../tests/test_preferences.py) |
@@ -111,6 +111,8 @@ If multiple phones match, select one in the app and click **Check sharing**. The
 
 For a manual check, open [app/iPhoneDesk.cmd](../app/iPhoneDesk.cmd). Try a tap and a drag in a non-sensitive app, switch apps, and test the [city search](USAGE.md#your-first-click). Stop sharing and check the session count again. To test Wi-Fi separately, unplug USB, refresh the list and reconnect to the same phone.
 
+**Test first-time wireless pairing separately.** Use a test iPhone you own that has never paired with this PC. Leave existing pairings intact. With USB disconnected, [start pairing](USAGE.md#pair-without-a-cable), cancel before entering the code and check that the PC disappears from the list. Start again and complete pairing. Check that sharing stays off until you click **Use Wi-Fi**. After an iPhone restart, check developer image preparation and reconnection. Keep codes and real device details out of the report.
+
 ## Code
 
 | Location | Purpose |
@@ -142,6 +144,7 @@ For a manual check, open [app/iPhoneDesk.cmd](../app/iPhoneDesk.cmd). Try a tap 
 - [cli.py](../app/iphonedesk/commands/cli.py) implements CLI and MCP over stdio. Within the current Windows logon, [local_pipe.py](../app/iphonedesk/commands/local_pipe.py) verifies a signature over a fresh challenge, process ID, client mode and command body on every request. [control.py](../app/iphonedesk/commands/control.py) checks the approved client, grant, five-minute deadline, session, frame and one-use view before queuing an action. Tests use randomized pipe names and a fake phone.
 - [clipboard.py](../app/iphonedesk/device/clipboard.py) reads PC content on explicit commands and listens for new copies only while the selected phone permits it. It tracks the app’s own writes and checks the Windows clipboard sequence before replacing anything.
 - [link.py](../app/iphonedesk/device/link.py) manages the USB connection, display service, input and pasteboard.
+- [pairing.py](../app/iphonedesk/device/pairing.py) listens for one iPhone on the chosen private IPv4 address. It publishes the library’s record after code entry and PC approval, preserving existing records. A manual Wi-Fi connection can prepare a missing developer image once and verify the same phone again. Discovery, status checks and automatic retries skip installation.
 - [wifi_address.py](../app/iphonedesk/device/wifi_address.py) keeps optional local IPv4 addresses per phone. A unicast DNS-SD query runs alongside multicast discovery. It asks for one service on the selected subnet and checks the reply against the local pairing record. Tests cover missing replies, changed addresses, unrelated responders, cancellation and private settings.
 - [wireless.py](../app/iphonedesk/device/wireless.py) lists trusted USB phones and checks Bonjour advertisements against local registrations. Listing phones leaves saved addresses untouched and opens no tunnels. When several phones are registered, discovery retries missing phones within the same scan deadline. It checks the local route and device identity before starting a Wi-Fi session. It excludes the iPhone USB tether and never falls back to USB.
 

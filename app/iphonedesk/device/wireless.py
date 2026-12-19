@@ -1,4 +1,4 @@
-"""Explicit Wi-Fi pairing over trusted USB, then a local CoreDevice connection."""
+"""Wi-Fi discovery and verified CoreDevice connections. USB setup remains available."""
 
 import asyncio
 import contextlib
@@ -50,7 +50,8 @@ from iphonedesk.diagnostics import Code, Scan
 from support import STATE
 
 WIFI_TARGET = STATE / "wifi.sha256"
-SETUP_REQUIRED = "iPhone을 USB로 연결하고 Wi-Fi 등록을 진행해 주세요."
+SETUP_REQUIRED = "Wi-Fi 관리에서 무선 등록을 시작하거나 USB로 등록하세요."
+IMAGE_FAILED = "Wi-Fi로 개발자 이미지를 준비하지 못했습니다. 인터넷 연결을 확인하거나 USB로 한 번 연결하세요."
 NO_ROUTE = "같은 네트워크에서 iPhone의 Wi-Fi와 잠금 해제를 확인해 주세요."
 OFFLINE = "iPhone 잠금을 풀고 PC와 같은 네트워크에 연결하세요. 위쪽 메뉴의 Wi-Fi 관리에서 IP 주소로도 찾을 수 있습니다."
 PAIRING_MISSING = "무선 등록을 확인할 수 없습니다. USB로 다시 등록하세요."
@@ -483,10 +484,7 @@ async def discover(on_usb=None):
 
 
 @contextlib.asynccontextmanager
-async def connect(target=None, *, check=standalone):
-    """Select one pre-paired phone. Never substitute a USB or unrelated network device."""
-    check()
-    serial = selected_phone(target)
+async def _verified_tunnel(serial, check):
     async with contextlib.aclosing(addresses(serial)) as candidates:
         async for address in candidates:
             check()
@@ -511,13 +509,36 @@ async def connect(target=None, *, check=standalone):
                     raise NotReady(
                         "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.", code=Code.DEVELOPER_MODE
                     )
-                if DisplayService.SERVICE_NAME not in rsd.peer_info["Services"]:
-                    raise NotReady("개발자 모드를 확인하고 USB로 한 번 연결한 뒤 다시 시도해 주세요.")
                 await candidates.aclose()
                 check()
-                update_saved_address(serial, address[0], check=check)
-                yield rsd
+                yield rsd, address[0]
                 return
             finally:
                 await close_tunnel(conn)
     raise LinkLost(NO_ROUTE)
+
+
+@contextlib.asynccontextmanager
+async def connect(target=None, *, check=standalone, prepare=None):
+    """Only an explicit screen request can prepare an image. Inspection remains read-only."""
+    check()
+    serial = selected_phone(target)
+    for attempt in range(2):
+        check()
+        if attempt and selected_phone(target) != serial:
+            raise NotReady("선택한 iPhone이 바뀌어 연결을 중단했습니다.", code=Code.IDENTITY)
+        async with _verified_tunnel(serial, check) as (rsd, host):
+            check()
+            if DisplayService.SERVICE_NAME in rsd.peer_info["Services"]:
+                update_saved_address(serial, host, check=check)
+                check()
+                yield rsd
+                return
+            if attempt:
+                raise NotReady(IMAGE_FAILED)
+            if not target or prepare is None:
+                raise NotReady("개발자 화면 서비스가 열려 있지 않아 상태를 확인할 수 없습니다.")
+            await prepare(rsd)
+        # Re-read services only on a fresh authenticated tunnel to the same phone.
+        check()
+        await asyncio.sleep(1)

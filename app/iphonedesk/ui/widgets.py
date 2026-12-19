@@ -264,23 +264,28 @@ class SetupSteps(QWidget):
             label.setObjectName("step")
             label.setWordWrap(True)
             label.setMinimumHeight(22)
-            label.setTextFormat(Qt.TextFormat.RichText if n == 1 else Qt.TextFormat.PlainText)
-            if n == 1:
-                label.setOpenExternalLinks(True)
-                label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            label.setTextFormat(Qt.TextFormat.PlainText)
             step_row.addWidget(label, 1)
             first.addLayout(step_row)
             self.steps.append(label)
+        self.usb_help = QLabel()
+        self.usb_help.setTextFormat(Qt.TextFormat.RichText)
+        self.usb_help.setOpenExternalLinks(True)
+        self.usb_help.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.usb_help.setWordWrap(True)
+        self.usb_help.setObjectName("step")
+        first.addWidget(self.usb_help)
 
     def update_labels(self, ui):
         # Only the bundled Store URL is a link. All phone-provided text stays plain.
-        self.steps[0].setText(
+        self.steps[0].setText(ui("PC와 iPhone을 같은 네트워크에 연결하세요."))
+        self.steps[1].setText(ui("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
+        self.steps[2].setText(ui("무선 등록을 누르고 iPhone에서 이 PC를 선택하세요."))
+        self.usb_help.setText(
             '<a style="color:#d9bcff" href="https://apps.microsoft.com/detail/9np83lwlpz9k">'
-            + ui("Windows용 Apple 기기 설치")
+            + ui("USB로 시작할 때는 Apple 기기 설치")
             + "</a>"
         )
-        self.steps[1].setText(ui("USB로 연결하고 iPhone에서 이 PC를 신뢰하세요."))
-        self.steps[2].setText(ui("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
 
 
 class ViewOnlyCheck(QCheckBox):

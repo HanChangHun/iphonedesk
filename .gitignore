@@ -53,6 +53,7 @@
 !/app/iphonedesk/device/__init__.py
 !/app/iphonedesk/device/clipboard.py
 !/app/iphonedesk/device/link.py
+!/app/iphonedesk/device/pairing.py
 !/app/iphonedesk/device/picture.py
 !/app/iphonedesk/device/probe.py
 !/app/iphonedesk/device/wifi_address.py
@@ -96,6 +97,7 @@
 !/tests/test_link.py
 !/tests/test_media_ui.py
 !/tests/test_metrics.py
+!/tests/test_pairing.py
 !/tests/test_picker.py
 !/tests/test_picture.py
 !/tests/test_sessions.py

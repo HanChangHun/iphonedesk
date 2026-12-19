@@ -2,7 +2,7 @@
 
 [Start here](../README.md) · [한국어](USAGE.ko.md) · [Troubleshooting](#troubleshooting)
 
-For your first connection, unlock your iPhone and plug in a USB data cable. Close any other screen sharing sessions first.
+Unlock your iPhone and close any other screen sharing sessions first. **v1.1.0** uses a USB data cable for the first connection. In the development build you can also [pair without a cable](#pair-without-a-cable).
 
 ## Language
 
@@ -16,7 +16,7 @@ Select the phone by name under **Choose an iPhone**. A single authorized phone i
 
 - Each phone appears once, even when both USB and Wi-Fi are available. The current IP address appears under the name when Wi-Fi is available. A four-character code distinguishes phones with the same name.
 - Click the refresh arrow or press `F5` to update the list. If the selected phone disappears, the app waits for you to choose again.
-- To add another phone, connect it over USB and trust this PC on the iPhone. If **Add iPhone to this PC** appears after you select the device, confirm that it is yours before adding it. Register each phone for Wi-Fi separately.
+- Register each phone for Wi-Fi separately. When adding a phone over USB, trust this PC on the iPhone. If **Add iPhone to this PC** appears after you select the device, confirm that it is yours before adding it.
 
 ## View only
 
@@ -26,13 +26,26 @@ The checkbox stays selected for the next connection. To regain control, stop sha
 
 ## Wi-Fi
 
-[Register once](../README.md#wi-fi) with an iPhone that trusts this PC over USB. After that, click **Use Wi-Fi** on the same network. An Ethernet PC and Wi-Fi iPhone work together if they share a subnet and can reach each other.
+[Register over USB](../README.md#wi-fi) or follow the wireless setup below. Select your iPhone and click **Use Wi-Fi**. An Ethernet PC and Wi-Fi iPhone work together if they share a subnet and can reach each other.
 
 - **Saved · No Wi-Fi reply** means the picker has no verified route right now. Unlock the iPhone and check that both devices use the same router. When the selected phone is unreachable, the picker tries up to four more times. Click **Find iPhone again** or press `F5` for a fresh search.
 - With USB available, click **Retry Wi-Fi**. Choose **Use Wi-Fi** once an address appears. A warning about an earlier session is separate from the available connections. **Check sharing** asks the phone for its current status.
 - To change connections, choose **⋯ → Stop sharing** and select the other option. The app never switches to another transport or another phone on its own.
 - Hover over the purple dot in the title bar to see the connection type and start time.
-- To renew the pairing, plug in the phone and choose **⋯ → Manage Wi-Fi → Pair again over USB** on the connection screen. After restarting iOS, connect over USB first if the developer image needs to be mounted again.
+- To renew the pairing, plug in the phone and choose **⋯ → Manage Wi-Fi → Pair again over USB** on the connection screen. In v1.1.0, connect over USB first if the developer image needs to be mounted again after a restart.
+
+### Pair without a cable
+
+**Experimental in the development build after v1.1.0.** Use your own PC and an iPhone running iOS 27 or later on the same trusted network. The PC needs a private IPv4 address. Leave your Bluetooth settings as they are.
+
+1. On your iPhone, enable **Settings → Privacy & Security → Developer Mode**, restart and confirm. Skip this step if it is already on. If Developer settings are missing, [start with USB](../README.md#get-started).
+2. On your PC, click **Wi-Fi setup**. If you see a device list, choose **⋯ → Manage Wi-Fi → Pair without a cable…**. If several addresses appear, choose the **PC address** on your iPhone’s network. Click **Start pairing**.
+3. Within two minutes, open **Settings → Developer → Paired Macs** on your iPhone. Under **Other Devices**, select **iPhone Desk** with the same four characters shown on the PC. It may appear as a Mac. Tap **Pair** and enter the six digits from the PC only on that iPhone.
+4. Check the iPhone name on the PC and click **Add iPhone** within one minute. To start sharing, select that phone in the list and click **Use Wi-Fi**.
+
+Minimizing the window or locking Windows cancels setup before the PC finishes saving. If it just finished, the device picker confirms this when you return. Once you enter the code, the iPhone may remember the pairing even if you cancel on the PC. [Unpair on the iPhone](#remove-a-phone) if you paired by mistake.
+
+On first use or after restarting iOS, the app can prepare the Apple developer image over Wi-Fi. This may require internet access. If the PC does not appear, check whether you are on a guest network. Use USB if pairing or image preparation keeps failing.
 
 ### Find a paired phone by IP address
 

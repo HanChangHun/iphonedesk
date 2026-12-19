@@ -7,7 +7,7 @@ import time
 from pymobiledevice3.services.cryptexd import CryptexdService
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 
-from iphonedesk.device import wireless
+from iphonedesk.device import pairing, wireless
 from iphonedesk.device.link import (
     DisplayService,
     NotReady,
@@ -59,6 +59,8 @@ class ConnectionAttempt:
                 return "iPhone을 추가했습니다. 연결 방식을 선택하세요."
             elif self.transport == "register":
                 return await self.register()
+            elif self.transport == "pair":
+                return await self.pair()
             elif self.transport == "wifi":
                 await self.wifi()
             elif self.transport == "usb":
@@ -107,9 +109,50 @@ class ConnectionAttempt:
             self.engine.verified_name.emit(self.target, name)
         return "등록했습니다. 이제 Wi-Fi로 연결할 수 있습니다."
 
+    async def pair(self):
+        def notify(step, value):
+            self.check()
+            # The transient code must never enter status history or a diagnostic report.
+            self.engine.pairing_step.emit(self.generation, step, value)
+
+        async def confirm(name):
+            self.check()
+            await self.engine.review_pairing(self.generation, name)
+            self.check()
+
+        def commit(keep):
+            if not self.engine.commit_pairing(self.generation, keep):
+                raise _Superseded
+
+        self.loading("무선 등록을 준비하고 있습니다.")
+        digest, name = await pairing.register(self.address, notify, confirm, check=self.check, commit=commit)
+        if self.engine.current(self.generation):
+            self.engine.paired.emit(self.generation, digest, name)
+        return "등록했습니다. iPhone을 선택하고 Wi-Fi 연결을 누르세요."
+
+    async def prepare_image(self, rsd):
+        self.check()
+        if self.retry or await asyncio.wait_for(CryptexdService(rsd)._installed_ddi(), 10) is not None:
+            raise NotReady("개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.")
+        self.loading("Apple 개발자 이미지를 준비하고 있습니다.")
+        self.engine.connection_stage(self.generation, Stage.IMAGE)
+        await asyncio.wait_for(auto_mount(rsd, replace=False), 60)
+        self.check()
+
+    async def prepare_wifi_image(self, rsd):
+        try:
+            await self.prepare_image(rsd)
+        except _Superseded:
+            raise
+        except Exception:  # noqa: BLE001 - never display library diagnostics or network addresses
+            raise NotReady(wireless.IMAGE_FAILED) from None
+        self.loading("개발자 이미지를 준비했습니다. Wi-Fi로 다시 연결하고 있습니다.")
+        self.engine.connection_stage(self.generation, Stage.TUNNEL)
+
     async def wifi(self):
         self.loading("선택한 iPhone의 Wi-Fi 연결을 확인하고 있습니다.")
-        async with wireless.connect(self.target, check=self.check) as rsd:
+        prepare = self.prepare_wifi_image if self.target and not self.retry else None
+        async with wireless.connect(self.target, check=self.check, prepare=prepare) as rsd:
             self.check()
             # A label is optional. Identity comes from the authenticated tunnel.
             if self.target:
@@ -140,12 +183,9 @@ class ConnectionAttempt:
                 if DisplayService.SERVICE_NAME in rsd.peer_info["Services"]:
                     await self.engine.stream(rsd, self.generation, version)
                     return
-                if self.retry or attempt or await CryptexdService(rsd)._installed_ddi() is not None:
+                if attempt:
                     raise NotReady("개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.")
-                self.loading("Apple 개발자 이미지를 준비하고 있습니다.")
-                self.engine.connection_stage(self.generation, Stage.IMAGE)
-                await asyncio.wait_for(auto_mount(rsd, replace=False), 60)
-                self.check()
+                await self.prepare_image(rsd)
                 await asyncio.sleep(1)
             finally:
                 await close_tunnel(conn)

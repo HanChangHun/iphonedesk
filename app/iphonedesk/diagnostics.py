@@ -58,7 +58,13 @@ class Attempt:
     stage: Stage
 
 
-START = {"usb": Stage.FIND, "wifi": Stage.CHECK, "register": Stage.REGISTER, "allow": Stage.ADD}
+START = {
+    "usb": Stage.FIND,
+    "wifi": Stage.CHECK,
+    "register": Stage.REGISTER,
+    "pair": Stage.REGISTER,
+    "allow": Stage.ADD,
+}
 
 
 class ConnectionLog:

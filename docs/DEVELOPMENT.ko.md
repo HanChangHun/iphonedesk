@@ -25,7 +25,7 @@ Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소
 | 검사 대상 | 테스트 |
 | --- | --- |
 | Windows 화면 | [창과 입력](../tests/test_desk.py), [기기 선택과 보기 전용](../tests/test_picker.py), [작업 표시줄](../tests/test_taskbar.py) |
-| 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py), [늦은 응답과 연결 변경](../tests/test_sessions.py) |
+| 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [무선 등록과 이미지 준비](../tests/test_pairing.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py), [늦은 응답과 연결 변경](../tests/test_sessions.py) |
 | [사용 통계와 연결 진단](CONNECTION_STATS.ko.md) | [연결 진단 요약과 동의 화면](../tests/test_diagnostics.py), [이 PC 안에서 전송·철회·집계 검사](../tests/test_metrics.py) |
 | 화면 공유 | [입력 대기열](../tests/test_inputs.py), [영상 복구](../tests/test_stability.py), [화질](../tests/test_picture.py), [클립보드 전송](../tests/test_clipboard.py), [로컬 명령](../tests/test_commands.py) |
 | 배포 | [설치와 배포 파일 구성](../tests/test_setup.py), [업데이트](../tests/test_updates.py), [시작 설정과 포터블 메뉴](../tests/test_preferences.py) |
@@ -111,6 +111,8 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 
 직접 확인하려면 [app/iPhoneDesk.cmd](../app/iPhoneDesk.cmd)를 실행하세요. 민감한 정보가 없는 앱에서 클릭과 드래그를 확인하고, 다른 앱으로 전환해 [도시 검색](USAGE.ko.md#처음-조작해-보기)을 시도하세요. 공유를 종료한 뒤 세션 수를 다시 확인하세요. 무선 연결만 시험하려면 USB를 빼고 목록을 새로고침한 뒤 같은 iPhone에 다시 연결하세요.
 
+**무선 첫 등록은 별도로 확인하세요.** 기존 페어링을 지우지 말고 이 PC에 등록한 적 없는 본인 소유의 테스트용 iPhone을 사용하세요. USB를 뺀 상태로 [무선 등록](USAGE.ko.md#케이블-없이-등록하기)을 시작하세요. 번호 입력 전에 취소한 뒤 PC가 검색 목록에서 사라지는지 확인하세요. 다시 시작해 등록을 마치고 **Wi-Fi 연결**을 누르기 전까지 화면 공유가 시작되지 않는지 확인하세요. 재시동 뒤 개발자 이미지 준비와 재연결도 확인하세요. 인증번호나 실제 기기 정보는 보고서에 넣지 마세요.
+
 ## 코드 구성
 
 | 위치 | 역할 |
@@ -142,6 +144,7 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 - [cli.py](../app/iphonedesk/commands/cli.py)는 CLI와 표준 입출력 기반 MCP를 제공합니다. [local_pipe.py](../app/iphonedesk/commands/local_pipe.py)는 현재 로그인 세션 안에서 새 난수, 프로세스 ID, 클라이언트 종류와 요청 본문에 대한 서명을 매번 확인합니다. [control.py](../app/iphonedesk/commands/control.py)는 사용자가 승인한 도구와 권한, 5분 제한, 공유 상태, 영상과 일회용 화면 ID를 검사합니다. 조작은 기존 입력 대기열을 거칩니다. 테스트에는 임의의 파이프 이름과 모의 기기를 사용합니다.
 - [clipboard.py](../app/iphonedesk/device/clipboard.py)는 사용자가 복사나 붙여넣기를 실행할 때 PC 클립보드를 읽고, 자동 복사를 켠 기기의 새 복사 알림을 처리합니다. PC 입력 중 앱이 바꾼 내용은 건너뛰고, Windows 클립보드가 전송 도중 바뀌면 덮어쓰지 않습니다.
 - [link.py](../app/iphonedesk/device/link.py)는 USB 연결, 화면 공유, 입력과 클립보드 전송을 담당합니다.
+- [pairing.py](../app/iphonedesk/device/pairing.py)는 선택한 사설 IPv4 주소에서 iPhone 한 대의 요청을 기다립니다. 인증번호 입력과 PC 승인이 끝나면 라이브러리의 페어링 기록을 기존 기록과 겹치지 않게 저장합니다. 사용자가 직접 Wi-Fi 연결을 시작할 때만 필요한 개발자 이미지 준비를 한 번 시도하고 같은 기기를 다시 확인합니다. 검색, 상태 확인, 자동 재연결에서는 설치하지 않습니다.
 - [wifi_address.py](../app/iphonedesk/device/wifi_address.py)는 사용자가 지정한 사설 IPv4 주소를 기기별로 저장합니다. 멀티캐스트 자동 검색과 함께 저장한 주소에 DNS-SD 질의를 보내고, 응답을 페어링 기록과 대조합니다. 응답 누락, 주소 변경, 다른 기기의 응답, 검색 취소, 설정 분리를 검사합니다.
 - [wireless.py](../app/iphonedesk/device/wireless.py)는 USB로 신뢰한 iPhone과 무선으로 등록한 기기를 찾습니다. 목록을 조회할 때는 저장한 주소를 바꾸거나 터널을 열지 않습니다. 여러 대를 등록한 경우 검색 제한 시간 안에서 응답하지 않은 기기를 다시 찾습니다. Wi-Fi로 연결할 때는 Bonjour 응답과 네트워크 경로, 기기 식별자를 확인합니다. USB 테더링을 제외하며 USB로 자동 전환하지 않습니다.
 
