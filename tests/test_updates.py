@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import time
 import unittest
 from pathlib import Path
@@ -11,10 +12,35 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from iphonedesk import updates as u
+from iphonedesk.ui.language import Language
 from tools import sign_release as publisher
+
+
+def verify_as_100(public, data, signature, expected):
+    """Frozen v1.0.0:updates.py contract (416a502), with an injected disposable public key.
+
+    Keep the URL, fields and limits independent of the current updater and signer.
+    """
+    if not 0 < len(data) <= 4096 or len(signature) != 64:
+        raise ValueError("Invalid update envelope")
+    Ed25519PublicKey.from_public_bytes(public).verify(signature, data)
+    item = json.loads(data)
+    if not isinstance(item, dict) or set(item) != {"version", "url", "size", "sha256"}:
+        raise ValueError("Unexpected fields")
+    url = f"https://github.com/HanChangHun/iphonedesk/releases/download/v{expected}/iPhoneDesk-{expected}-Setup-x64.exe"
+    if (
+        item["version"] != expected
+        or item["url"] != url
+        or type(item["size"]) is not int
+        or not 0 < item["size"] <= 64 * 1024 * 1024
+        or not isinstance(item["sha256"], str)
+        or not re.fullmatch("[a-f0-9]{64}", item["sha256"])
+    ):
+        raise ValueError("Release mismatch")
+    return item
 
 
 class ReleaseTests(unittest.TestCase):
@@ -110,6 +136,32 @@ class ReleaseTests(unittest.TestCase):
         ):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 u.GitHubRedirect().redirect_request(None, None, 302, None, None, url)
+
+    def test_short_pages_keep_the_same_window_and_find_stable_behind_previews(self):
+        preview = {"tag_name": "v1.0.1-rc.1", "draft": False, "prerelease": True, "body": "x" * 20000}
+        stable = {"tag_name": "v1.0.0", "draft": False, "prerelease": False}
+        listing = [preview] * 29 + [stable]
+        self.assertGreater(len(json.dumps(listing)), 512 * 1024)
+        self.assertIn("per_page=5", u.LIST)
+        for i in range(6):
+            url = u.LIST if not i else f"{u.LIST}&page={i + 1}"
+            self.urls[url] = json.dumps(listing[i * 5 : i * 5 + 5]).encode()
+        get = Mock(side_effect=self.get)
+        entries = u.releases(get)
+        self.assertEqual(get.call_count, 6)
+        self.assertTrue(all(call.args[1] == 512 * 1024 for call in get.call_args_list))
+        self.assertEqual(u.next_version(entries, "0.9.9"), "1.0.0")
+        self.assertEqual(u.next_version(entries, "1.0.0-rc.9"), "1.0.1-rc.1")
+        with (
+            patch.object(u, "stage", side_effect=AssertionError),
+            patch.object(u, "highest", side_effect=AssertionError),
+        ):
+            self.assertEqual(u.available("0.9.9", self.get), "1.0.0")
+        for invalid in (b"{}", b"null", json.dumps(listing[:6]).encode()):
+            self.urls[u.LIST + "&page=2"] = invalid
+            with self.assertRaises(ValueError):
+                u.check("0.9.9", self.dir, self.get)
+            self.assertFalse(self.dir.exists())
 
     def test_signed_metadata_bound_to_exact_project_version_and_size(self):
         self.assertEqual(u.verify(self.raw, self.sig, self.new).size, len(self.data))
@@ -347,6 +399,61 @@ class ProofTests(unittest.TestCase):
         with self.assertRaises(InvalidSignature):
             u.pending("1.0.0", self.cache)
 
+    def test_100_handoff_retires_only_a_signed_consumed_marker(self):
+        self.cache.mkdir()
+        marker = self.cache / "pending.json"
+        staged = self.cache / u.STAGED_FILE
+        staged.write_bytes(self.urls[self.url])
+        entry = {
+            "version": self.version,
+            "manifest": u.encode(self.data),
+            "signature": u.encode(self.urls[u.asset(self.version, "update.sig")]),
+        }
+        old = json.dumps(entry).encode("ascii")
+        marker.write_bytes(old)
+        with patch.object(u.subprocess, "Popen") as start:
+            with self.assertRaises(ValueError):
+                u.launch("1.0.0", self.cache, self.cache.parent)
+            self.assertEqual(marker.read_bytes(), old)
+            self.assertFalse(u.launch(self.version, self.cache, self.cache.parent))
+            self.assertFalse(marker.exists())
+            self.assertFalse(u.launch(self.version, self.cache, self.cache.parent))
+            start.assert_not_called()
+        self.assertEqual(staged.read_bytes(), self.urls[self.url])
+        history = self.cache / "highest.json"
+        history.write_bytes(old)
+        with self.assertRaises(ValueError):
+            u.highest(self.cache)
+        self.assertEqual(history.read_bytes(), old)
+        marker.write_bytes(u.canonical(entry | {"signature": u.encode(bytes(64))}))
+        with self.assertRaises(InvalidSignature):
+            u.pending(self.version, self.cache)
+        self.assertTrue(marker.exists())
+        u.remove_consumed_marker(marker, old)
+        self.assertTrue(marker.exists())
+
+    def test_expiry_and_wrong_clock_have_distinct_manual_messages(self):
+        obj = Mock(portable=False, busy=False, generation=0, ready="", requested=False)
+        obj.window.closing = False
+        obj.finished.emit.side_effect = lambda *args: u.Updates.complete(obj, *args)
+        for now, hint in (
+            (self.now + u.PROOF_LIFETIME, "만료"),
+            (self.now - u.CLOCK_SKEW - 1, "날짜와 시간"),
+        ):
+            u.time.time.return_value = now
+            with (
+                patch.object(u, "check", side_effect=lambda: u.stage(self.version, self.cache, self.get)),
+                patch.object(u.threading, "Thread", side_effect=lambda **kw: Mock(start=kw["target"])),
+            ):
+                u.Updates.start(obj, manual=False)
+                obj.window.toast.assert_not_called()
+                u.Updates.start(obj, manual=True)
+            message = obj.window.toast.call_args.args[0]
+            self.assertIn(hint, message)
+            self.assertNotEqual(Language("en")(message), message)
+            obj.window.toast.reset_mock()
+            self.assertFalse(obj.ready or obj.requested or self.cache.exists())
+
     def test_reject_omitted_older_replaced_or_wrong_generation_releases(self):
         first = self.delegate(1)
         self.release("1.0.2", first)
@@ -486,6 +593,40 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(list(self.local.parent.iterdir()), [self.local])
         self.assertEqual(publisher.recover(self.base / "verified.idkey").public, self.pin)
 
+    def test_two_backups_are_verified_before_protecting_the_local_key(self):
+        second = self.base / "second.idkey"
+        with self.assertRaises(ValueError):
+            publisher.protect(self.backup, backup_copy=self.backup)
+        second.write_bytes(b"keep")
+        with self.assertRaises(FileExistsError):
+            publisher.protect(self.backup, backup_copy=second)
+        self.assertEqual(second.read_bytes(), b"keep")
+        self.assertFalse(self.backup.exists())
+        self.assertEqual(self.local.read_bytes(), self.original)
+        publisher.prompt.assert_not_called()
+        copy = self.base / "copy.idkey"
+        with patch.object(
+            publisher.sys,
+            "argv",
+            ["sign_release.py", "--protect", str(self.backup), "--backup-copy", str(copy)],
+        ):
+            publisher.main()
+        self.assertEqual(copy.read_bytes(), self.backup.read_bytes())
+        self.assertEqual(publisher.recover(copy).public, self.pin)
+        self.assertEqual(publisher.read_local(self.local).public, self.pin)
+
+    def test_second_backup_read_failure_leaves_the_original_key_and_first_backup_intact(self):
+        second = self.base / "copy.idkey"
+        read = publisher.read_backup
+
+        def damaged(path):
+            return b"damaged" if path == second else read(path)
+
+        with patch.object(publisher, "read_backup", side_effect=damaged), self.assertRaises(ValueError):
+            publisher.protect(self.backup, backup_copy=second)
+        self.assertEqual(self.local.read_bytes(), self.original)
+        self.assertEqual(publisher.recover(self.backup).public, self.pin)
+
     def test_refuse_backup_in_checkout_key_folder_or_unintended_file(self):
         publisher.ROOT.mkdir()
         for path in (publisher.ROOT / "test.idkey", self.local.with_suffix(".idkey"), self.base / "test.txt"):
@@ -529,8 +670,14 @@ class PublisherTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 publisher.sign(self.base)
             manifest = (self.base / "update.json").read_bytes()
-            self.assertEqual(set(json.loads(manifest)), {"version", "url", "size", "sha256"})
-            self.temporary.public_key().verify((self.base / "update.sig").read_bytes(), manifest)
+            old = verify_as_100(
+                self.temporary.public_key().public_bytes_raw(),
+                manifest,
+                (self.base / "update.sig").read_bytes(),
+                "1.0.1",
+            )
+            self.assertEqual(old["size"], (self.base / name).stat().st_size)
+            self.assertEqual(old["sha256"], hashlib.sha256((self.base / name).read_bytes()).hexdigest())
             proof = u.verify_proof((self.base / u.PROOF_FILE).read_bytes(), manifest)
             self.assertEqual(proof["generation"], 2)
             u.stage(
@@ -549,8 +696,16 @@ class PublisherTests(unittest.TestCase):
         with (
             patch.object(publisher, "read_local", side_effect=AssertionError),
             patch.object(u.subprocess, "Popen") as run,
+            patch("builtins.print") as report,
         ):
             self.assertEqual(publisher.verify_installer(setup).version, "1.0.1")
+            expiry = json.loads((self.base / u.PROOF_FILE).read_bytes())["expires"]
+            report.assert_called_with(
+                "Release key generation",
+                0,
+                "proof expires",
+                time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(expiry)),
+            )
             for name in (setup.name, "update.json", "update.sig", u.PROOF_FILE, "SHA256SUMS.txt"):
                 file = self.base / name
                 data = file.read_bytes()

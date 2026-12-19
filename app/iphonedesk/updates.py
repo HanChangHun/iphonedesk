@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+import pywintypes
 import win32con
 import win32file
 from cryptography.exceptions import InvalidSignature
@@ -26,7 +27,9 @@ from iphonedesk.update_key import PUBLIC_KEY
 from support import INSTALL, ROOT, STATE, VERSION
 
 PROJECT = "HanChangHun/iphonedesk"
-LIST = f"https://api.github.com/repos/{PROJECT}/releases?per_page=30"
+PAGE_SIZE = 5
+LIST = f"https://api.github.com/repos/{PROJECT}/releases?per_page={PAGE_SIZE}"
+LIST_LIMIT = 512 * 1024
 HOSTS = {
     "api.github.com",
     "github.com",
@@ -73,6 +76,14 @@ class Download:
     url: str
     size: int
     sha256: str
+
+
+class ExpiredProof(ValueError):
+    """A correctly signed update has reached the end of its lifetime."""
+
+
+class FutureProof(ValueError):
+    """The local clock is earlier than the signed validity window."""
 
 
 def verify(data, signature, expected):
@@ -151,8 +162,12 @@ def verify_proof(raw, data, *, historical=False):
     if type(start) is not int or type(end) is not int or not 0 < start < end <= start + PROOF_LIFETIME:
         raise ValueError("Invalid release lifetime")
     # A previous signed record can establish a floor after its expiry. It can never authorize a launch.
-    if not historical and not start - CLOCK_SKEW <= time.time() < end:
-        raise ValueError("Release proof expired or not yet valid")
+    if not historical:
+        now = time.time()
+        if now >= end:
+            raise ExpiredProof("Release proof expired")
+        if now < start - CLOCK_SKEW:
+            raise FutureProof("Release proof not yet valid")
     return proof
 
 
@@ -181,6 +196,20 @@ def fetch(url, limit):
         if not block or len(block) > limit:
             raise ValueError("Empty or oversized update")
         return block
+
+
+def releases(get):
+    """Keep the original 30-release window even when previews fill the first page."""
+    entries = []
+    for page in range(1, 30 // PAGE_SIZE + 1):
+        url = LIST if page == 1 else f"{LIST}&page={page}"
+        batch = json.loads(get(url, LIST_LIMIT))
+        if not isinstance(batch, list) or len(batch) > PAGE_SIZE:
+            raise ValueError("Invalid release page")
+        entries.extend(batch)
+        if len(batch) < PAGE_SIZE:
+            break
+    return entries
 
 
 def next_version(entries, current):
@@ -216,10 +245,33 @@ def regular(path):
     )
 
 
-def read_record(marker):
+def remove_consumed_marker(marker, raw):
+    """Only remove the exact old record. A concurrent download may have replaced it."""
+    try:
+        handle = win32file.CreateFile(
+            str(marker),
+            win32con.GENERIC_READ | win32con.DELETE,
+            0,
+            None,
+            win32con.OPEN_EXISTING,
+            win32file.FILE_FLAG_OPEN_REPARSE_POINT,
+            None,
+        )
+        try:
+            if win32file.ReadFile(handle, len(raw) + 1)[1] == raw:
+                win32file.SetFileInformationByHandle(handle, win32file.FileDispositionInfo, True)
+        finally:
+            handle.Close()
+    except pywintypes.error:
+        # A busy or read-only cache must not impede the installed application.
+        pass
+
+
+def read_record(marker, *, installed_version=None):
     if not regular(marker) or not marker.is_file() or marker.stat().st_size > 12288:
         raise ValueError("Invalid update record")
-    entry = json.loads(marker.read_bytes())
+    raw = marker.read_bytes()
+    entry = json.loads(raw)
     if (
         not isinstance(entry, dict)
         or not all(isinstance(v, str) for v in entry.values())
@@ -228,6 +280,18 @@ def read_record(marker):
         raise ValueError("Invalid pending update")
     required = {"manifest", "signature", "version"}
     if order(entry["version"]) > order(LAST_LEGACY):
+        # A 1.0.0 client cannot write a proof when staging its first upgrade.
+        # Retire its signed marker only after the new version is running. Never
+        # use a proofless entry to authorize a newer version or establish history.
+        if (
+            installed_version is not None
+            and marker.name == "pending.json"
+            and set(entry) == required
+            and order(entry["version"]) <= order(installed_version)
+        ):
+            verify(decode(entry["manifest"]), decode(entry["signature"], 64), entry["version"])
+            remove_consumed_marker(marker, raw)
+            return None
         required.add("proof")
     if set(entry) != required:
         raise ValueError("Missing or unexpected update fields")
@@ -275,7 +339,9 @@ def pending(current, folder):
     marker = folder / "pending.json"
     if not marker.exists():
         return None
-    entry = read_record(marker)
+    entry = read_record(marker, installed_version=current)
+    if entry is None:
+        return None
     version = entry["version"]
     if order(version) <= order(current) or ("-rc." not in current and "-rc." in version):
         return None
@@ -324,7 +390,7 @@ def stage(version, folder, get=fetch):
 
 def available(current=VERSION, get=fetch):
     """Look up a release without downloading an installer or touching the installed cache."""
-    return next_version(json.loads(get(LIST, 512 * 1024)), current) or ""
+    return next_version(releases(get), current) or ""
 
 
 def check(current=VERSION, folder=CACHE, get=fetch):
@@ -444,8 +510,14 @@ class Updates(QObject):
             try:
                 result = lookup()
                 success = True
+            except ExpiredProof:
+                result = "업데이트 서명이 만료됐습니다. 공식 배포 페이지에서 새 버전을 확인하세요."
+                success = False
+            except FutureProof:
+                result = "업데이트 서명이 아직 유효하지 않습니다. PC의 날짜와 시간을 확인하세요."
+                success = False
             except Exception:  # noqa: BLE001 - updates must not affect the phone session
-                result = ""
+                result = "업데이트를 확인할 수 없습니다."
                 success = False
             try:
                 self.finished.emit(result, success, manual, generation)
@@ -454,15 +526,15 @@ class Updates(QObject):
 
         threading.Thread(target=work, name="iPhone Desk update", daemon=True).start()
 
-    def complete(self, version, success, manual, generation):
+    def complete(self, result, success, manual, generation):
         self.busy = False
         if generation != self.generation or self.window.closing:
             return
         if self.portable:
-            self.offered = version if success else ""
+            self.offered = result if success else ""
             if not success:
                 self.window.toast("업데이트를 확인할 수 없습니다.")
-            elif version:
+            elif result:
                 self.window.toast("새 버전이 있습니다. 업데이트 메뉴에서 GitHub를 여세요.")
             else:
                 self.window.toast("확인된 새 버전이 없습니다.")
@@ -470,14 +542,14 @@ class Updates(QObject):
         if success:
             self.window.settings.setValue("updates/last", int(time.time()))
             self.window.settings.sync()
-            self.ready = version
-            self.requested = manual and bool(version)
+            self.ready = result
+            self.requested = manual and bool(result)
         if manual:
             self.window.toast(
-                "업데이트를 확인할 수 없습니다."
+                result
                 if not success
                 else "앱을 닫으면 업데이트합니다."
-                if version
+                if result
                 else "확인된 새 버전이 없습니다."
             )
 

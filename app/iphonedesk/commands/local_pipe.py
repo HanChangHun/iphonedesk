@@ -41,6 +41,24 @@ class Peer:
     mode: str
     pid: int
 
+    def same_client(self, other):
+        # Each CLI invocation starts a new process. A stdio adapter must keep its PID.
+        return (
+            self.mode == other.mode
+            and self.public == other.public
+            and (self.mode == "cli" or self.pid == other.pid)
+        )
+
+    def program(self):
+        """Local display only. Inspect the pipe's OS-reported PID, never a client-supplied name."""
+        try:
+            path = psutil.Process(self.pid).exe()
+        except (psutil.Error, OSError):
+            return None
+        if not path or not path.isprintable() or not Path(path).is_absolute():
+            return None
+        return path
+
 
 def signed_bytes(nonce, pid, mode, body):
     if len(nonce) != 32 or type(pid) is not int or not 0 < pid <= 0xFFFFFFFF:
@@ -84,8 +102,7 @@ def authenticate(message, nonce, pid):
     Ed25519PublicKey.from_public_bytes(key).verify(
         bytes.fromhex(message["signature"]), signed_bytes(nonce, pid, mode, body)
     )
-    # CLI invocations are separate processes. A stdio adapter is one long-lived process.
-    return Peer(key, mode, pid if mode == "mcp" else 0), body
+    return Peer(key, mode, pid), body
 
 
 def logon_sid(process=None):

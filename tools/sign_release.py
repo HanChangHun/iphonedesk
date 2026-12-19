@@ -166,10 +166,14 @@ def install(identity, blob, previous=None):
         temp.unlink(missing_ok=True)
 
 
-def provision(identity, path, previous=None, *, initial_pin=None):
+def provision(identity, path, previous=None, *, initial_pin=None, backup_copy=None):
     identity.check(initial_pin)
     path = backup_path(path)
-    if path.exists():
+    if backup_copy is not None:
+        backup_copy = backup_path(backup_copy)
+        if backup_copy == path:
+            raise ValueError("Choose two distinct backup destinations")
+    if path.exists() or (backup_copy is not None and backup_copy.exists()):
         raise FileExistsError("Refusing to overwrite an existing backup")
     secret = prompt("New backup and signing", new=True)
     blob = seal(identity, secret)
@@ -179,6 +183,11 @@ def provision(identity, path, previous=None, *, initial_pin=None):
     recovered = unseal(saved, secret, initial_pin)
     if saved != blob or (recovered.public, recovered.generation) != (identity.public, identity.generation):
         raise ValueError("Backup failed verification")
+    if backup_copy is not None:
+        # Both files must match the verified encrypted backup before replacing a local key.
+        write_new(backup_copy, saved)
+        if read_backup(backup_copy) != saved:
+            raise ValueError("Second backup failed verification")
     install(recovered, saved, previous)
 
 
@@ -193,12 +202,12 @@ def init(path):
         out.write(f'PUBLIC_KEY = "{identity.public}"\n')
 
 
-def protect(path):
+def protect(path, *, backup_copy=None):
     original = KEY_FILE.read_bytes()
     raw = unwrap(original)
     if len(raw) != 32:
         raise ValueError("Expected the original DPAPI signing key. It may already be protected.")
-    provision(Identity(Ed25519PrivateKey.from_private_bytes(raw)), path, original)
+    provision(Identity(Ed25519PrivateKey.from_private_bytes(raw)), path, original, backup_copy=backup_copy)
 
 
 def recover(path, *, restore=False):
@@ -283,14 +292,18 @@ def verify_installer(setup):
 
     data = read("update.json", 4096)
     record = verify(data, read("update.sig", 64), version)
+    proof = None
     if order(version) > order(LAST_LEGACY) or (setup.parent / PROOF_FILE).exists():
-        verify_proof(read(PROOF_FILE, 2048), data)
+        proof = verify_proof(read(PROOF_FILE, 2048), data)
     checksum = f"{record.sha256}  {setup.name}\n".encode("ascii")
     if read("SHA256SUMS.txt", 512) != checksum:
         raise ValueError("Checksum file does not match the signed manifest")
     with locked_update(setup):
         check_binary(read(setup.name, record.size), record)
     print(setup.name, record.size, record.sha256, "verified")
+    if proof:
+        expires = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(proof["expires"]))
+        print("Release key generation", proof["generation"], "proof expires", expires)
     return record
 
 
@@ -341,6 +354,12 @@ def main():
     action.add_argument(
         "--protect", type=Path, metavar="BACKUP", help="Protect the original key after backup"
     )
+    parser.add_argument(
+        "--backup-copy",
+        type=Path,
+        metavar="SECOND_BACKUP",
+        help="With --protect, write and verify a second encrypted copy before changing the local key",
+    )
     action.add_argument("--check-backup", type=Path, help="Verify a backup without changing the local key")
     action.add_argument("--restore", type=Path, help="Recover an absent local key from a verified backup")
     action.add_argument(
@@ -351,6 +370,8 @@ def main():
         "--verify", type=Path, metavar="EXE", help="Check an installer and its release files offline"
     )
     args = parser.parse_args()
+    if args.backup_copy and not args.protect:
+        parser.error("--backup-copy requires --protect")
     if args.verify:
         verify_installer(args.verify.absolute())
     elif args.sign:
@@ -358,7 +379,14 @@ def main():
     elif args.check_backup or args.restore:
         recover(args.check_backup or args.restore, restore=bool(args.restore))
     elif args.protect:
-        protect(args.protect)
+        destinations = [KEY_FILE, args.protect]
+        if args.backup_copy:
+            destinations.append(args.backup_copy)
+        if len({p.absolute().drive.casefold() for p in destinations}) < len(destinations):
+            print(
+                "Warning: some copies share a drive. Keep a verified copy on separate media.", file=sys.stderr
+            )
+        protect(args.protect, backup_copy=args.backup_copy)
         print("Verified backup. The pinned key now requires both DPAPI and a passphrase.")
     elif args.rotate:
         rotate(args.rotate)

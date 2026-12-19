@@ -32,6 +32,8 @@ The app checks the [Ed25519 public key](../app/iphonedesk/update_key.py) against
 
 Keep the PC clock accurate. If a proof expires, automatic installation stops. Check the official releases for a newer version. A missing release cannot always be detected, especially before the first verified update or after clearing the cache.
 
+The development build after v1.1.0 checks up to 30 releases in pages of five. A manual check in the installed app distinguishes an expired proof from one that is not yet valid. The offline verifier prints the signing generation and expiry time in UTC when it verifies a proof. New installations of an update previously staged by v1.0.0 can discard the old pending record after verifying its original signature. This never authorizes a new update without its required proof.
+
 ## Phone access
 
 Use your own PC and a trusted network. [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) reduces some device protections. Minimizing the window leaves sharing active. End sharing before entering sensitive information. [Wi-Fi pairing](USAGE.md#wi-fi), [incoming clipboard sync](USAGE.md#clipboard) and [local commands](COMMANDS.md) have separate permissions.
@@ -53,6 +55,8 @@ In **v1.0.0**, other programs in your Windows sign-in session can use enabled lo
 직접 서명을 확인하려면 신뢰할 수 있는 경로로 별도 확보한 배포판 소스와 [Python 환경](DEVELOPMENT.ko.md)을 사용하세요. 설치 파일과 `update.json`, `update.sig`, `SHA256SUMS.txt`를 한 폴더에 저장하세요. 1.0.0보다 높은 버전은 `update-proof.json`도 필요합니다. 위의 `--verify` 명령에서 설치 파일 경로를 바꿔 소스 폴더에서 실행하세요. 설치 파일을 실행하거나 비공개 키를 읽지 않습니다.
 
 **v1.1.0부터** 설치판은 새 버전의 설치 파일을 받기 전과 실행 직전에 서명자의 권한과 최대 180일의 유효기간을 추가로 검사합니다. 지금까지 검증한 가장 높은 버전과 서명 키 세대를 서명된 기록으로 업데이트 폴더에 보관합니다. v1.0.0에는 이전의 서명 검사만 적용됩니다. PC 시계가 정확한지 확인하세요. 유효기간이 지나면 자동 설치가 차단되므로 공식 배포 페이지에서 더 최근 버전을 확인하세요. 처음 업데이트하거나 기록을 지운 경우 등에는 배포 목록에서 새 버전이 누락돼도 알아내기 어렵습니다.
+
+v1.1.0 이후 개발판은 배포 목록을 5개씩 나눠 최대 30개까지 확인합니다. 설치판에서 수동으로 확인하면 서명 유효기간이 지났는지, 아직 시작되지 않았는지 구분해 알려 줍니다. 오프라인 검증 도구는 추가 서명을 검증한 뒤 키 세대와 만료 시각을 UTC로 표시합니다. v1.0.0에서 업데이트를 마친 뒤 남은 대기 기록은 원래 서명을 확인하고 정리합니다. 새 업데이트에 필요한 추가 서명 검사는 그대로 유지합니다.
 
 본인의 PC와 신뢰하는 네트워크를 사용하세요. [개발자 모드](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 켜면 기기의 일부 보안 보호 수준이 낮아집니다. 최소화해도 연결이 유지되므로 민감한 정보를 다루기 전에 공유를 끝내세요. [Wi-Fi 등록](USAGE.ko.md#wi-fi), [자동 복사](USAGE.ko.md#클립보드), [로컬 명령](COMMANDS.ko.md)은 각각 허용해야 합니다.
 

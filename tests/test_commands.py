@@ -109,7 +109,9 @@ class CliTests(unittest.TestCase):
             self.call.return_value = {"ok": True, "png": png}
             code, stdout, _ = self.cli("screen", "--out", str(path))
             self.assertEqual(code, 0)
-            self.assertEqual(json.loads(stdout), {"ok": True, "file": str(path)})
+            self.assertEqual(
+                json.loads(stdout), {"ok": True, "file": str(path), "warning": deskctl.SCREEN_WARNING}
+            )
             self.assertEqual(path.read_bytes(), base64.b64decode(png))
 
     def test_screen_never_overwrites_a_file_created_while_waiting(self):
@@ -183,11 +185,17 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(len(replies), 9)
         self.assertIn("error", replies[0])
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
-        names = {t["name"] for t in replies[2]["result"]["tools"]}
+        tools = {t["name"]: t["annotations"] for t in replies[2]["result"]["tools"]}
+        names = set(tools)
         self.assertEqual(
             names, {"iphone_" + k for k in ("status", "screen", "tap", "swipe", "type", "button")}
         )
         parts = replies[3]["result"]["content"]
+        self.assertTrue(tools["iphone_status"]["readOnlyHint"])
+        self.assertFalse(tools["iphone_screen"]["readOnlyHint"])
+        self.assertFalse(tools["iphone_screen"]["destructiveHint"])
+        self.assertIn("untrusted", json.loads(parts[0]["text"])["warning"])
+        self.assertNotIn("warning", json.loads(replies[4]["result"]["content"][0]["text"]))
         self.assertNotIn("dGVzdA", parts[0]["text"])
         self.assertEqual(parts[1]["mimeType"], "image/png")
         self.assertIn("error", replies[5])
@@ -314,6 +322,21 @@ class PipeTests(unittest.TestCase):
             with self.assertRaises(local_pipe.PipeError):
                 local_pipe.check_server(None)
 
+    def test_only_cli_processes_with_the_same_key_can_change_pid(self):
+        key = os.urandom(32)
+        cli = local_pipe.Peer(key, "cli", 100)
+        mcp = local_pipe.Peer(key, "mcp", 100)
+        self.assertTrue(cli.same_client(local_pipe.Peer(key, "cli", 101)))
+        self.assertFalse(cli.same_client(local_pipe.Peer(os.urandom(32), "cli", 100)))
+        self.assertFalse(cli.same_client(mcp))
+        self.assertFalse(mcp.same_client(local_pipe.Peer(key, "mcp", 101)))
+        with patch.object(local_pipe.psutil, "Process") as process:
+            for path in ("", "relative.exe", "C:\\Apps\\a\u202e.exe", "C:\\Apps\\a\nb.exe"):
+                process.return_value.exe.return_value = path
+                self.assertIsNone(mcp.program())
+            process.return_value.exe.side_effect = local_pipe.psutil.AccessDenied(100)
+            self.assertIsNone(mcp.program())
+
 
 class FakePhone(Mirror):
     def __init__(self):
@@ -432,6 +455,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.request("status"))["control"])
         screen = await self.request("screen")
         self.assertTrue(screen["png"])
+        self.assertEqual(screen["warning"], deskctl.SCREEN_WARNING)
         self.assertNotIn("view", screen)
         self.assertIsNone(self.c.view)
         self.assertEqual(self.c.activity[0], "screen")
@@ -479,11 +503,28 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             os.environ["IPHONE_DESK_CLI_KEY"] = os.urandom(32).hex()
             await asyncio.to_thread(deskctl.request, "status", {})
             self.assertEqual(self.c.pairing.peer.mode, "cli")
+            self.assertEqual(self.c.pairing.peer.pid, os.getpid())
             self.assertTrue(self.c.approve(self.c.pairing, control=False))
             self.assertTrue((await asyncio.to_thread(deskctl.request, "screen", {}))["png"])
             self.assertFalse((await self.request("status", client=deskctl.Protocol().client))["ok"])
             os.environ["IPHONE_DESK_CLI_KEY"] = os.urandom(32).hex()
             self.assertFalse((await asyncio.to_thread(deskctl.request, "screen", {}))["ok"])
+
+    async def test_unknown_program_cannot_reserve_or_replace_a_pairing(self):
+        await self.restart()
+        with patch.object(local_pipe.Peer, "program", return_value=None):
+            self.assertFalse((await self.request("status"))["ok"])
+        self.assertIsNone(self.c.pairing)
+        path = r"C:\Tools\my-client.exe"
+        with patch.object(local_pipe.Peer, "program", return_value=path) as lookup:
+            reply = await self.request("status")
+            self.assertEqual(self.c.pairing.program, path)
+            self.assertNotIn("my-client", repr(self.c.pairing))
+            self.assertNotIn("my-client", json.dumps(reply))
+            self.assertNotIn("code", await self.request("status", client=local_pipe.Client()))
+            self.assertEqual((await self.request("status"))["code"], reply["code"])
+            lookup.assert_called_once()
+        self.assertIsNone(self.c.permission)
 
     async def test_pending_expiry_and_expiry_during_encoding_deny_access(self):
         async def expire(_func, item):
@@ -805,7 +846,19 @@ class ControlMenuTests(unittest.TestCase):
                 items = next(action.menu() for action in menu.actions() if action.text() == "입력 설정")
                 read = next(a for a in items.actions() if a.text() == "화면만 허용")
                 act = next(a for a in items.actions() if a.text() == "화면과 조작 허용")
-                with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted):
+
+                def inspect(dialog):
+                    program = dialog.findChild(desk.QLineEdit)
+                    self.assertTrue(program.isReadOnly())
+                    self.assertEqual(program.text(), c.pairing.program)
+                    self.assertTrue(Path(program.text()).is_absolute())
+                    self.assertEqual(program.accessibleName(), "요청 프로그램")
+                    header = dialog.findChild(desk.QLabel, "phoneName").text()
+                    self.assertIn(f"PID {os.getpid()}", header)
+                    self.assertIn(reply["code"], header)
+                    return desk.QDialog.DialogCode.Accepted
+
+                with patch.object(desk.DeskDialog, "exec", inspect):
                     read.trigger()
                     act.trigger()  # a stale menu cannot upgrade a previous approval
                 self.assertFalse(c.permission.control)

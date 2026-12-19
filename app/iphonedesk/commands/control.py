@@ -6,7 +6,7 @@ import concurrent.futures
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from av.video.reformatter import VideoReformatter
 from PySide6.QtCore import QBuffer, QIODevice
@@ -53,6 +53,7 @@ def image_data(frame):
 class Pairing:
     peer: local_pipe.Peer
     code: str
+    program: str = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,9 +232,12 @@ class Commands:
     def _pairing_status(self, peer):
         """Called under the permission guard. Rechecking must not extend the deadline."""
         if self.pairing is None:
-            self.pairing = Pairing(peer, f"{secrets.randbelow(1000000):06d}")
+            program = peer.program()
+            if not program or not self.enabled:
+                return fail("Cannot identify the requesting program. Check the client and try again.")
+            self.pairing = Pairing(peer, f"{secrets.randbelow(1000000):06d}", program)
             self.deadline = time.monotonic() + PAIR_SECONDS
-        if peer != self.pairing.peer:
+        if not peer.same_client(self.pairing.peer):
             return fail("Another client is waiting. Turn off local commands to start over.")
         return {
             "ok": True,
@@ -257,7 +261,7 @@ class Commands:
                 if op != "status":
                     return fail(UNAUTHORIZED)
                 return self._pairing_status(peer)
-            if token.peer != peer:
+            if not peer.same_client(token.peer):
                 return fail(UNAUTHORIZED)
         coro = self.handle(token, body)
         try:

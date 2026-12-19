@@ -76,7 +76,17 @@ class DeskDialog(QDialog):
     """Use the app palette even when Windows' default dialog background is light."""
 
     def __init__(
-        self, parent, title, paragraphs, *, device="", accept="", shortcuts=(), address=None, saved=False
+        self,
+        parent,
+        title,
+        paragraphs,
+        *,
+        device="",
+        accept="",
+        shortcuts=(),
+        address=None,
+        saved=False,
+        program=None,
     ):
         super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -94,7 +104,7 @@ class DeskDialog(QDialog):
         stack.setContentsMargins(1, 1, 1, 1)
         stack.setSpacing(0)
         stack.addWidget(self._header(title, ui))
-        stack.addWidget(self._body(sheet, screen, ui, paragraphs, device, shortcuts, address, saved))
+        stack.addWidget(self._body(sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program))
         stack.addLayout(self._footer(ui, accept, address, saved))
         self.adjustSize()
 
@@ -116,7 +126,7 @@ class DeskDialog(QDialog):
         header.addWidget(close)
         return bar
 
-    def _body(self, sheet, screen, ui, paragraphs, device, shortcuts, address, saved):
+    def _body(self, sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program):
         area = QScrollArea(sheet)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         area.setObjectName("sheetScroll")
@@ -134,6 +144,14 @@ class DeskDialog(QDialog):
             name.setWordWrap(True)
             name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             body.addWidget(name)
+        if program is not None:
+            # A long path must remain fully inspectable without widening the dialog.
+            path = QLineEdit(program)
+            path.setReadOnly(True)
+            path.setAccessibleName(ui("요청 프로그램"))
+            path.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            path.setMinimumHeight(36)
+            body.addWidget(path)
         for command, binding in shortcuts:
             line = QHBoxLayout()
             label = QLabel(ui(command))

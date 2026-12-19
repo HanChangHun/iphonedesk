@@ -600,11 +600,13 @@ class Window(QWidget):
             self,
             "확인 번호가 일치하나요?",
             [
-                "직접 요청한 도구에 같은 번호가 표시됐는지 확인하세요. AI 도구로 화면을 읽으면 대화에 이미지가 전달됩니다.",
+                "요청 프로그램의 경로를 확인하고, 직접 실행한 도구와 여섯 자리 번호가 일치할 때만 허용하세요.",
+                "AI 도구가 화면을 읽으면 이미지가 해당 대화에 전달됩니다.",
                 detail,
                 "5분 동안 도구에서 입력을 보내지 않거나 Windows를 잠그면 권한이 해제됩니다.",
             ],
-            device=f"{pairing.peer.mode.upper()}  ·  {pairing.code}",
+            device=f"{pairing.peer.mode.upper()}  ·  {pairing.code}  ·  PID {pairing.peer.pid}",
+            program=pairing.program,
             accept="화면과 조작 허용" if allow_input else "화면만 허용",
         )
         try:
