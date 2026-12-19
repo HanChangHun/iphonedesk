@@ -58,6 +58,10 @@ class TitleBar(QWidget):
 
     def mousePressEvent(self, ev):
         win = self.window()
+        if ev.button() == Qt.MouseButton.RightButton and hasattr(win, "menu"):
+            win.menu()
+            ev.accept()
+            return
         if ev.button() == Qt.MouseButton.LeftButton and not win.isFullScreen() and win.windowHandle():
             win.windowHandle().startSystemMove()
             ev.accept()

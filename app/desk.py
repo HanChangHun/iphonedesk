@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 from iphonedesk import updates
 from iphonedesk.engine import Engine
 from iphonedesk.ui import taskbar
+from iphonedesk.ui.media import title
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.window import Window
 from support import INSTALL, PORTABLE, VERSION
@@ -35,7 +36,11 @@ def run_window():
     mutex = kernel.CreateMutexW(None, False, "Local\\iPhoneDeskLocalUsbWindow")
     if mutex and kernel.GetLastError() == 183:
         user32.FindWindowW.restype = ctypes.c_void_p
-        prev = user32.FindWindowW(None, "iPhone Desk") or user32.FindWindowW(None, "iPhone Desk · MCP")
+        prev = None
+        for flags in range(8):
+            prev = user32.FindWindowW(None, title(flags & 1, flags & 2, flags & 4))
+            if prev:
+                break
         if prev:
             user32.ShowWindow(ctypes.c_void_p(prev), 9)
             user32.SetForegroundWindow(ctypes.c_void_p(prev))

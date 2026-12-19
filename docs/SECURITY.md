@@ -36,6 +36,8 @@ The development build after v1.1.0 checks up to 30 releases in pages of five. A 
 
 ## Phone access
 
+The development build can save local [recordings and diagnostic ZIPs](USAGE.md#recording-and-diagnostics). A ZIP includes the actual video. Keep private captures out of issues, pull requests and public logs. Review every frame before deciding to share a clip.
+
 Use your own PC and a trusted network. [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) reduces some device protections. Minimizing the window leaves sharing active. End sharing before entering sensitive information. [Wi-Fi pairing](USAGE.md#wi-fi), [incoming clipboard sync](USAGE.md#clipboard) and [local commands](COMMANDS.md) have separate permissions.
 
 In **v1.0.0**, other programs in your Windows sign-in session can use enabled local commands. In v1.1.0 and later, compare the codes yourself and approve only the required access for one tool. Screen reads never extend the five-minute timeout. A requested image goes to the client. Keep CLI keys private. [Uninstall and revoke access](USAGE.md#uninstall-and-revoke-access) when you stop using this PC.
@@ -57,6 +59,8 @@ In **v1.0.0**, other programs in your Windows sign-in session can use enabled lo
 **v1.1.0부터** 설치판은 새 버전의 설치 파일을 받기 전과 실행 직전에 서명자의 권한과 최대 180일의 유효기간을 추가로 검사합니다. 지금까지 검증한 가장 높은 버전과 서명 키 세대를 서명된 기록으로 업데이트 폴더에 보관합니다. v1.0.0에는 이전의 서명 검사만 적용됩니다. PC 시계가 정확한지 확인하세요. 유효기간이 지나면 자동 설치가 차단되므로 공식 배포 페이지에서 더 최근 버전을 확인하세요. 처음 업데이트하거나 기록을 지운 경우 등에는 배포 목록에서 새 버전이 누락돼도 알아내기 어렵습니다.
 
 v1.1.0 이후 개발판은 배포 목록을 5개씩 나눠 최대 30개까지 확인합니다. 설치판에서 수동으로 확인하면 서명 유효기간이 지났는지, 아직 시작되지 않았는지 구분해 알려 줍니다. 오프라인 검증 도구는 추가 서명을 검증한 뒤 키 세대와 만료 시각을 UTC로 표시합니다. v1.0.0에서 업데이트를 마친 뒤 남은 대기 기록은 원래 서명을 확인하고 정리합니다. 새 업데이트에 필요한 추가 서명 검사는 그대로 유지합니다.
+
+개발판의 [녹화와 진단](USAGE.ko.md#녹화와-진단) 기능은 PC에 파일을 저장합니다. 진단 ZIP에는 실제 화면 영상이 포함됩니다. 개인 화면이 들어간 파일은 이슈, PR, 공개 로그에 올리지 마세요. 영상을 공유하기 전에 전체 구간을 확인하세요.
 
 본인의 PC와 신뢰하는 네트워크를 사용하세요. [개발자 모드](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 켜면 기기의 일부 보안 보호 수준이 낮아집니다. 최소화해도 연결이 유지되므로 민감한 정보를 다루기 전에 공유를 끝내세요. [Wi-Fi 등록](USAGE.ko.md#wi-fi), [자동 복사](USAGE.ko.md#클립보드), [로컬 명령](COMMANDS.ko.md)은 각각 허용해야 합니다.
 

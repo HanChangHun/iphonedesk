@@ -106,6 +106,50 @@ Typing from Windows and using `Ctrl + K` temporarily use the iPhone clipboard. T
 
 An explicit `Ctrl + V` or `Ctrl + Shift + V` leaves the new item on the phone. The limit is 512 KiB of UTF-8 text or 8 MiB for an image encoded as PNG. An app can decline a paste even when the item reached the clipboard.
 
+## Recording and diagnostics
+
+This section and the next cover the **development build after v1.1.0**. A new share starts with recording, buffering, diagnostics and playback audio off. Close sensitive apps and notifications before capturing the screen.
+
+Open **⋯ → Recording and screenshots**.
+
+| Goal | Steps |
+| --- | --- |
+| Save one frame | **Save full-resolution PNG** requests the original image from iOS and saves it under `iPhone Desk` in Pictures. PC window size and manual rotation have no effect on the PNG. |
+| Record from now | Choose **Start screen recording**. A red **● REC** appears. **Stop and save recording** writes a silent MP4 under `iPhone Desk` in Videos. Rotation fits the image into the original video canvas without stretching it. |
+| Save what happened before a problem | Enable **Buffer the last 30 seconds** in advance. With **30s buffer on** visible, press `F9` in the app or choose **Save last 30 seconds** immediately after the problem. Buffering continues after a save. |
+| Review a saved file | Open **⋯ → Saved files** to review the last file or open its folder. |
+
+Recording and buffering work independently and continue when minimized. Replay keeps up to 30 seconds in memory with a 96 MiB limit on compressed pictures. A recent start or a busy screen can shorten the clip. Turning buffering off discards unsaved history. Ending the share, switching devices or quitting also discards unsaved history. When the iPhone locks, Notification Center opens or screen state becomes unknown, the app finishes the current recording, clears unsaved history and stops audio. Returning to the app does not restart recording.
+
+If video stalls while the same iPhone remains connected, the app ends recording and playback and stops adding pictures to the buffer. Press `F9` right away to save the pre-stall pictures. Anything older than 30 seconds at the moment of the click has already expired. To buffer again, choose **Discard unsaved replay** or wait for the remaining pictures to expire.
+
+### Investigating a problem
+
+Before starting recording or buffering, choose the options you need under **Diagnostics**. They apply only to this share.
+
+- **Show taps and drags** draws the contacts and paths sent by the app on the saved video. The live view and PNG stay clean.
+- **Show FPS, decode time and skips** adds elapsed time and the three measurements below to the video. A still screen can have a low frame rate.
+- **Also save a diagnostic ZIP** packages the same interval as `screen.mp4` and `timeline.jsonl`, one JSON object per line. A separate MP4 remains available for review. Check your Windows folder sync settings if you sync Videos.
+
+| Log field | How to interpret it |
+| --- | --- |
+| `ms` | The first saved video frame is zero. For example, 2350 corresponds to 2.350 seconds in the player. The last line gives the total `duration_ms`. |
+| `input` | A touch, drag, scroll or button action sent to the phone. Compound gestures use the completion time of the send. The time iOS applied an action is unknown. |
+| `fps` | Decoded pictures delivered to the PC preview queue in the previous second. The file can have a different frame rate. |
+| `decode_ms` | Time from dequeuing the latest video batch to completing decode and preview scaling. The value is null after a second without a new picture. This excludes phone encoding, network travel and display scanout. |
+| `preview_skipped` | Pictures replaced in the previous second before the PC preview consumed them. This can rise while minimized. Network frame loss is unknown. |
+
+The log omits typed text, key values, clipboard data, coordinates, other Windows apps, accounts, device names, identifiers and IP addresses. **The video can still reveal private content and any touch marks you enabled.** Nothing is uploaded automatically. Review the entire MP4 and log before sharing. Reproduce the issue with test data if needed.
+
+## Playback and connection recovery
+
+- **⋯ → Play iPhone audio** plays iPhone media through the default Windows output. If unavailable, a message appears and the screen stays live. The app requests no microphone or call audio. Recordings contain video only.
+- **⋯ → Connection settings → Auto-reconnect to this iPhone** is off by default. After a successful share, a lost connection can trigger up to five attempts using the same phone and transport. Choose **Cancel** to stop. Ending the share, locking Windows or putting the PC to sleep stops retries. View only stays in effect. Pending input, recording, buffering, audio and MCP or CLI grants do not carry over.
+- During a call the app shows live pictures while iOS continues sending them. If the picture can no longer be verified, input pauses and the app requests fresh video. Enable **Connection settings → Allow stills if video stops** for this share to request occasional temporary pictures when the media service is busy and iOS permits it. Temporary pictures never enable input or become part of a recording or screenshot. Camera or microphone use can interrupt all pictures. Continuous viewing during calls depends on the phone and iOS.
+- Live display and manual control resume when fresh video returns. View only remains read-only. The app does not query call status.
+
+In the development build, right-click the title bar or press `F6` for the menu. Use `F7` and `F8` to shrink or enlarge a normal window. **⋯ → iPhone buttons** offers volume controls, Siri and Lock. Enable **Click or double-click the Home bar** to click the bottom center for Home or double-click for the app switcher. A single click waits for the double-click interval. Right-clicking inside the phone still goes back.
+
 ## Troubleshooting
 
 | What you see | What to try |
@@ -156,13 +200,13 @@ The portable copy checks GitHub only on request. Choose **View on GitHub** in th
 2. To revoke this computer's access, [unpair it on the phone](#remove-a-phone). Review whether you still need Developer Mode. To clear USB trust for **all** computers, follow [Apple’s instructions](https://support.apple.com/en-us/109054) under **Settings → General → Transfer or Reset iPhone → Reset → Reset Location & Privacy**. This also resets location and privacy permissions for apps.
 3. If you registered the tool in Codex under the name `iphonedesk`, run `codex mcp remove iphonedesk` and restart the client. Remove any other registrations from the corresponding clients. Close the shell used for CLI commands.
 4. For an installed copy, inspect `%LOCALAPPDATA%\Programs\iPhone Desk` in File Explorer and remove only that app folder. Delete its **iPhone Desk** shortcut from `shell:programs` and unpin it from the taskbar. For a portable copy, use its extracted folder.
-5. To clear settings and downloaded updates, review `%LOCALAPPDATA%\iPhoneDesk`. Keep it if another installed or portable copy still needs this shared folder. Source checkouts keep the files listed below in the project directory. Leave other applications’ Apple pairing records and shared caches alone. Saved PNGs and images in conversations can remain after uninstalling.
+5. To clear settings and downloaded updates, review `%LOCALAPPDATA%\iPhoneDesk`. Keep it if another installed or portable copy still needs this shared folder. Source checkouts keep the files listed below in the project directory. Leave other applications’ Apple pairing records and shared caches alone. Saved PNGs, videos, diagnostic ZIPs and images in conversations can remain after uninstalling.
 
 ## Privacy
 
 - Handle unlock, passwords, verification codes, payments and approvals directly on your iPhone. Stop sharing before handling sensitive information.
-- The app does not log screen images, keystrokes or clipboard contents. [Local commands](COMMANDS.md) open a local Windows pipe for one share. In v1.0.0, other apps in the same sign-in session can use that access. Version 1.1.0 and later require approval for one tool and revoke it after five minutes without input. The CLI saves a PNG only with an explicit output path. MCP sends a requested image to the calling conversation. [Auto-copy from iPhone](#clipboard) requires a separate choice for each phone.
-- Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, the view-only preference, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name.
+- The optional [recording tools](#recording-and-diagnostics) save files on this PC. The diagnostic log contains timing, performance measurements and action types only. It omits screen pixels, keystrokes and clipboard contents. [Local commands](COMMANDS.md) open a local Windows pipe for one share. In v1.0.0, other apps in the same sign-in session can use that access. Version 1.1.0 and later require approval for one tool and revoke it after five minutes without input. The CLI saves a PNG only with an explicit output path. MCP sends a requested image to the calling conversation. [Auto-copy from iPhone](#clipboard) requires a separate choice for each phone.
+- Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, View only, auto-reconnect, Home bar clicks, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name.
 - If you opt in, `wifi-addresses.ini` maps each selected phone’s identifier hash to its last verified private IPv4 address. It contains no service ports or pairing keys. Keep this file private.
 - `wifi.sha256` stores a hash for each registered device. When `device.sha256` exists, the app restricts both connection types to devices on that list. Keep these files private.
 - Apple software and the device library maintain pairing records and developer image caches separately.

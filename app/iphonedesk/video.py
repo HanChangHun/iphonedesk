@@ -1,12 +1,16 @@
 """Per-stream video decoding, liveness checks and recovery scheduling."""
 
-from iphonedesk.device.link import VIDEO_QUEUE_SIZE, NotReady
+from iphonedesk.device.link import VIDEO_QUEUE_SIZE, LinkLost, NotReady
 from iphonedesk.device.picture import DetailRefresh, Render
 from iphonedesk.inputs import INPUT_TTL
 
 REFRESH_LEAD = 0.6
 MIN_REFRESH_INTERVAL = 1.0
 POLL_INTERVAL = 0.6
+
+
+class StreamInterrupted(NotReady):
+    """Screen media stopped. The authenticated tunnel may still be alive."""
 
 
 def decode_batch(queue, packet):
@@ -94,18 +98,19 @@ class Playback:
         if running and self.idle.quiet():
             self.last_healthy = now
         if running and now - self.last_healthy > 7:
-            raise NotReady("새 화면을 받지 못해 공유를 종료했습니다. 다시 연결해 주세요.")
+            raise StreamInterrupted("새 화면을 받지 못해 공유를 종료했습니다. 다시 연결해 주세요.")
+        if self.s._device_disconnected.is_set():
+            raise LinkLost("iPhone 연결이 끊겼습니다.")
         if (
-            self.s._device_disconnected.is_set()
-            or self.s._device_silent
+            self.s._device_silent
             or self.s._active_recv_task is None
             or loop_time - max(self.s._last_packet_t, self.s._stream_started_t) > 4
         ):
-            raise NotReady("iPhone 연결이 끊겼습니다.")
+            raise StreamInterrupted("iPhone 연결이 끊겼습니다.")
         if self.s._active_recv_task.done():
-            raise NotReady("영상 스트림이 중단되었습니다.")
+            raise StreamInterrupted("영상 스트림이 중단되었습니다.")
         if running and now - self.last_healthy > 3.5 and self.s._subscribers[self.q].needs_key:
-            raise NotReady("영상 수신이 중단되었습니다. 다시 연결해 주세요.")
+            raise StreamInterrupted("영상 수신이 중단되었습니다. 다시 연결해 주세요.")
         if not running and now - self.first > 8:
             raise NotReady("화면을 기다리고 있습니다. iPhone 잠금을 풀어 주세요.")
 

@@ -134,6 +134,8 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 - [connection.py](../app/iphonedesk/connection.py)는 사용자가 선택한 기기와 연결 방식에 맞춰 연결을 준비합니다. 사용자가 연결을 취소하거나 기기를 바꾸거나 Windows가 잠기면 늦게 온 응답을 무시합니다. 이전 터널을 닫은 뒤 다음 요청을 처리합니다.
 - [engine.py](../app/iphonedesk/engine.py)는 연결 작업을 실행하고 화면 공유를 시작하거나 종료할 때 필요한 자원을 관리합니다.
 - [inputs.py](../app/iphonedesk/inputs.py)는 화면을 공유할 때마다 마우스, 키보드와 로컬 명령을 처리할 대기열을 만듭니다. 현재 연결에서 보낸 글만 전송 완료로 처리하고 입력 장치도 현재 연결에서만 복구합니다.
+- [recovery.py](../app/iphonedesk/recovery.py)는 영상 서비스 중단과 기기 연결 끊김을 구분합니다. [복구 테스트](../tests/test_recovery.py)에서 재시도 취소, 기기 확인, 오래된 화면의 입력 차단을 검사합니다.
+- [녹화 메뉴](../app/iphonedesk/ui/media.py)는 공유할 때마다 새로 만든 [미디어 세션](../app/iphonedesk/media/session.py)에 요청을 보냅니다. [capture.py](../app/iphonedesk/media/capture.py)는 최근 화면을 제한된 메모리에 보관합니다. [녹화](../app/iphonedesk/media/movie.py)와 [진단 로그](../app/iphonedesk/media/diagnostics.py)는 같은 밀리초 시계를 사용합니다. [audio.py](../app/iphonedesk/media/audio.py)는 iPhone 시스템 출력과 Windows waveOut을 연결합니다. [파일](../tests/test_capture.py), [재생](../tests/test_audio.py), [메뉴](../tests/test_media_ui.py)를 기기 없이 검사할 수 있습니다.
 - [video.py](../app/iphonedesk/video.py)는 수신한 영상 패킷을 묶고 새 키 프레임을 요청할 시점을 결정합니다. 화면에 변화가 없는 경우와 수신이 끊긴 경우를 구별하고, 마지막 화면을 받은 지 오래됐다면 송신 기록과 수신 기록이 일치해야 입력을 허용합니다.
 - [picture.py](../app/iphonedesk/device/picture.py)는 HEVC 영상을 디코딩하고 여백을 찾아 모니터 픽셀에 맞게 크기를 조절합니다. 움직임이 멎은 뒤 새 화면을 요청할 시점도 계산합니다.
 - [cli.py](../app/iphonedesk/commands/cli.py)는 CLI와 표준 입출력 기반 MCP를 제공합니다. [local_pipe.py](../app/iphonedesk/commands/local_pipe.py)는 현재 로그인 세션 안에서 새 난수, 프로세스 ID, 클라이언트 종류와 요청 본문에 대한 서명을 매번 확인합니다. [control.py](../app/iphonedesk/commands/control.py)는 사용자가 승인한 도구와 권한, 5분 제한, 공유 상태, 영상과 일회용 화면 ID를 검사합니다. 조작은 기존 입력 대기열을 거칩니다. 테스트에는 임의의 파이프 이름과 모의 기기를 사용합니다.

@@ -8,7 +8,15 @@ from pymobiledevice3.services.cryptexd import CryptexdService
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 
 from iphonedesk.device import wireless
-from iphonedesk.device.link import DisplayService, NotReady, check_phone, close_tunnel, find_phone, tunnel
+from iphonedesk.device.link import (
+    DisplayService,
+    NotReady,
+    check_phone,
+    close_tunnel,
+    device_hash,
+    find_phone,
+    tunnel,
+)
 from iphonedesk.device.probe import probe
 
 
@@ -25,6 +33,7 @@ class ConnectionAttempt:
         self.target = engine.target
         self.transport = engine.transport
         self.address = engine.address
+        self.retry = engine.retry
 
     def check(self):
         # The Qt thread can revoke a request before asyncio delivers cancellation.
@@ -113,6 +122,8 @@ class ConnectionAttempt:
 
     async def usb(self):
         serial = await asyncio.wait_for(find_phone(self.target), 4)
+        if self.retry and self.target != device_hash(serial):
+            raise NotReady("선택한 iPhone과 달라서 다시 연결하지 않았습니다.")
         self.loading("iPhone에 연결하는 중입니다.")
         version = await asyncio.wait_for(check_phone(serial), 6)
         for attempt in range(2):
@@ -121,10 +132,12 @@ class ConnectionAttempt:
             try:
                 rsd = await asyncio.wait_for(conn.aopen(), 10)
                 self.check()
+                if self.retry and (rsd.udid != serial or not str(rsd.product_type).startswith("iPhone")):
+                    raise NotReady("선택한 iPhone과 달라서 다시 연결하지 않았습니다.")
                 if DisplayService.SERVICE_NAME in rsd.peer_info["Services"]:
                     await self.engine.stream(rsd, self.generation, version)
                     return
-                if attempt or await CryptexdService(rsd)._installed_ddi() is not None:
+                if self.retry or attempt or await CryptexdService(rsd)._installed_ddi() is not None:
                     raise NotReady("개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.")
                 self.loading("Apple 개발자 이미지를 준비하고 있습니다.")
                 await asyncio.wait_for(auto_mount(rsd, replace=False), 60)

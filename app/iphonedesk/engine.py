@@ -19,7 +19,11 @@ from iphonedesk.device import wireless
 from iphonedesk.device.clipboard import Receiver
 from iphonedesk.device.link import Mirror, NotReady, finish_cleanup
 from iphonedesk.inputs import INPUT_TTL, InputQueue
-from iphonedesk.video import Playback
+from iphonedesk.media.capture import Saves
+from iphonedesk.media.diagnostics import clock_ms
+from iphonedesk.media.session import MediaSession
+from iphonedesk.recovery import RETRY_DELAYS, RETRYING, VideoRecovery, next_attempt
+from iphonedesk.video import Playback, StreamInterrupted
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."
@@ -52,6 +56,10 @@ class Engine(QObject):
     finished = Signal()
     phone_copy = Signal(object)
     receiving_error = Signal(object)
+    media_changed = Signal(int, object)
+    media_notice = Signal(int, str)
+    file_result = Signal(str, object)
+    video_changed = Signal(int, bool)
 
     def __init__(self):
         super().__init__()
@@ -67,6 +75,14 @@ class Engine(QObject):
         self._selection_lock = threading.Lock()
         self.generation = 0
         self.running = False
+        self.paused = False
+        self.saves = Saves(self.file_result.emit)
+        self.media = None
+        self.preview = None
+        self.allow_stills = False
+        self.auto_reconnect = False
+        self.retry = 0
+        self.live_path = self.previous_stream = None
         self.frames = deque(maxlen=1)
         self.viewport = None
         self.control = None
@@ -97,6 +113,11 @@ class Engine(QObject):
         with self._selection_lock:
             self.generation += 1
             self.running = False
+            self.paused = False
+            self.preview = None
+            self.allow_stills = False
+            self.retry = 0
+            self.live_path = self.previous_stream = None
             self.receive_token = None
             self.frames.clear()
             self.reason = ""
@@ -127,7 +148,7 @@ class Engine(QObject):
                 loop.call_soon_threadsafe(receiver.changed.set)
 
     def receiving(self, gen):
-        if self.current(gen) and self.running and not self.view_only:
+        if self.current(gen) and self.running and not self.paused and not self.view_only:
             return self.receive_token
         return None
 
@@ -146,7 +167,13 @@ class Engine(QObject):
 
     def send(self, action, *args):
         queue = self.inputs
-        if self.running and queue is not None and not self.view_only and not self.minimized:
+        if (
+            self.running
+            and not self.paused
+            and queue is not None
+            and not self.view_only
+            and not self.minimized
+        ):
             with contextlib.suppress(RuntimeError):
                 self.loop.call_soon_threadsafe(queue.enqueue, action, args, time.monotonic())
 
@@ -154,11 +181,22 @@ class Engine(QObject):
         if (
             not self.current(gen)
             or not self.running
+            or self.paused
             or self.view_only
             or (self.minimized and not background)
             or (stamp is not None and stamp <= self.input_cutoff)
         ):
             return False
+        return self.picture_current()
+
+    def media_request(self, gen, action, enabled, folder, options):
+        media = self.media
+        if media is not None and media.gen == gen and self.current(gen) and self.running:
+            revision = media.mirror.cover.revision
+            with contextlib.suppress(RuntimeError):
+                self.loop.call_soon_threadsafe(media.request, action, enabled, folder, options, revision)
+
+    def picture_current(self):
         idle = self.idle_frame
         if idle is not None and not idle.receiving():
             return False
@@ -169,6 +207,22 @@ class Engine(QObject):
             or (idle is not None and idle.confirmed(now))
         )
 
+    def pause_video(self, gen):
+        if not self.current(gen) or self.paused:
+            return
+        self.paused = True
+        self.input_cutoff = time.monotonic()
+        self.frames.clear()
+        self.receive_token = None
+        if self.control is not None:
+            self.control.disable()
+            self.control.latest = None
+        if self.inputs is not None:
+            self.inputs.suspend(keep_commands=False)
+        if self.media is not None:
+            self.media.revoke(stall=True)
+        self.video_changed.emit(gen, True)
+
     async def pump(self, m, gen, version):
         if not self.current(gen):
             return
@@ -176,45 +230,86 @@ class Engine(QObject):
         self.idle_frame = video.idle
         while self.current(gen):
             viewing = not self.minimized or (self.control is not None and self.control.enabled)
-            wait = video.poll(
-                time.monotonic(),
-                self.loop.time(),
-                running=self.running,
-                viewing=viewing,
-                view_only=self.view_only,
-            )
+            now = time.monotonic()
+            if (
+                self.media is not None
+                and self.running
+                and now - self.frame_time > INPUT_TTL
+                and not video.idle.confirmed(now)
+            ):
+                self.pause_video(gen)
+            try:
+                wait = video.poll(
+                    now,
+                    self.loop.time(),
+                    running=self.running,
+                    viewing=viewing,
+                    view_only=self.view_only,
+                )
+            except StreamInterrupted:
+                if not self.running or self.media is None:
+                    raise
+                self.pause_video(gen)
+                await VideoRecovery(self, m, gen).restart()
+                video = Playback(m, time.monotonic())
+                self.idle_frame = video.idle
+                continue
             try:
                 packet = await asyncio.wait_for(m.q.get(), wait)
             except TimeoutError:
                 continue
             if not self.current(gen):
                 return
-            revision = m.cover.revision if self.control is not None else None
+            revision = m.cover.revision if self.control is not None or self.media is not None else None
+            start = clock_ms()
             try:
                 frame = await video.decode(packet, self.viewport, self.loop, self.pool)
             except (av.error.FFmpegError, ValueError):
                 if self.current(gen):
                     video.decoder_failed(time.monotonic(), self.loop.time())
                 continue
-            if frame is not None:
-                self._publish_frame(gen, version, video, frame, revision)
+            if not self.current(gen):
+                return
+            if frame is not None and clock_ms() - start > INPUT_TTL * 1000:
+                # A stalled decoder must not make an old picture current merely
+                # because the worker has just returned it.
+                if self.running:
+                    self.pause_video(gen)
+                video.decoder_failed(time.monotonic(), self.loop.time())
+                continue
+            if frame is not None and (not self.paused or video.idle.receiving()):
+                self._publish_frame(gen, version, video, frame, revision, start)
 
-    def _publish_frame(self, gen, version, video, frame, revision):
+    def _publish_frame(self, gen, version, video, frame, revision, start):
         # Publish atomically with respect to change(), which clears the last frame.
         with self._selection_lock:
             if not self.current(gen):
                 return
             self.frame_time = time.monotonic()
+            resumed = self.paused
+            if resumed:
+                self.input_cutoff = self.frame_time
+                self.paused = False
+                self.preview = None
             video.delivered(self.frame_time)
             if self.control is not None:
                 self.control.observe(frame, video.render.moving, revision)
+            skipped = bool(self.frames)
             self.frames.append(frame)
             self.received += 1
-            if self.running:
-                return
+            first = not self.running
+            if first:
+                self.live_path = self.transport, self.target, self.view_only
+                self.retry = 0
+                self.previous_stream = None
             self.running = True
             transport = "Wi-Fi" if self.transport == "wifi" else "USB"
-        self.say("live", transport + "  ·  iOS " + version, gen)
+        if self.media is not None:
+            self.media.observe(frame, revision, start, skipped)
+        if first:
+            self.say("live", transport + "  ·  iOS " + version, gen)
+        elif resumed:
+            self.video_changed.emit(gen, False)
 
     async def awake(self, rsd, gen):
         while self.current(gen):
@@ -235,12 +330,14 @@ class Engine(QObject):
                 return
             target, view_only = self.target, self.view_only
         m = Mirror(rsd)
+        m.previous_stream = self.previous_stream
         m.session_valid = lambda: self.current(gen)
         m.view_only = view_only
         if target:
             m.on_open = lambda: self.share_pending.emit(target, True)
         self.frame_time = 0.0
         monitor = None
+        monitor_media = None
         tasks = []
         try:
             self.say(
@@ -251,6 +348,8 @@ class Engine(QObject):
             await asyncio.wait_for(m.start(), 16)
             if not self.current(gen):
                 return
+            self.media = MediaSession(self, m, gen)
+            monitor_media = asyncio.create_task(self.media.watch())
             tasks.append(asyncio.create_task(self.pump(m, gen, version)))
             tasks.append(asyncio.create_task(self.awake(rsd, gen)))
             if not m.view_only:
@@ -268,10 +367,15 @@ class Engine(QObject):
         finally:
             if monitor is not None:
                 tasks.append(monitor)
+            if monitor_media is not None:
+                tasks.append(monitor_media)
             await self._stop_stream(m, gen, target, tasks)
 
     async def _stop_stream(self, mirror, gen, target, tasks):
         self.running = False
+        self.paused = False
+        self.preview = None
+        media, self.media = self.media, None
         if self.control is not None:
             self.control.close()
             self.control = None
@@ -283,12 +387,16 @@ class Engine(QObject):
             task.cancel()
 
         async def finish():
+            if media is not None:
+                await media.close()
             await asyncio.gather(*tasks, return_exceptions=True)
             released = await mirror.close()
             if released is False and not self.closing:
                 with self._selection_lock:
                     if self.current(gen) or (not self.enabled and target == self.target):
                         self.reason = STOP_UNCONFIRMED
+                        if self.current(gen) and self.live_path and mirror.owned:
+                            self.previous_stream = mirror.s._shared_session_id, mirror.audio_owned
             elif released and target and mirror.owned:
                 self.share_pending.emit(target, False)
 
@@ -327,6 +435,11 @@ class Engine(QObject):
     async def session(self, gen):
         with self._selection_lock:
             request = ConnectionAttempt(self, gen)
+        if request.retry:
+            self.say("loading", RETRYING, gen)
+            await asyncio.sleep(RETRY_DELAYS[request.retry - 1])
+            if not self.current(gen) or not self.auto_reconnect:
+                return
         message = await request.run()
         if message:
             with self._selection_lock:
@@ -355,6 +468,7 @@ class Engine(QObject):
 
     async def _run_session(self, gen):
         failure = None
+        error = None
         session = asyncio.create_task(self.session(gen))
         changed = asyncio.create_task(self._wait_for_change(gen))
         try:
@@ -363,6 +477,7 @@ class Engine(QObject):
                 await session
         except Exception as exc:  # noqa: BLE001 - show only sanitized session failures
             if self.current(gen):
+                error = exc
                 failure = status_for(exc, self.transport)
         finally:
             # Even cancellation of the worker itself must drain the tunnel and stream.
@@ -371,7 +486,18 @@ class Engine(QObject):
             await asyncio.gather(session, changed, return_exceptions=True)
         with self._selection_lock:
             if self.generation == gen:
+                retry = next_attempt(self, error)
+                if retry:
+                    self.generation += 1
+                    self.retry = retry
+                    self.reason = ""
+                    self.allow_stills = False
+                    self.receive_token = None
+                    self.frames.clear()
+                    self.running = False
+                    return
                 self.enabled = False
+                self.retry = 0
                 if failure and not self.reason:
                     self.reason = failure
 
@@ -391,4 +517,5 @@ class Engine(QObject):
             with ThreadPoolExecutor(max_workers=1, thread_name_prefix="HEVC") as self.pool:
                 asyncio.run(self.main())
         finally:
+            self.saves.close()
             self.finished.emit()

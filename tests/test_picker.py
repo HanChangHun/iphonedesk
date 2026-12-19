@@ -481,7 +481,18 @@ class PreviewTests(WindowTestCase):
         menu = self.window.make_menu()
         labels = [a.text().split("\t")[0] for a in menu.actions() if not a.isSeparator()]
         self.assertEqual(
-            labels, ["화면 회전", "전체 화면", "언어 / Language", "사용법과 단축키", "화면 공유 종료"]
+            labels,
+            [
+                "화면 회전",
+                "전체 화면",
+                "녹화 및 스크린샷",
+                "iPhone 재생 오디오",
+                "창 크기",
+                "연결 설정",
+                "언어 / Language",
+                "사용법과 단축키",
+                "화면 공유 종료",
+            ],
         )
         menu.deleteLater()
         pos = v.rect_on_screen.center()

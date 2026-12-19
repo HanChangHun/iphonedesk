@@ -3,7 +3,7 @@
 from av.error import FFmpegError
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from iphonedesk.device.link import hid
 from iphonedesk.device.picture import Picture, fit, output_size, scale_rgb
@@ -35,11 +35,16 @@ class Screen(QWidget):
         self.edge_rest.setSingleShot(True)
         self.edge_rest.setInterval(170)
         self.edge_rest.timeout.connect(self.arm_switcher)
+        self.home_timer = QTimer(self)
+        self.home_timer.setSingleShot(True)
+        self.home_timer.timeout.connect(self.click_home)
+        self.home_generation = None
         self.edge_mode = ""
         self.turn = 0
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
     def lost(self):
+        self.home_timer.stop()
         self.clear_edge()
         self.pressed = False
         self.history = self.original = None
@@ -156,26 +161,47 @@ class Screen(QWidget):
             self.edge_rest.stop()
         self.update()
 
+    def click_home(self):
+        if (
+            self.home_generation == self.engine.generation
+            and self.engine.running
+            and not self.engine.paused
+            and not self.pressed
+        ):
+            self.win.home()
+
+    def over_home(self, pos):
+        if not self.win.media_ui.home_bar or not self.rect_on_screen.contains(pos):
+            return False
+        x, y = self.norm(pos)
+        return 0.30 <= x <= 0.70 and y >= 0.975
+
     def release(self, commit=False):
         if self.pressed and self.edge_mode:
             if commit:
                 if self.edge_mode in ("home", "switcher"):
                     self.engine.send(self.edge_mode)
                 elif self.edge_mode == "pending":
-                    self.engine.send("down", self.local(self.edge_origin))
-                    self.engine.send("up", self.pos)
+                    if self.over_home(self.edge_origin):
+                        self.home_generation = self.engine.generation
+                        self.home_timer.start(QApplication.doubleClickInterval())
+                    else:
+                        self.engine.send("down", self.local(self.edge_origin))
+                        self.engine.send("up", self.pos)
             self.clear_edge()
         elif self.pressed:
             self.engine.send("up", self.pos)
         self.pressed = False
 
     def focusOutEvent(self, event):
+        self.home_timer.stop()
         self.release()
         super().focusOutEvent(event)
 
     def mousePressEvent(self, ev):
         if (
             self.engine.view_only
+            or self.engine.paused
             or not self.engine.running
             or not self.rect_on_screen.contains(ev.position())
         ):
@@ -204,6 +230,15 @@ class Screen(QWidget):
             self.win.home()
 
     def mouseDoubleClickEvent(self, ev):
+        if (
+            ev.button() == LEFT
+            and self.home_timer.isActive()
+            and self.home_generation == self.engine.generation
+            and self.over_home(ev.position())
+        ):
+            self.home_timer.stop()
+            self.win.switcher()
+            return
         self.mousePressEvent(ev)
 
     def mouseMoveEvent(self, ev):
@@ -231,7 +266,7 @@ class Screen(QWidget):
         self.engine.send("scroll" if scroll else "gesture", coords, duration)
 
     def wheelEvent(self, ev):
-        if self.engine.view_only or not self.rect_on_screen.contains(ev.position()):
+        if self.engine.view_only or self.engine.paused or not self.rect_on_screen.contains(ev.position()):
             return
         delta = ev.angleDelta()
         v = delta.y() or delta.x()
@@ -254,12 +289,15 @@ class Screen(QWidget):
         ev.accept()
 
     def event(self, ev):
+        if ev.type() in (QEvent.Type.WindowDeactivate, QEvent.Type.Hide):
+            self.home_timer.stop()
         if ev.type() in (QEvent.Type.UngrabMouse, QEvent.Type.WindowDeactivate, QEvent.Type.Hide):
             self.release()
         if (
             ev.type() == QEvent.Type.KeyPress
             and ev.key() in (K.Key_Tab, K.Key_Backtab)
             and self.engine.running
+            and not self.engine.paused
             and not self.win.isMinimized()
             and not self.engine.view_only
         ):
@@ -268,7 +306,7 @@ class Screen(QWidget):
         return super().event(ev)
 
     def keyPressEvent(self, ev):
-        if self.engine.view_only or not self.engine.running or self.win.isMinimized():
+        if self.engine.view_only or self.engine.paused or not self.engine.running or self.win.isMinimized():
             return
         if ev.key() == K.Key_V and ev.modifiers() == CTRL:
             if not ev.isAutoRepeat():

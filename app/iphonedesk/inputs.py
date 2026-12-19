@@ -4,7 +4,7 @@ import asyncio
 import time
 from collections import deque
 
-from iphonedesk.device.link import NotReady
+from iphonedesk.device.link import SIDE_BUTTONS, TRANSPORT_ERRORS, LinkLost, NotReady
 
 MAX_PENDING = 64
 TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
@@ -77,9 +77,9 @@ class InputQueue:
             elif action in TRANSFER_ACTIONS:
                 self.result(action, False, RESET_QUEUE)
 
-    def suspend(self):
+    def suspend(self, *, keep_commands=True):
         if self.active():
-            self.discard(keep_commands=True)
+            self.discard(keep_commands=keep_commands)
             # Release the last contact, even on an immediate restore.
             self.pending.appendleft(("release", (), 0.0))
             self.available.set()
@@ -163,7 +163,9 @@ class InputQueue:
         elif action == "switcher" and m.point is None:
             await m.switcher()
         elif action in ("scroll", "gesture") and m.point is None:
-            await m.gesture(*args)
+            await m.gesture(*args, kind=action)
+        elif action in SIDE_BUTTONS and m.point is None:
+            await m.button(action)
         elif action in TRANSFER_ACTIONS:
             await self._transfer(action, args[0])
         elif action in ("keyboard", "reset"):
@@ -186,6 +188,9 @@ class InputQueue:
         try:
             await asyncio.wait_for(self.mirror.reset_input(), 4.5)
             self.discard()
+        except TRANSPORT_ERRORS as lost:
+            # A cable can disappear during a gesture, before the video timeout.
+            raise LinkLost("iPhone 연결이 끊겼습니다.") from lost
         except Exception:  # noqa: BLE001 - the stream must close if reattachment fails
             raise NotReady("입력 연결이 중단되었습니다. 화면 공유를 다시 시작해 주세요.") from exc
         self.result(action, False, "입력을 다시 연결했습니다. 방금 한 동작을 다시 시도해 주세요.")

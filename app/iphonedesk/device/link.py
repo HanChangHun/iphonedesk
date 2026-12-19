@@ -6,7 +6,15 @@ import hashlib
 import time
 import uuid
 
-from pymobiledevice3.exceptions import PyMobileDevice3Exception
+from pymobiledevice3.exceptions import (
+    ChannelClosedError,
+    ConnectionFailedError,
+    ConnectionTerminatedError,
+    DeviceNotFoundError,
+    NoDeviceConnectedError,
+    NotConnectedError,
+    PyMobileDevice3Exception,
+)
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.remote.core_device.device_info import DeviceInfoService
 from pymobiledevice3.remote.core_device.display_service import DisplayService
@@ -44,10 +52,30 @@ NO_WIFI = "# No Wi-Fi registrations"
 MAX_TEXT = 512 * 1024
 MAX_IMAGE = 8 * 1024 * 1024
 VIDEO_QUEUE_SIZE = 96
+TRANSPORT_ERRORS = (
+    ConnectionError,
+    asyncio.IncompleteReadError,
+    ChannelClosedError,
+    ConnectionFailedError,
+    ConnectionTerminatedError,
+    DeviceNotFoundError,
+    NoDeviceConnectedError,
+    NotConnectedError,
+)
+SIDE_BUTTONS = {
+    "volume_up": (0xE9, 0.05),
+    "volume_down": (0xEA, 0.05),
+    "lock": (0x30, 0.05),
+    "siri": (0xCF, 1.0),
+}
 
 
 class NotReady(Exception):
     pass
+
+
+class LinkLost(NotReady):
+    """The selected transport was lost or is not reachable yet."""
 
 
 def device_hash(serial):
@@ -119,6 +147,8 @@ async def find_phone(target=None):
     pins = allowed_phones()
     if pins is not None:
         devices = {digest: serial for digest, serial in devices.items() if digest in pins}
+    if target is not None and target not in devices:
+        raise LinkLost("선택한 iPhone의 잠금을 풀고 USB로 연결해 주세요.")
     return choose(devices, target, "선택한 iPhone의 잠금을 풀고 USB로 연결해 주세요.")
 
 
@@ -201,11 +231,14 @@ class CoverState:
         self.from_app = False
         self.revision = 0
         self.on_change = None
+        self.on_media = None
         self.awake = True
         self.slept = False
 
     def changed(self):
         self.revision += 1
+        if self.on_media:
+            self.on_media()
         if self.on_change:
             self.on_change()
 
@@ -329,8 +362,29 @@ def stream_uuid(session):
         return None
 
 
-async def release_owned_stream(rsd, expected):
-    """Some devices supply zero stream tokens. Only proceed on a sole client UUID match."""
+def owned_sessions(rows, expected, audio):
+    """Only accept a single UUID or its explicitly negotiated video/audio pair."""
+    if not isinstance(expected, uuid.UUID) or not isinstance(rows, list):
+        return False
+    ids = [stream_uuid(row) for row in rows]
+    if ids == [expected]:
+        return True
+    if not audio or ids != [expected, expected]:
+        return False
+
+    def system_audio(row):
+        connection = row["connection"]
+        source = connection.get("source")
+        config = connection.get("streamConfig")
+        return (isinstance(source, dict) and "audioSystemOutput" in source) or (
+            isinstance(config, dict) and "AudioStreamMode" in config
+        )
+
+    return sum(system_audio(row) for row in rows) == 1
+
+
+async def release_owned_stream(rsd, expected, *, audio=False):
+    """Some devices supply zero stream tokens. Never stop an ambiguous set of sessions."""
     if not isinstance(expected, uuid.UUID):
         return False
 
@@ -339,16 +393,16 @@ async def release_owned_stream(rsd, expected):
         rows = reply.get("sessions") if isinstance(reply, dict) else None
         if not isinstance(rows, list):
             return None
-        return [stream_uuid(row) for row in rows]
+        return rows
 
     def released(active):
-        return active is not None and None not in active and expected not in active
+        return active is not None and all(stream_uuid(row) not in (None, expected) for row in active)
 
     requested = False
     try:
         async with DisplayService(rsd) as ds:
             active = await sessions(ds)
-            if active != [expected]:
+            if not owned_sessions(active, expected, audio):
                 return released(active)
             # The check and server-wide stop are separate service calls. Do
             # not issue a second stop if the response is lost.
@@ -374,8 +428,12 @@ def clip_revision(snapshot):
 
 
 class Mirror:
+    point = None
     receiver = None
     on_open = None
+    on_sent = None
+    audio_owned = False
+    previous_stream = None
     session_valid = None
     input_valid = None
     input_revision = None
@@ -415,6 +473,8 @@ class Mirror:
             if not isinstance(sessions, list):
                 raise NotReady("기존 화면 공유 상태를 확인할 수 없습니다.")
             if sessions:
+                if self.previous_stream and owned_sessions(sessions, *self.previous_stream):
+                    raise LinkLost("이전 공유가 끝나기를 기다리고 있습니다.")
                 raise NotReady("다른 화면 공유 세션을 종료해 주세요.")
         self.ensure_session()
         await s._resolve_display()
@@ -527,9 +587,12 @@ class Mirror:
             duration=0.31 if opening else 0.25,
             edge=edge,
         )
+        if self.on_sent:
+            self.on_sent("notifications")
 
     async def touch(self, point, down=True):
         s = self.s
+        previous = self.point
         if down:
             self.ensure_current()
             await s._ensure_hid()
@@ -543,6 +606,9 @@ class Mirror:
         state = TOUCHSCREEN_STATE_CONTACT if down else TOUCHSCREEN_STATE_RELEASE
         await s._uhs.send_touchscreen(state, *point, service_id=s._touch_service_id)
         self.point = point if down else None
+        if self.on_sent:
+            kind = ("down" if previous is None else "drag") if down else "up"
+            self.on_sent(kind, [(*(previous or point), *point)])
 
     async def key(self, *usages):
         s = self.s
@@ -676,7 +742,7 @@ class Mirror:
     async def paste(self, text):
         await self.transfer(text, restore=True)
 
-    async def gesture(self, paths, duration):
+    async def gesture(self, paths, duration, *, kind="gesture"):
         s = self.s
         self.ensure_current()
         await s._ensure_hid()
@@ -684,6 +750,8 @@ class Mirror:
         await s._uhs.multi_drag(
             paths, steps=max(6, round(duration * 55)), duration=duration, service_id=s._touch_service_id
         )
+        if self.on_sent:
+            self.on_sent(kind, paths)
 
     async def switcher(self):
         # Indigo's hardware Home button works on a Face ID phone too. Two short
@@ -693,16 +761,22 @@ class Mirror:
         await self.home()
 
     async def home(self):
+        await self.button("home")
+
+    async def button(self, name):
+        usage, hold = (0x40, 0.062) if name == "home" else SIDE_BUTTONS[name]
         s = self.s
         self.ensure_current()
         await s._ensure_hid()
         self.ensure_current()
         send = s._indigo.send_button
         try:
-            await send(0x0C, 0x40, HID_BUTTON_STATE_DOWN)
-            await asyncio.sleep(0.062)
+            await send(0x0C, usage, HID_BUTTON_STATE_DOWN)
+            if self.on_sent:
+                self.on_sent(name)
+            await asyncio.sleep(hold)
         finally:
-            await send(0x0C, 0x40, HID_BUTTON_STATE_UP)
+            await send(0x0C, usage, HID_BUTTON_STATE_UP)
 
     async def close(self):
         if self.closed:
@@ -724,8 +798,9 @@ class Mirror:
         try:
             if self.owned:
                 with contextlib.suppress(Exception):
+                    options = {"audio": True} if self.audio_owned else {}
                     self.released = await asyncio.wait_for(
-                        release_owned_stream(s._rsd, s._shared_session_id), 2.5
+                        release_owned_stream(s._rsd, s._shared_session_id, **options), 2.5
                     )
         finally:
             await quietly(s._stop_active_stream(), 3)

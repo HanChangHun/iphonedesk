@@ -30,6 +30,7 @@ from iphonedesk.device import wifi_address
 from iphonedesk.device.link import (
     TARGET,
     DisplayService,
+    LinkLost,
     NotReady,
     allowed_phones,
     check_phone,
@@ -479,4 +480,4 @@ async def connect(target=None, *, check=standalone):
                 return
             finally:
                 await close_tunnel(conn)
-    raise NotReady(NO_ROUTE)
+    raise LinkLost(NO_ROUTE)

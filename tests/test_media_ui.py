@@ -1,0 +1,214 @@
+"""Qt media actions are local, visible and bound to the share that opened the menu."""
+
+import time
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
+
+from PySide6.QtCore import QPoint
+from PySide6.QtTest import QTest
+
+from iphonedesk.media.diagnostics import Options
+from iphonedesk.media.session import State
+from iphonedesk.ui import media
+from iphonedesk.ui.screen import LEFT, RIGHT
+from tests.fixtures import InputWindowTestCase, app_screen, video_frame
+
+
+def item(menu, text):
+    return next(action for action in menu.actions() if action.text().split("\t")[0] == text)
+
+
+class MediaMenuTests(InputWindowTestCase):
+    def setUp(self):
+        super().setUp()
+        self.engine.enabled = self.engine.running = True
+        self.engine.media_request = Mock()
+        self.window.status("live", "Wi-Fi")
+        self.view.frame(video_frame())
+        self.app.processEvents()
+        self.view.grab()
+        self.controls = self.window.media_ui
+        self.gen = self.engine.generation
+
+    def menu(self):
+        menu = self.window.make_menu()
+        self.addCleanup(menu.deleteLater)
+        return menu
+
+    def test_default_recording_and_png_are_explicit_and_independent(self):
+        capture = item(self.menu(), "녹화 및 스크린샷").menu()
+        self.assertTrue(self.controls.badge.isHidden())
+        self.assertFalse(item(capture, "최근 30초 저장").isEnabled())
+        self.assertFalse(item(capture, "최근 30초 보관").isChecked())
+        self.assertTrue(all(not a.isChecked() for a in item(capture, "진단 옵션").menu().actions()))
+        self.engine.media_request.assert_not_called()
+        with patch.object(media, "folder_for", side_effect=lambda action: Path(action)):
+            item(capture, "화면 녹화 시작").trigger()
+            self.engine.media_request.assert_called_with(self.gen, "record", True, Path("record"), Options())
+            self.assertIn("개인 정보", self.window.message.text())
+            item(capture, "원본 크기 PNG 저장").trigger()
+            self.engine.media_request.assert_called_with(self.gen, "png", True, Path("png"), Options())
+        self.assertFalse(self.events)
+
+    def test_diagnostic_options_are_per_share_and_locked_during_capture(self):
+        capture = item(self.menu(), "녹화 및 스크린샷").menu()
+        options = item(capture, "진단 옵션").menu()
+        for action in options.actions():
+            action.trigger()
+        self.assertEqual(self.controls.options, Options(True, True, True))
+        self.engine.media_changed.emit(self.gen, State(True, True, "on"))
+        self.app.processEvents()
+        self.assertTrue(self.controls.badge.isVisible())
+        for word in ("REC", "30초", "오디오"):
+            self.assertIn(word, self.controls.badge.accessibleName())
+        self.assertEqual(self.window.windowTitle(), "iPhone Desk · REC · 30s")
+        capture = item(self.menu(), "녹화 및 스크린샷").menu()
+        self.assertFalse(item(capture, "진단 옵션").isEnabled())
+        item(capture, "녹화 중지 및 저장").trigger()
+        self.engine.media_request.assert_called_with(
+            self.gen, "record", False, None, Options(True, True, True)
+        )
+        self.window.status("off", "")
+        self.assertEqual(self.controls.options, Options())
+        self.assertEqual(self.controls.state, State())
+        self.assertTrue(self.controls.badge.isHidden())
+        self.assertEqual(self.window.windowTitle(), "iPhone Desk")
+
+    def test_shortcuts_are_local_and_do_not_override_phone_commands(self):
+        shortcuts = {s.key().toString(): s for s in self.window.shortcuts}
+        self.assertTrue({"F6", "F7", "F8", "F9", "Ctrl+Up", "Ctrl+Down", "Ctrl+K"} <= shortcuts.keys())
+        self.assertFalse({"Ctrl+P", "Ctrl+M", "Ctrl+S", "Ctrl+L", "Ctrl+Shift+Space"} & shortcuts.keys())
+        shortcuts["F9"].activated.emit()
+        self.engine.media_request.assert_not_called()
+        self.engine.media_changed.emit(self.gen, State(buffering=True))
+        shortcuts["F9"].activated.emit()
+        self.engine.media_request.assert_called_once_with(self.gen, "save", True, None, Options())
+        original = self.window.width()
+        shortcuts["F7"].activated.emit()
+        self.assertLess(self.window.width(), original)
+        shortcuts["F8"].activated.emit()
+        self.assertGreater(self.window.width(), self.window.minimumWidth())
+        self.assertFalse(self.events)
+
+    def test_title_menu_and_right_click_back_are_distinct(self):
+        with patch.object(self.window, "menu") as menu:
+            QTest.mouseClick(self.window.head, RIGHT, pos=QPoint(16, 22))
+            menu.assert_called_once()
+            QTest.mouseClick(self.view, RIGHT, pos=self.view.rect_on_screen.center().toPoint())
+            menu.assert_called_once()
+        self.assertEqual([e[0] for e in self.events], ["gesture"])
+
+    def test_old_menu_closes_on_pause_or_transport_change(self):
+        self.window.open_menu = Mock()
+        self.engine.paused = True
+        self.engine.video_changed.emit(self.gen, True)
+        self.window.open_menu.close.assert_called_once()
+        self.window.open_menu.reset_mock()
+        self.window.status("loading", "Wi-Fi")
+        self.window.open_menu.close.assert_called_once()
+        self.window.open_menu = None
+
+    def test_toast_does_not_obscure_recording_indicator(self):
+        self.window.toast(media.PRIVACY)
+        self.controls.changed(self.gen, State(True, True, "on"))
+        badge = self.controls.badge
+        self.assertLess(
+            badge.mapTo(self.window, badge.rect().bottomLeft()).y(), self.window.message.geometry().top()
+        )
+
+    def test_hardware_control_is_hidden_in_view_only_and_stale_menu_is_inert(self):
+        menu = self.menu()
+        controls = item(menu, "iPhone 버튼").menu()
+        item(controls, "음량 높이기").trigger()
+        self.assertEqual(self.events, [("volume_up",)])
+        self.engine.change(True, "usb", "other", view_only=True)
+        self.engine.running = True
+        self.window.status("live", "USB")
+        item(controls, "iPhone 잠그기").trigger()
+        item(menu, "iPhone 재생 오디오").trigger()
+        item(item(menu, "녹화 및 스크린샷").menu(), "화면 녹화 시작").trigger()
+        self.engine.media_changed.emit(self.gen, State(True, True, "on"))
+        self.assertFalse(any(a.text() == "iPhone 버튼" for a in self.menu().actions()))
+        self.assertEqual(self.events, [("volume_up",)])
+        self.engine.media_request.assert_not_called()
+        self.assertEqual(self.controls.state, State())
+
+    def test_optional_home_click_and_double_click_never_send_both(self):
+        point = QPoint(
+            round(self.view.rect_on_screen.center().x()), int(self.view.rect_on_screen.bottom()) - 5
+        )
+        self.controls.set_home_bar(True)
+        QTest.mouseClick(self.view, LEFT, pos=point)
+        self.assertTrue(self.view.home_timer.isActive())
+        QTest.mouseDClick(self.view, LEFT, pos=point)
+        self.assertFalse(self.view.home_timer.isActive())
+        self.assertEqual(self.events, [("switcher",)])
+        QTest.mouseClick(self.view, LEFT, pos=point)
+        self.view.home_timer.stop()
+        self.view.click_home()
+        self.assertEqual(self.events, [("switcher",), ("home",)])
+        QTest.mouseClick(self.view, LEFT, pos=point)
+        self.engine.change(False)
+        self.view.click_home()
+        self.assertEqual(len(self.events), 2)
+        self.view.lost()
+        self.assertFalse(self.view.home_timer.isActive())
+
+    def test_preview_expires_and_paused_input_cannot_fill_drafts(self):
+        e = self.engine
+        e.media = NS(gen=self.gen, mirror=NS(cover=app_screen()))
+        self.window.pc.setText("a draft")
+        e.paused = e.allow_stills = True
+        e.video_changed.emit(self.gen, True)
+        self.assertFalse(self.window.pc.text())
+        self.assertIsNone(self.view.history)
+        e.preview = (time.monotonic(), e.media.mirror.cover.revision, video_frame())
+        self.window.refresh()
+        self.assertTrue(self.view.history)
+        self.assertIn("대체 화면", self.controls.badge.text())
+        QTest.mouseClick(self.view, LEFT, pos=self.view.rect().center())
+        self.window.compose()
+        self.window.paste()
+        self.assertFalse(self.events)
+        self.assertTrue(self.window.composer.isHidden())
+        e.preview = (time.monotonic() - 3, e.media.mirror.cover.revision, video_frame())
+        self.window.refresh()
+        self.assertIsNone(self.view.history)
+        self.assertNotIn("대체 화면", self.controls.badge.text())
+        e.paused = False
+        e.video_changed.emit(self.gen, False)
+        self.assertTrue(self.controls.badge.isHidden())
+
+    def test_frozen_replay_can_be_saved_or_discarded_but_no_new_capture(self):
+        self.engine.paused = True
+        self.engine.media_changed.emit(self.gen, State(buffering=True, frozen=True))
+        capture = item(self.menu(), "녹화 및 스크린샷").menu()
+        self.assertFalse(item(capture, "원본 크기 PNG 저장").isEnabled())
+        self.assertFalse(item(capture, "화면 녹화 시작").isEnabled())
+        item(capture, "최근 30초 저장").trigger()
+        self.engine.media_request.assert_called_with(self.gen, "save", True, None, Options())
+        item(capture, "미저장 기록 지우기").trigger()
+        self.engine.media_request.assert_called_with(self.gen, "replay", False, None, Options())
+
+    def test_same_phone_reconnect_is_opt_in_and_can_be_canceled(self):
+        self.assertFalse(self.engine.auto_reconnect)
+        settings = item(self.menu(), "연결 설정").menu()
+        item(settings, "같은 iPhone에 자동 재연결").trigger()
+        self.assertTrue(self.engine.auto_reconnect)
+        self.settings.setValue.assert_called_with("autoReconnect", True)
+        self.engine.retry = 1
+        self.controls.reconnect(False)
+        self.assertFalse(self.engine.enabled)
+
+    def test_menu_spacing_and_indicators_at_minimum_width_in_both_languages(self):
+        self.window.resize(322, 442)
+        self.controls.changed(self.gen, State(True, True, "starting"))
+        for code in ("en", "ko"):
+            self.window.set_language(code)
+            self.app.processEvents()
+            self.assertLessEqual(self.controls.badge.geometry().right(), self.view.width())
+            main = self.menu()
+            for menu in [main, *[a.menu() for a in main.actions() if a.menu()]]:
+                self.assertLessEqual(menu.sizeHint().width(), 322, menu.title())
+            self.assertLessEqual(self.window.close_btn.geometry().right(), 322)

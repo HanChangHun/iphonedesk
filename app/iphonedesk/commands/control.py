@@ -180,6 +180,7 @@ class Commands:
             e.control is self
             and e.current(self.generation)
             and e.running
+            and not e.paused
             and not e.view_only
             and not self.mirror.view_only
             and not self.mirror.closed

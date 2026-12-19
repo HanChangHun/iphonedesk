@@ -55,8 +55,13 @@ class CoreTests(unittest.TestCase):
             "iphonedesk/device/wireless.py",
             "iphonedesk/engine.py",
             "iphonedesk/inputs.py",
+            "iphonedesk/media/audio.py",
+            "iphonedesk/media/capture.py",
+            "iphonedesk/media/session.py",
+            "iphonedesk/recovery.py",
             "iphonedesk/video.py",
             "iphonedesk/ui/keyboard.py",
+            "iphonedesk/ui/media.py",
             "iphonedesk/ui/picker.py",
             "iphonedesk/ui/screen.py",
             "iphonedesk/ui/widgets.py",
@@ -250,13 +255,25 @@ class GuiTests(InputWindowTestCase):
             )
             self.assertEqual(self.window.picker.phones.count(), 4)
         menu = self.window.make_menu()
-        self.assertEqual(len(menu.actions()), 3)
+        self.assertEqual(len(menu.actions()), 4)
         menu.deleteLater()
         self.live()
         menu = self.window.make_menu()
         labels = [a.text().split("\t")[0] for a in menu.actions() if not a.isSeparator()]
         self.assertEqual(
-            labels, ["화면 회전", "입력 설정", "언어 / Language", "사용법과 단축키", "화면 공유 종료"]
+            labels,
+            [
+                "화면 회전",
+                "입력 설정",
+                "iPhone 버튼",
+                "녹화 및 스크린샷",
+                "iPhone 재생 오디오",
+                "창 크기",
+                "연결 설정",
+                "언어 / Language",
+                "사용법과 단축키",
+                "화면 공유 종료",
+            ],
         )
         self.assertLessEqual(menu.sizeHint().width(), 322)
         menu.deleteLater()

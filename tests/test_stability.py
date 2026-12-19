@@ -544,7 +544,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             done.set()
             return True
 
-        m = NS(owned=True, close=close)
+        m = NS(owned=True, close=close, cover=app_screen())
         m.start = AsyncMock(side_effect=lambda: m.on_open())
         e.pump = AsyncMock()
         e.awake = AsyncMock(side_effect=lambda *args: None)
@@ -576,7 +576,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_new_session_on_unconfirmed_close(self):
         e = Engine()
         e.enabled = True
-        m = NS(start=AsyncMock(), close=AsyncMock(return_value=False))
+        m = NS(start=AsyncMock(), close=AsyncMock(return_value=False), cover=app_screen())
         e.pump = AsyncMock()
         e.awake = AsyncMock()
         e.view_only = True

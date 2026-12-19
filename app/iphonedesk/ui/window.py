@@ -24,6 +24,7 @@ from iphonedesk.inputs import TRANSFER_ACTIONS
 from iphonedesk.ui import startup
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
+from iphonedesk.ui.media import MediaControls, title
 from iphonedesk.ui.picker import PhonePicker
 from iphonedesk.ui.screen import Screen
 from iphonedesk.ui.style import ACCENT, SUBTLE, WINDOW_STYLE, icon
@@ -62,8 +63,10 @@ class Window(QWidget):
         self.settings = QSettings(str(STATE / "window.ini"), QSettings.Format.IniFormat)
         self.ui = Language(self.settings.value("language", "auto"))
         self.updater = None
+        self.open_menu = None
         self.toast_source = ""
         self.build()
+        self.media_ui = MediaControls(self)
         self._restore_geometry()
         self._connect_engine()
         self._start_timers()
@@ -105,6 +108,10 @@ class Window(QWidget):
             ("Ctrl+Shift+V", self.copy_only),
             ("F1", self.guide),
             ("F5", self.reset_input),
+            ("F6", self.menu),
+            ("F7", lambda: self.scale_window(1 / 1.15)),
+            ("F8", lambda: self.scale_window(1.15)),
+            ("F9", self.media_ui.save_recent),
             ("F11", self.full),
             ("Alt+Left", self.back),
         ]:
@@ -138,6 +145,7 @@ class Window(QWidget):
         self.field.setAccessibleName(ui("iPhone에 입력할 텍스트"))
         self.field.setPlaceholderText(ui("한글·텍스트 입력 후 Enter"))
         self.update_brand()
+        self.media_ui.update()
         self.view.update()
 
     def build(self):
@@ -261,7 +269,7 @@ class Window(QWidget):
         self.input_bar.setGeometry(x, y, width, height)
 
     def update_composition(self):
-        live = self.state == "live" and not self.engine.view_only
+        live = self.state == "live" and not self.engine.view_only and not self.engine.paused
         manual = live and not self.composer.isHidden()
         automatic = live and self.pc_mode and not manual
         target = self.field if manual else self.pc if automatic else None
@@ -285,6 +293,8 @@ class Window(QWidget):
         live = state == "live"
         if self.closing or (live and not self.engine.enabled):
             return
+        if self.state != state:
+            self.close_menu()
         self.state = state
         self.picker.reset_scan()
         preview = live and self.engine.view_only
@@ -322,6 +332,7 @@ class Window(QWidget):
             self.view.setFocus()
 
     def _show_picker(self, state, message):
+        self.media_ui.reset()
         if self.started:
             self.last_session = self.started + " ~ " + time.strftime("%H:%M:%S")
             self.started = None
@@ -341,6 +352,9 @@ class Window(QWidget):
         self.picker.present(state, message)
 
     def refresh(self):
+        if self.engine.paused and self.state == "live" and not self.isMinimized():
+            self.media_ui.refresh_preview()
+            return
         if not self.isMinimized() and self.engine.running and self.engine.frames and self.state == "live":
             try:
                 frame = self.engine.frames.pop()
@@ -369,7 +383,12 @@ class Window(QWidget):
         )
 
     def flush_pc(self):
-        return not self.isMinimized() and not self.engine.view_only and (not self.pc_mode or self.pc.flush())
+        return (
+            not self.isMinimized()
+            and not self.engine.view_only
+            and not self.engine.paused
+            and (not self.pc_mode or self.pc.flush())
+        )
 
     def set_pc_mode(self, enabled):
         if not self.flush_pc():
@@ -385,7 +404,7 @@ class Window(QWidget):
         if self.state == "pause":
             self.picker.scan_phones()
             return
-        if not self.engine.running or self.engine.view_only or self.isMinimized():
+        if not self.engine.running or self.engine.view_only or self.engine.paused or self.isMinimized():
             return
         self.view.release()
         self.toast("터치와 키보드를 다시 연결하고 있습니다.")
@@ -414,6 +433,19 @@ class Window(QWidget):
             self.showNormal()
         else:
             self.showMaximized()
+
+    def scale_window(self, factor):
+        if self.state != "live" or self.isMinimized() or self.isFullScreen() or self.isMaximized():
+            return
+        area = self.screen().availableGeometry()
+        center = self.geometry().center()
+        width = min(area.width(), max(self.minimumWidth(), round(self.width() * factor)))
+        height = min(area.height(), max(self.minimumHeight(), round(self.height() * factor)))
+        self.resize(width, height)
+        self.move(
+            max(area.left(), min(area.right() + 1 - width, center.x() - width // 2)),
+            max(area.top(), min(area.bottom() + 1 - height, center.y() - height // 2)),
+        )
 
     def full(self):
         if self.isFullScreen():
@@ -467,7 +499,7 @@ class Window(QWidget):
         )
 
     def compose(self):
-        if not self.engine.running or self.engine.view_only:
+        if not self.engine.running or self.engine.view_only or self.engine.paused:
             return
         if self.composer.isVisible():
             self.hide_editor()
@@ -547,7 +579,8 @@ class Window(QWidget):
             self.brand.setStyleSheet(style)
         self.brand.setText(text)
         self.brand.setAccessibleName(text)
-        self.setWindowTitle("iPhone Desk · MCP" if active else "iPhone Desk")
+        media = self.media_ui.state
+        self.setWindowTitle(title(active, media.recording, media.buffering))
 
     def set_commands(self, enabled):
         control = self.engine.control
@@ -715,10 +748,15 @@ class Window(QWidget):
         self.message.setText(self.ui(txt))
         self.message.setFixedWidth(min(420, self.width() - 26))
         self.message.adjustSize()
-        self.message.move((self.width() - self.message.width()) // 2, 58)
+        self.position_toast()
         self.message.raise_()
         self.message.show()
         self.toast_timer.start(3200)
+
+    def position_toast(self):
+        badge = self.media_ui.badge
+        y = 58 if badge.isHidden() else self.view.y() + badge.geometry().bottom() + 10
+        self.message.move((self.width() - self.message.width()) // 2, y)
 
     def make_menu(self):
         menu = QMenu(self)
@@ -728,10 +766,12 @@ class Window(QWidget):
             menu.addAction(ui("화면 회전\tCtrl+R"), self.rotate)
             if self.engine.view_only:
                 menu.addAction(ui("전체 화면\tF11"), self.full)
-        if live and not self.engine.view_only:
+        if live and not self.engine.view_only and not self.engine.paused:
             self._add_input_menu(menu)
+            self.media_ui.add_buttons(menu)
         elif self.state == "pause":
             self.picker.add_wifi_menu(menu)
+        self.media_ui.add_menu(menu, live)
         self._add_language_menu(menu)
         if self.updater is not None:
             self.updater.add_menu(menu)
@@ -785,12 +825,21 @@ class Window(QWidget):
             entry.setChecked(code == ui.choice)
         choices.triggered.connect(lambda entry: self.set_language(entry.data()))
 
+    def close_menu(self):
+        if self.open_menu is not None:
+            self.open_menu.close()
+
     def menu(self):
-        m = self.make_menu()
+        if self.open_menu is not None or self.closing:
+            return
+        m = self.open_menu = self.make_menu()
         anchor = self.more.mapToGlobal(self.more.rect().bottomRight())
         anchor.setX(anchor.x() - m.sizeHint().width() + 1)
-        m.exec(anchor)
-        m.deleteLater()
+        try:
+            m.exec(anchor)
+        finally:
+            self.open_menu = None
+            m.deleteLater()
 
     def guide(self):
         dialog = DeskDialog(
@@ -807,6 +856,9 @@ class Window(QWidget):
             ],
             shortcuts=[
                 ("기기 새로고침 · 입력 다시 연결", "F5"),
+                ("메뉴 열기", "F6"),
+                ("창 작게 · 크게", "F7  /  F8"),
+                ("최근 30초 저장", "F9"),
                 ("홈 · 앱 전환기", "Ctrl + H  /  Ctrl + ↑"),
                 ("알림 센터", "Ctrl + ↓"),
                 ("뒤로 가기", "우클릭  /  Alt + ←"),
@@ -881,6 +933,7 @@ class Window(QWidget):
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "max_btn"):
             self.sync_window_buttons()
             if self.isMinimized():
+                self.view.home_timer.stop()
                 self.picker.pause_retries()
                 self.engine.set_minimized(True)
                 self.tick.stop()
@@ -932,7 +985,13 @@ class Window(QWidget):
         self.hide()
         self.engine.closing = True
         self.engine.change(False)
-        QTimer.singleShot(12000, QApplication.instance().quit)
+        QTimer.singleShot(12000, self.quit_when_saved)
+
+    def quit_when_saved(self):
+        if self.engine.saves.pending() or self.engine.media is not None:
+            QTimer.singleShot(500, self.quit_when_saved)
+        else:
+            QApplication.instance().quit()
 
     def done(self):
         if self.closing:

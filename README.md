@@ -70,7 +70,9 @@ Unlock the iPhone itself. Some apps ignore remote input. Enter passwords and han
 
 **Minimizing keeps the connection open.** Choose **⋯ → Stop sharing** or close the window to end it. If the app cannot confirm shutdown, check Device Hub on your iPhone. If clicks stop working across apps while the picture still moves, press `F5` to reconnect input.
 
-Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). Audio and Bluetooth control are not supported.
+Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). Version 1.1.0 has no audio playback or Bluetooth control.
+
+The development build adds [local recording, screenshots and instant replay](docs/USAGE.md#recording-and-diagnostics) and [iPhone audio and connection recovery](docs/USAGE.md#playback-and-connection-recovery). These controls are not in the v1.1.0 download.
 
 If you run into a problem, try the [troubleshooting guide](docs/USAGE.md#troubleshooting) or [report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
 

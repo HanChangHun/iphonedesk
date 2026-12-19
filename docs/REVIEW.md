@@ -49,6 +49,20 @@ Use a screen without private information. None of these checks need a password, 
 
 To test both paths, connect over USB and then stop sharing. For a registered Wi-Fi device, unplug the cable, refresh with `F5` and choose the same phone. Registration is optional for USB users.
 
+## Development build after v1.1.0
+
+Use a test screen without personal data. Keep recording and buffering off when checking calls. These controls are in the development build only.
+
+| Try this | Check |
+| --- | --- |
+| Open the menu with `F6`. Try `F7` and `F8` at normal window size. | Window size changes. Right-click inside the phone still goes back. **iPhone buttons** is hidden in View only. |
+| Under **Recording and screenshots**, save a PNG at two window sizes. Start recording, rotate, then stop. Repeat with a disconnect and on quit. | PNG dimensions follow the phone. A red **REC** is visible during recording. Each silent MP4 plays through the end, including rotation. |
+| Enable diagnostics and buffering. Scroll and move a test item. After 35 seconds, press `F9`. | **Saved files** opens a clip of at most 30 seconds. In the optional ZIP, `ms` in `timeline.jsonl` corresponds to playback time in `screen.mp4`. Review both files privately. |
+| Turn off buffering or lock the iPhone and unlock it again. | The unsaved buffer is gone. `F9` cannot save old frames. Delete test files you no longer need. |
+| Play ordinary media, toggle **Play iPhone audio**, then stop playback. | Check sound and sync on USB and Wi-Fi. An unavailable output leaves video and input working. |
+| Enable auto-reconnect in **Connection settings**, then briefly interrupt USB or Wi-Fi. Repeat in View only and with **Cancel**. | Only the same phone and transport can return. Verify View only, discarded inputs and revoked local commands. Nothing reconnects after cancel. |
+| With a consenting test partner, check live video during a call, then after hanging up. Try optional stills separately. | Note live video, temporary pictures or no image separately. While paused, input stays blocked. Verify whether full video and normal detail return and how long that takes. |
+
 ## If something goes wrong
 
 - When video stalls, the app blocks delayed input. Check the screen before trying the action again. After a disconnect, reconnect manually.
