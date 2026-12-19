@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="20" role="img" aria-label="iOS 27+">
+  <rect width="64" height="20" rx="4" fill="#484f58"/>
+  <path d="M31 0h29a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H31Z" fill="#177b55"/>
+  <g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
+    <text x="15.5" y="14">iOS</text>
+    <text x="47.5" y="14">27+</text>
+  </g>
+</svg>

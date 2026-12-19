@@ -180,6 +180,11 @@
 !/docs/ko/index.html
 !/docs/site/
 /docs/site/*
+!/docs/site/badges/
+/docs/site/badges/*
+!/docs/site/badges/windows.svg
+!/docs/site/badges/ios.svg
+!/docs/site/badges/license.svg
 !/docs/site/style.css
 !/docs/site/site.js
 !/docs/site/controls.mp4

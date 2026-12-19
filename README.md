@@ -1,10 +1,24 @@
-# <img src="docs/logo.png" width="42" alt="" align="absmiddle"> iPhone Desk
+<p align="center">
+  <img src="docs/logo.png" width="104" height="104" alt="">
+</p>
 
-[한국어로 읽기](docs/README.ko.md)
+<h1 align="center">iPhone Desk</h1>
 
-Control your iPhone over Wi-Fi with your Windows mouse and keyboard. Connect the USB cable for setup, then unplug it.
+<p align="center">
+  <strong>Control your iPhone over Wi-Fi.</strong><br>
+  Set up once over USB, then click, scroll, and type from your Windows PC.
+</p>
 
-**[Download iPhone Desk 1.1.0 for Windows](https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe)**
+<p align="center">
+  <a href="#get-started"><img src="docs/site/badges/windows.svg" alt="Windows 11 x64"></a>
+  <a href="docs/USAGE.md#developer-mode"><img src="docs/site/badges/ios.svg" alt="iOS 27 or later"></a>
+  <a href="LICENSE"><img src="docs/site/badges/license.svg" alt="GPL-3.0-or-later"></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe">Download v1.1.0 for Windows</a></strong>
+  &ensp;<a href="docs/README.ko.md">한국어</a>
+</p>
 
 ![The mouse pans a map on the iPhone over Wi-Fi. Typing 서울숲 on the PC finds Seoul Forest on both screens.](docs/wifi.gif)
 

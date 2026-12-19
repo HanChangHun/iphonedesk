@@ -1,10 +1,24 @@
-# <img src="logo.png" width="42" alt="" align="absmiddle"> iPhone Desk
+<p align="center">
+  <img src="logo.png" width="104" height="104" alt="">
+</p>
 
-[English](../README.md)
+<h1 align="center">iPhone Desk</h1>
 
-Windows에서 마우스와 키보드로 iPhone을 조작하세요. 처음에 USB로 등록해 두면 다음부터는 케이블 없이 Wi-Fi로 연결할 수 있습니다.
+<p align="center">
+  <strong>PC에서 Wi-Fi로 iPhone을 조작하세요.</strong><br>
+  USB로 한 번만 등록하면 마우스와 키보드를 그대로 쓸 수 있습니다.
+</p>
 
-**[Windows용 iPhone Desk 1.1.0 다운로드](https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe)**
+<p align="center">
+  <a href="#시작하기"><img src="site/badges/windows.svg" alt="Windows 11 x64"></a>
+  <a href="USAGE.ko.md#개발자-모드"><img src="site/badges/ios.svg" alt="iOS 27 이상"></a>
+  <a href="../LICENSE"><img src="site/badges/license.svg" alt="GPL-3.0-or-later"></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe">Windows용 v1.1.0 다운로드</a></strong>
+  &ensp;<a href="../README.md">English</a>
+</p>
 
 ![Wi-Fi로 연결한 iPhone의 지도를 마우스로 움직이고 PC 키보드로 서울숲을 검색하는 모습](wifi.gif)
 
