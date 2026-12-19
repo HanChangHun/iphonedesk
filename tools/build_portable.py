@@ -1,4 +1,4 @@
-"""Assemble a local x64 test ZIP using the existing CPython and verified wheel files.
+"""Assemble a portable Windows x64 ZIP using the existing CPython and verified wheel files.
 
 Run on Windows with Python 3.13. Nothing is installed on the host. The output
 directory must be new. This tool never copies a checkout, site-packages or user profiles.
@@ -182,8 +182,8 @@ def build(output, wheel_dir):
     for dll in ("pythoncom313.dll", "pywintypes313.dll"):
         shutil.copyfile(site / "pywin32_system32" / dll, runtime / dll)
     notice = (
-        f"iPhone Desk {VERSION} | GPL-3.0-or-later | Local test build for Windows x64\n"
-        "Use the release installer for automatic updates.\n"
+        f"iPhone Desk {VERSION} | GPL-3.0-or-later | Portable edition for Windows x64\n"
+        "Check for updates in the app menu. Install the Windows edition for automatic updates.\n"
         f"CPython {sys.version.split()[0]} | runtime/LICENSE.txt\n"
         "Third-party package metadata and license files are under runtime/Lib/site-packages.\n"
         "The list below identifies upstream distributions. Some unused tools and examples are omitted.\n\n"

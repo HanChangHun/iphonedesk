@@ -12,7 +12,7 @@ from iphonedesk.engine import Engine
 from iphonedesk.ui import taskbar
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.window import Window
-from support import VERSION
+from support import INSTALL, PORTABLE, VERSION
 
 
 def main():
@@ -51,6 +51,8 @@ def run_window():
     w = Window(engine)
     if updates.installed():
         w.updater = updates.Updates(w)
+    elif PORTABLE and INSTALL is None:
+        w.updater = updates.Updates(w, portable=True)
     # Supply the native identity before the first visible frame reaches the shell.
     if app.platformName() == "windows":
         w.shell_identity = taskbar.WindowIdentity(int(w.winId()))

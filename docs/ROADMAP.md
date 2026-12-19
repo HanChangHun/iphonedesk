@@ -8,7 +8,7 @@ The goal is to use an iPhone from Windows while leaving the PC available for oth
 
 The [Windows app](https://github.com/HanChangHun/iphonedesk/releases) connects over USB or paired Wi-Fi. It supports view-only sessions, mouse gestures, Windows keyboard input, optional clipboard sync, and local commands during a share you explicitly authorize. [Check the requirements](../README.md#get-started) before trying it.
 
-[PR #5](https://github.com/HanChangHun/iphonedesk/pull/5) added offline version checks to `main` and resolved [issue #1](https://github.com/HanChangHun/iphonedesk/issues/1). After [source setup](DEVELOPMENT.md#environment), run `.\.venv\Scripts\python.exe -B app\deskctl.py --version` with the phone unplugged. The 1.0.0 installer predates this change.
+Since v1.1.0, run `deskctl.exe --version` to check your version without an iPhone. The **⋯** menu includes [Windows startup and update settings](USAGE.md#windows-startup-and-updates).
 
 ## Next priorities
 

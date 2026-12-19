@@ -142,9 +142,17 @@ The [streaming library](https://github.com/doronz88/pymobiledevice3/blob/v11.78.
 
 Compare the app’s last connection time with [paired computers and recent sessions](https://support.apple.com/en-ca/guide/personal-safety/ips37dbab2a1/1.0/web/1.0). Investigate unfamiliar times or devices separately.
 
+## Windows startup and updates
+
+To open the device picker when you sign in, select **⋯ → Start with Windows** in the installed app. This option is off by default. It affects only your Windows account. The app waits for you to connect and never enables local commands on its own. Clear the option to remove the shortcut from `shell:startup`.
+
+Choose **⋯ → Updates → Check now** to check immediately. The installed app checks daily by default and installs verified updates on exit. Clear **Automatic updates** to check only when you choose.
+
+The portable copy checks GitHub only on request. Choose **View on GitHub** in the same menu, download the latest ZIP and extract it into a new folder. Close your old copy before opening the new one. The ZIP shares the installed app’s preferences and device list but never changes its update schedule or registers a startup shortcut.
+
 ## Uninstall and revoke access
 
-1. Turn off **Updates → Automatic updates**. If you manually requested a pending update, let it finish first. Turn off local commands, stop sharing and close iPhone Desk.
+1. Clear **Start with Windows** if enabled and turn off **Updates → Automatic updates**. If you manually requested a pending update, let it finish first. Turn off local commands, stop sharing and close iPhone Desk.
 2. To revoke this computer's access, [unpair it on the phone](#remove-a-phone). Review whether you still need Developer Mode. To clear USB trust for **all** computers, follow [Apple’s instructions](https://support.apple.com/en-us/109054) under **Settings → General → Transfer or Reset iPhone → Reset → Reset Location & Privacy**. This also resets location and privacy permissions for apps.
 3. If you registered the tool in Codex under the name `iphonedesk`, run `codex mcp remove iphonedesk` and restart the client. Remove any other registrations from the corresponding clients. Close the shell used for CLI commands.
 4. For an installed copy, inspect `%LOCALAPPDATA%\Programs\iPhone Desk` in File Explorer and remove only that app folder. Delete its **iPhone Desk** shortcut from `shell:programs` and unpin it from the taskbar. For a portable copy, use its extracted folder.
@@ -153,7 +161,7 @@ Compare the app’s last connection time with [paired computers and recent sessi
 ## Privacy
 
 - Handle unlock, passwords, verification codes, payments and approvals directly on your iPhone. Stop sharing before handling sensitive information.
-- The app does not log screen images, keystrokes or clipboard contents. [Local commands](COMMANDS.md) open a local Windows pipe for one share. In v1.0.0, other apps in the same sign-in session can use that access. Development builds require approval for one tool and revoke it after five minutes without input. The CLI saves a PNG only with an explicit output path. MCP sends a requested image to the calling conversation. [Auto-copy from iPhone](#clipboard) requires a separate choice for each phone.
+- The app does not log screen images, keystrokes or clipboard contents. [Local commands](COMMANDS.md) open a local Windows pipe for one share. In v1.0.0, other apps in the same sign-in session can use that access. Version 1.1.0 and later require approval for one tool and revoke it after five minutes without input. The CLI saves a PNG only with an explicit output path. MCP sends a requested image to the calling conversation. [Auto-copy from iPhone](#clipboard) requires a separate choice for each phone.
 - Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, the view-only preference, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name.
 - If you opt in, `wifi-addresses.ini` maps each selected phone’s identifier hash to its last verified private IPv4 address. It contains no service ports or pairing keys. Keep this file private.
 - `wifi.sha256` stores a hash for each registered device. When `device.sha256` exists, the app restricts both connection types to devices on that list. Keep these files private.

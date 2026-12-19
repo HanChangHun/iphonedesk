@@ -1,40 +1,40 @@
 # <img src="docs/logo.png" width="42" alt="" align="absmiddle"> iPhone Desk
 
-Open iPhone apps on Windows, swipe with your mouse, and type with your PC keyboard. Connect by USB the first time, then keep the cable or switch to Wi-Fi.
+[한국어로 읽기](docs/README.ko.md)
 
-**[Download for Windows x64 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [Website and demo](https://hanchanghun.github.io/iphonedesk/) · [Release notes and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [한국어](docs/README.ko.md)
+Control your iPhone over Wi-Fi with your Windows mouse and keyboard. Connect the USB cable for setup, then unplug it.
 
-Windows 11 x64 · iOS 27 or later · Developer Mode required
+**[Download iPhone Desk 1.1.0 for Windows](https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe)**
 
-![A Windows mouse opens the iPhone app switcher, switches from Notes to Maps, searches for 서울숲 and moves the map.](docs/demo.gif)
-
-iPhone Desk is on the left and the iPhone is on the right. The note and map are illustrations. [Watch the GIF](docs/demo.gif?raw=true) · [Still image](docs/overview.png)
+![The mouse pans a map on the iPhone over Wi-Fi. Typing 서울숲 on the PC finds Seoul Forest on both screens.](docs/wifi.gif)
 
 <details>
-<summary>Follow the demo in text</summary>
+<summary>What happens in the demo?</summary>
 
-1. With Notes open in iPhone Desk, drag up from the bottom center of the iPhone screen. Pause, then release to open the app switcher.
-2. Drag the cards to the right, then click the Maps card.
-3. Click the search field, type `서울숲` on your PC keyboard and pause briefly. Click **Seoul Forest** in the results.
-4. Drag the map down and to the left to see more of the area.
-5. Click **App Switcher** on the bottom toolbar, then click the Notes card to return to your note.
+The window on the left controls the iPhone on the right. The map is an illustration.
 
-[Mouse and keyboard controls](docs/USAGE.md#mouse-and-keyboard)
+1. Drag the map with the mouse and clear the previous search.
+2. Click the search field and type `서울숲` with the PC keyboard.
+3. Pause for the text to appear on the iPhone, then select **Seoul Forest**.
+
+The [full demo](https://hanchanghun.github.io/iphonedesk/#demo) also shows how to switch apps. You can [view a still image](docs/overview.png) or [read the controls](docs/USAGE.md#mouse-and-keyboard).
 
 </details>
 
-[Get started](#get-started) · [Wi-Fi](#wi-fi) · [Controls](docs/USAGE.md) · [Local Codex](docs/COMMANDS.md) · [Troubleshooting](docs/USAGE.md#troubleshooting)
-
 ## Get started
 
-1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) on Windows. Run `iPhoneDesk-1.0.0-Setup-x64.exe` and click **Install**. The installer includes Python and downloads about 154 MiB of dependencies from PyPI on first setup.
+You need Windows 11 x64 and an iPhone running iOS 27 or later with Developer Mode enabled.
+
+1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) on Windows. Run `iPhoneDesk-1.1.0-Setup-x64.exe` and click **Install**. The installer includes Python and downloads about 154 MiB of dependencies from PyPI on first setup.
 2. Connect your unlocked iPhone with a USB data cable. [Trust the computer](https://support.apple.com/en-us/109054) only if you recognize it.
 3. The [screen service](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/) requires **Developer Mode** even for viewing. This reduces some security protections. Read [Apple’s guide](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) first. On your iPhone, open **Settings → Privacy & Security → Developer Mode**, turn it on, restart and confirm. [Switch missing?](docs/USAGE.md#developer-mode)
 4. Open **iPhone Desk** from Start. Click **Find iPhone** or press `F5` to refresh, select your iPhone, then click **Use USB**. The first connection may need internet access.
 
 The app starts in Korean on Korean Windows installations and in English elsewhere. Use **⋯ → Language / 언어** to change it without changing your keyboard.
 
-**Automatic updates** check daily, verify the release signature and file, and install when you close the app. Choose **⋯ → Updates** to turn them off or check now. The first installer has no Windows code signature, so Windows may show an unknown publisher warning. [Verification and updates](docs/SECURITY.md)
+The installer is not code-signed, so Windows may show an unknown publisher warning. [Verify the download](docs/SECURITY.md) before running it. The installed app checks daily for signed updates and installs them when you quit. To open the device picker at sign-in, enable **⋯ → Start with Windows**.
+
+Prefer a [portable ZIP](https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-windows-x64.zip)? Extract it into a new folder and open `iPhone Desk.exe`. Use **⋯ → Updates → Check now** to find newer releases.
 
 ## Wi-Fi
 
@@ -46,7 +46,7 @@ Keep using USB if you prefer. For wireless control, first connect over USB and c
 
 If the phone is listed without an address, select it and open **⋯ → Manage Wi-Fi → Find by IP address…**. Enter the iPhone’s local IPv4 address once. This PC checks that address alongside automatic discovery each time.
 
-[Choose a device](docs/USAGE.md#choose-an-iphone) · [Wireless access and unpairing](docs/USAGE.md#wi-fi)
+See the [Wi-Fi guide](docs/USAGE.md#wi-fi) if the phone stays offline or you want to remove a pairing.
 
 ## Try it
 
@@ -60,9 +60,7 @@ If the phone is listed without an address, select it and open **⋯ → Manage W
 
 With Calculator open on your iPhone, minimize iPhone Desk and ask local Codex to check a sum. [Local commands and MCP](docs/COMMANDS.md) use the phone’s video and input directly. Your Windows pointer and keyboard stay with the app you are using.
 
-Choose **⋯ → Input settings → Allow local commands · MCP** for each share. In **v1.0.0**, other apps in this Windows sign-in session can use that access. In **development builds**, [compare the codes and choose access for one tool](docs/COMMANDS.md). An image requested by an agent goes to its conversation.
-
-[Uninstall and revoke access](docs/USAGE.md#uninstall-and-revoke-access)
+Choose **⋯ → Input settings → Allow local commands · MCP**. Compare the six-digit codes in the app and your tool, then approve screen access or control for that tool. Any image you request goes to the tool. Access expires after five minutes without input or when sharing ends. [Revoke access](docs/USAGE.md#uninstall-and-revoke-access) at any time.
 
 ## Before you use it
 
@@ -74,14 +72,12 @@ Unlock the iPhone itself. Some apps ignore remote input. Enter passwords and han
 
 Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). Audio and Bluetooth control are not supported.
 
-[Controls and troubleshooting](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Report an issue](https://github.com/HanChangHun/iphonedesk/issues)
+If you run into a problem, try the [troubleshooting guide](docs/USAGE.md#troubleshooting) or [report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
 
 ## Contribute
 
-We develop iPhone Desk here on `main`. [Browse open issues](https://github.com/HanChangHun/iphonedesk/issues) or check the [roadmap](docs/ROADMAP.md). You can [run the offline tests](docs/CONTRIBUTING.md#run-a-test) without an iPhone. English and Korean are both welcome.
-
-[Contributing guide](docs/CONTRIBUTING.md) · [Report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [Report a security issue privately](docs/SECURITY.md)
+The [contributing guide](docs/CONTRIBUTING.md) explains how to run the tests without an iPhone. To build the app, follow the [Windows development guide](docs/DEVELOPMENT.md). We welcome issues and pull requests in English or Korean.
 
 ## Source and license
 
-iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](docs/SECURITY.md)
+iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.1.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](docs/SECURITY.md)

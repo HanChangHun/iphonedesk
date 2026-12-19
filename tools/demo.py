@@ -466,8 +466,7 @@ def panel_image(t):
     return out
 
 
-def backdrop():
-    out, p = canvas(WIDTH, HEIGHT)
+def folds(p):
     rect(p, 0, 0, WIDTH, HEIGHT, 0, gradient(0, HEIGHT, WIDTH, 0, "#dbd0ff", "#f7f6ff", "#e3dafa"))
     # Soft folds are static, so a GIF frame only needs to repaint the screens.
     for x, y, dx, dy, opacity in [
@@ -486,6 +485,14 @@ def backdrop():
         p.fillPath(path, gradient(WIDTH * 0.47, 100, WIDTH * 0.67, HEIGHT, col, "#299c82fc", "#147149ef"))
     rect(p, 0, 0, WIDTH, HEIGHT, 0, glow(886, 622, 460, "#c998ff", 120))
     rect(p, 0, 0, WIDTH, HEIGHT, 0, glow(87, 23, 550, "#f9fcff", 175))
+
+
+def backdrop(*, wifi=False):
+    out, p = canvas(WIDTH, HEIGHT)
+    if wifi:
+        rect(p, 0, 0, WIDTH, HEIGHT, 0, "#f5f5f8")
+    else:
+        folds(p)
     for radius in range(28, 0, -1):
         for x, y, w, h, r in [(AX, AY, AW, AH, 15), (PX - 10, PY - 10, DW + 20, DH + 20, 43)]:
             rect(
@@ -506,6 +513,16 @@ def backdrop():
         1,
     )
     rect(p, PX - 8, PY - 8, DW + 16, DH + 16, 42, "#080c14", "#182233", 1)
+    if wifi:
+        cx, cy = (AX + AW + PX - 11) / 2, HEIGHT / 2 - 3
+        for radius in (12, 22, 32):
+            p.setPen(pen("#7240c7", 4.6))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawArc(QRectF(cx - radius, cy - radius, 2 * radius, 2 * radius), 48 * 16, 84 * 16)
+        dot(p, cx, cy - 1, 3.5, "#7240c7")
+        label(p, cx, cy + 30, "Wi-Fi", 18, "#473866", 600, "mid")
+        p.end()
+        return out
     # One short link in the gap between the two surfaces.
     cx = (AX + AW + PX - 11) * 0.5
     y = HEIGHT / 2 - 11
@@ -586,8 +603,11 @@ def cursor_position(t, xy, switch):
     raise ValueError(t)
 
 
-def paint_input(p, t, xy, switch):
-    x, y = cursor_position(t, xy, switch)
+def paint_input(p, t, xy, switch, *, wifi=False):
+    if wifi and t >= 10.06:
+        x, y = xy(220 - 123 * smooth(10.16, 10.70, t), 59 + smooth(10.16, 10.70, t))
+    else:
+        x, y = cursor_position(t, xy, switch)
     drag = next((a for a, b in DRAGS if a <= t < b), None)
     tap = next((a for a in TAPS if a <= t < a + 0.37), None)
     pressed = drag is not None or (tap is not None and t - tap < 0.11)
@@ -635,7 +655,8 @@ def render_picker(language="ko"):
 
 
 class Demo:
-    def __init__(self):
+    def __init__(self, *, wifi=False):
+        self.wifi = wifi
         # Only use the Qt widgets, with a detached worker and fake display.
         self.engine = Engine()
         self.engine.send = lambda *args: None
@@ -647,10 +668,10 @@ class Demo:
         w.resize(AW, AH)
         w.show()
         self.engine.running = self.engine.enabled = True
-        w.status("live", "USB")
+        w.status("live", "Wi-Fi" if wifi else "USB")
         w.tick.stop()
         APP.processEvents()
-        self.base = backdrop()
+        self.base = backdrop(wifi=wifi)
 
     def frame(self, t, size=(WIDTH, HEIGHT)):
         out = self.base.copy()
@@ -699,7 +720,7 @@ class Demo:
             )
 
         pos = w.switch_btn.mapTo(w, w.switch_btn.rect().center())
-        paint_input(p, t, xy, (AX + pos.x(), AY + pos.y()))
+        paint_input(p, t, xy, (AX + pos.x(), AY + pos.y()), wifi=self.wifi)
         p.end()
         data = out.convertToFormat(QImage.Format.Format_RGB888)
         return Image.frombytes("RGB", (data.width(), data.height()), bytes(data.constBits())).resize(
@@ -760,7 +781,14 @@ def make_video(demo):
 
 
 def make_gif(demo):
-    samples = [0, 1.65, POSTER, 2.85, 3.40, 5.63, 6.9, 7.77, 9.13, 11.56]
+    if demo.wifi:
+        # Start on a readable result, pan and clear it, then type and select it again.
+        # The cursor returns to the empty search field at the seam.
+        samples = [8.0, 8.9, 10.55, 5.4, 6.85, 7.4]
+        times = [i / FPS for i in (*range(160, 215), *range(91, 160))]
+    else:
+        samples = [0, 1.65, POSTER, 2.85, 3.40, 5.63, 6.9, 7.77, 9.13, 11.56]
+        times = [(POSTER + i / FPS) % LENGTH for i in range(round(LENGTH * FPS))]
     palette_source = Image.new("RGB", (WIDTH, HEIGHT * len(samples)))
     for i, t in enumerate(samples):
         palette_source.paste(demo.frame(t), (0, i * HEIGHT))
@@ -800,22 +828,26 @@ def make_gif(demo):
         "#f1eee7",
     ):
         colors.extend(QColor(hue).getRgb()[:3])
-    sample(demo.frame(0).crop((PX + 14, PY + 64, PX + 238, PY + 212)), 50)
-    sample(demo.frame(9.20).crop((PX, PY, PX + DW, PY + DH)), 37)
-    sample(demo.frame(POSTER).crop((PX, PY, PX + DW, PY + DH)), 40)
-    sample(palette_source, 104)
+    if demo.wifi:
+        sample(demo.frame(8.0).crop((PX, PY, PX + DW, PY + DH)), 72)
+        sample(palette_source, 159)
+    else:
+        sample(demo.frame(0).crop((PX + 14, PY + 64, PX + 238, PY + 212)), 50)
+        sample(demo.frame(9.20).crop((PX, PY, PX + DW, PY + DH)), 37)
+        sample(demo.frame(POSTER).crop((PX, PY, PX + DW, PY + DH)), 40)
+        sample(palette_source, 104)
     assert len(colors) == 3 * 256
     palette = Image.new("P", (1, 1))
     palette.putpalette(colors)
 
     # Dither the backdrop once. Repeating error diffusion across moving
     # screens would shimmer and force a much larger GIF frame on each tick.
-    still = demo.frame(POSTER).quantize(palette=palette, dither=Image.Dither.FLOYDSTEINBERG)
+    still = demo.frame(times[0]).quantize(palette=palette, dither=Image.Dither.FLOYDSTEINBERG)
     surfaces = ((AX, AY, AX + AW, AY + AH), (PX, PY, PX + DW, PY + DH))
 
     def frames():
-        for i in range(round(LENGTH * FPS)):
-            im = demo.frame((POSTER + i / FPS) % LENGTH)
+        for t in times:
+            im = demo.frame(t)
             out = still.copy()
             for box in surfaces:
                 out.paste(im.crop(box).quantize(palette=palette, dither=Image.Dither.NONE), box)
@@ -823,7 +855,7 @@ def make_gif(demo):
 
     seq = frames()
     first = next(seq)
-    path = DOCS / "demo.gif"
+    path = DOCS / ("wifi.gif" if demo.wifi else "demo.gif")
     first.save(
         path, save_all=True, append_images=seq, duration=1000 // FPS, loop=0, disposal=1, optimize=True
     )
@@ -833,6 +865,7 @@ def make_gif(demo):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     output = parser.add_mutually_exclusive_group()
+    output.add_argument("--readme", action="store_true", help="Render only the short Wi-Fi demonstration")
     output.add_argument("--poster-only", action="store_true")
     output.add_argument("--site-video", action="store_true", help="Render the website MP4 with FFmpeg")
     args = parser.parse_args()
@@ -855,6 +888,9 @@ if __name__ == "__main__":
     if not {"Segoe UI", "Malgun Gothic"} <= FAMILIES:
         raise SystemExit("Install the Windows Segoe UI and Malgun Gothic fonts before rendering.")
     APP.setFont(QFont("Segoe UI", 10))
+    if args.readme:
+        make_gif(Demo(wifi=True))
+        raise SystemExit(0)
     if args.site_video:
         make_video(Demo())
         raise SystemExit(0)

@@ -21,6 +21,7 @@ from iphonedesk.device import clipboard as phone_clipboard
 from iphonedesk.device.clipboard import pc_content
 from iphonedesk.engine import READY
 from iphonedesk.inputs import TRANSFER_ACTIONS
+from iphonedesk.ui import startup
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
 from iphonedesk.ui.picker import PhonePicker
@@ -732,6 +733,8 @@ class Window(QWidget):
         self._add_language_menu(menu)
         if self.updater is not None:
             self.updater.add_menu(menu)
+            if not self.updater.portable:
+                startup.add_action(menu, self)
         menu.addAction(ui("사용법과 단축키\tF1"), self.guide)
         if live:
             menu.addSeparator()

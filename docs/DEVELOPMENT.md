@@ -27,7 +27,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 | Desktop | [Window and input](../tests/test_desk.py), [device picker and view-only mode](../tests/test_picker.py), [taskbar](../tests/test_taskbar.py) |
 | Connections | [USB and CoreDevice](../tests/test_link.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py), [late replies and session changes](../tests/test_sessions.py) |
 | Sharing | [Input queue](../tests/test_inputs.py), [stream recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
-| Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py) |
+| Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py), [startup and portable controls](../tests/test_preferences.py) |
 
 [Shared fixtures](../tests/fixtures.py) provide hidden Qt windows, synthetic frames and mock services. Use the default Windows Qt backend for full coverage. With `QT_QPA_PLATFORM=offscreen`, the tests load installed Windows UI fonts if Qt cannot find any and skip checks that need native Win32 windows. The clipboard tests use test doubles for both the iPhone and Windows. [The verifier](../tools/verify.py) automatically discovers `test_*.py` files under [tests/](../tests/).
 
@@ -63,9 +63,11 @@ py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 
 [The builder](../tools/build_portable.py) copies specific app files, the Python runtime, standard library and verified wheel contents. It tests both Python and the [Windows launcher](../tools/windows/Launcher.cs) before generating a ZIP and SHA-256 file. It omits local app settings, pairings, Apple developer images and the development environment.
 
-The portable test build has no automatic updates. The ZIP checksum is for file comparison. Use the [review guide](REVIEW.md) to check real hardware.
+The portable build checks the release list only when you select **Updates → Check now**. The ZIP checksum is for file comparison. Use the [review guide](REVIEW.md) to check real hardware.
 
 ## README demo
+
+Add `--readme` to rebuild only the [short Wi-Fi loop](wifi.gif) used in the README. The default command renders the full demo, poster and device pickers.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\demo.py

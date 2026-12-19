@@ -4,9 +4,9 @@
 
 iPhone Desk accepts commands through the same iPhone connection the window uses. You can minimize the window and keep typing in another Windows app. The commands use the phone video and input channels directly. They leave desktop focus, the pointer, keystrokes and the Windows clipboard alone.
 
-**The v1.0.0 download** uses **Input settings → Allow local commands · MCP → Allow for this share**. Other programs in the same Windows sign-in session can read and control the phone while that switch is on. Only enable it on a trusted PC. See the [v1.0.0 instructions](https://github.com/HanChangHun/iphonedesk/blob/v1.0.0/docs/COMMANDS.md).
+If you still use [v1.0.0](https://github.com/HanChangHun/iphonedesk/blob/v1.0.0/docs/COMMANDS.md), upgrade before enabling local commands. Access in that version extends to other programs in your Windows session.
 
-## Approve one tool in a development build
+## Approve one tool per share
 
 1. Start `iPhone Desk.exe`, select your iPhone and connect over USB or Wi-Fi with **View only** unchecked. Unlock the phone yourself. Open Calculator for a first test.
 2. Choose **⋯ → Input settings → Allow local commands · MCP → Listen for requests**. Within a minute, call `iphone_status` in the tool you intend to use or run `status` in a private shell as shown below.
@@ -17,6 +17,8 @@ iPhone Desk accepts commands through the same iPhone connection the window uses.
 The Windows named pipe is local to your sign-in session. One approved MCP process or CLI key signs each request. Restarting the MCP adapter requires a fresh approval. Conversations sharing one MCP process also share its access. These controls cannot protect you from malware on your PC or a misbehaving approved tool.
 
 **View only** before connecting disables all local commands. **Allow screen only** during a control session lets one tool read images. The Lock Screen, Notification Center and lost video block both images and input. Revoking access cannot retrieve images already shared.
+
+To check the version offline, run `.\deskctl.exe --version` from the app folder. When using the ZIP, replace the installed path in the examples below with the path to `deskctl.exe` in your extracted folder.
 
 ## Use local Codex
 

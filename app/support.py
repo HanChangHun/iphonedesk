@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent
 
 # Both Windows builds and the isolated verifier share this explicit allowlist.
@@ -31,6 +31,7 @@ APP_MODULES = (
     "iphonedesk.ui.language",
     "iphonedesk.ui.picker",
     "iphonedesk.ui.screen",
+    "iphonedesk.ui.startup",
     "iphonedesk.ui.style",
     "iphonedesk.ui.taskbar",
     "iphonedesk.ui.widgets",

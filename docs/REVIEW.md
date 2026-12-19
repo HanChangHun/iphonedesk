@@ -1,8 +1,8 @@
-# iPhone Desk 1.0.0 review
+# iPhone Desk 1.1.0 review
 
 [한국어](REVIEW.ko.md)
 
-This guide covers the first stable release for Windows 11 x64. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0)
+Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.1.0)
 
 ## Start
 
@@ -13,6 +13,12 @@ This guide covers the first stable release for Windows 11 x64. Finish any work i
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 
 Apple Devices, a trusted USB connection, iOS 27 or later and Developer Mode are required for first setup. These requirements also apply to viewing only. Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+
+## Startup and updates
+
+- In the installed app, **⋯ → Start with Windows** is off by default. Turning it on and back off adds and removes the iPhone Desk shortcut in your Startup folder. Signing in opens the picker. Choose a phone and connect to start sharing.
+- Choose **⋯ → Updates → Check now** in the installed app. If an update is available, the app verifies the signature and installer and applies it when you close the app.
+- In the portable app, **⋯ → Updates → Check now** reads the release list only. Choose **View on GitHub**, download the new ZIP and extract it into an empty folder. This edition never installs an update or registers itself for startup.
 
 ## Review steps
 
@@ -34,7 +40,7 @@ Use a screen without private information. None of these checks need a password, 
 | Copy from iPhone | In control mode, enable **⋯ → Input settings → Auto-copy from iPhone**. Copy a sample phrase on the phone and paste into Notepad. Minimize the window and repeat with a different phrase. | The two pastes match the two new copies. The setting persists for this phone. After you turn it off, new iPhone copies leave the Windows clipboard alone. |
 | Clipboard | Copy a sample word on the PC and press `Ctrl + V` in search. Cancel the search. | The word appears once and stays on the iPhone clipboard. |
 | Picture | Scroll through the World Clock city list. Stop, read the smaller labels, resize the window and try again. | Check moving edges and stationary text separately. Note any lingering blur, halos, stutter or mismatch between the image and taps. |
-| [Local commands](COMMANDS.md) | In a development build, request status, compare codes and approve screen only. Try a second client. | No image before approval or from the second client. Screen-only access returns no `view` and rejects input. |
+| [Local commands](COMMANDS.md) | Request status, compare codes and approve screen only. Try a second client. | No image before approval or from the second client. Screen-only access returns no `view` and rejects input. |
 | Control | Turn off access, pair again and approve control. Minimize the app, then have local Codex check a sum in Calculator while you type on the PC. | The sum appears on the phone. Windows keeps the same focus and pointer. Restore the window to check the permission and recent activity. |
 | Expiry | Request only status and images for five minutes. Check access again. Reapprove, then lock and unlock Windows. | Images and input stop after five minutes. A Windows lock ends the share. Local commands are off when you reconnect. |
 | Revoke | Turn the switch off, check status and reconnect without enabling it. | Both checks report `access: false`. An earlier view cannot send input. |

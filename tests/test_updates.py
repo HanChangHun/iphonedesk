@@ -220,7 +220,7 @@ class ReleaseTests(unittest.TestCase):
                     obj.start.assert_not_called()
 
     def test_manual_policy_pause_and_daily_check(self):
-        obj = Mock(busy=False, enabled=True, ready="", requested=False, generation=0)
+        obj = Mock(portable=False, busy=False, enabled=True, ready="", requested=False, generation=0)
         obj.window.closing = False
         with patch.object(u.time, "time", return_value=u.DAILY + 50):
             obj.window.settings.value.return_value = 51

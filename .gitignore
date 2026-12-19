@@ -62,6 +62,7 @@
 !/app/iphonedesk/ui/language.py
 !/app/iphonedesk/ui/picker.py
 !/app/iphonedesk/ui/screen.py
+!/app/iphonedesk/ui/startup.py
 !/app/iphonedesk/ui/style.py
 !/app/iphonedesk/ui/taskbar.py
 !/app/iphonedesk/ui/widgets.py
@@ -80,6 +81,7 @@
 !/tests/test_picture.py
 !/tests/test_sessions.py
 !/tests/test_setup.py
+!/tests/test_preferences.py
 !/tests/test_stability.py
 !/tests/test_taskbar.py
 !/tests/test_updates.py
@@ -95,6 +97,7 @@
 !/docs/ROADMAP.md
 !/docs/SECURITY.md
 !/docs/demo.gif
+!/docs/wifi.gif
 !/docs/overview.png
 !/docs/devices.png
 !/docs/devices.en.png

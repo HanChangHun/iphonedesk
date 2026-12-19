@@ -78,11 +78,13 @@ def main():
         raise ValueError("Run this check against a stable release checkout")
     tag = "v" + version[1]
     download = f"{REPO}/releases/download/{tag}/iPhoneDesk-{version[1]}-Setup-x64.exe"
+    portable = f"{REPO}/releases/download/{tag}/iPhoneDesk-{version[1]}-windows-x64.zip"
     for page, readme in ((en, "README.md"), (ko, "docs/README.ko.md")):
-        if not {HOME, HOME + "ko/", download, f"{REPO}/releases/tag/{tag}"} <= page.resources:
+        if not {HOME, HOME + "ko/", download, portable, f"{REPO}/releases/tag/{tag}"} <= page.resources:
             raise ValueError(f"Check site and stable release links for {page.language}")
-        if download not in (ROOT / readme).read_text(encoding="utf8"):
-            raise ValueError(f"Incorrect installer link in {readme}")
+        content = (ROOT / readme).read_text(encoding="utf8")
+        if not all(url in content for url in (download, portable)):
+            raise ValueError(f"Incorrect download link in {readme}")
     print(f"English and Korean pages, local assets, anchors and {tag} download links OK")
 
 

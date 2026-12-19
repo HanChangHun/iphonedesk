@@ -19,7 +19,8 @@ import win32con
 import win32file
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 
 from iphonedesk.update_key import PUBLIC_KEY
 from support import INSTALL, ROOT, STATE, VERSION
@@ -321,8 +322,13 @@ def stage(version, folder, get=fetch):
     save(folder, "pending.json", record)
 
 
+def available(current=VERSION, get=fetch):
+    """Look up a release without downloading an installer or touching the installed cache."""
+    return next_version(json.loads(get(LIST, 512 * 1024)), current) or ""
+
+
 def check(current=VERSION, folder=CACHE, get=fetch):
-    version = next_version(json.loads(get(LIST, 512 * 1024)), current)
+    version = available(current, get)
     seen = highest(folder)
     if seen and order(seen[0].version) > order(version or current):
         raise ValueError("Release listing is older than the last verified update")
@@ -380,19 +386,23 @@ def installed():
 
 
 class Updates(QObject):
-    """Only installed builds check GitHub. No polling in source checkouts or development tests."""
+    """Installed builds can stage updates. Portable builds only list releases on request."""
 
     finished = Signal(str, bool, bool, int)
 
-    def __init__(self, window):
+    def __init__(self, window, *, portable=False):
         super().__init__(window)
         self.window = window
-        self.enabled = window.settings.value("updates/automatic", True, type=bool) is True
+        self.portable = portable
+        self.offered = ""
+        self.enabled = not portable and window.settings.value("updates/automatic", True, type=bool) is True
         self.busy = False
         self.ready = ""
         self.requested = False
         self.generation = 0
         self.finished.connect(self.complete)
+        if self.portable:
+            return
         self.timer = QTimer(self)
         self.timer.setInterval(60 * 60 * 1000)
         self.timer.timeout.connect(self.due)
@@ -410,6 +420,8 @@ class Updates(QObject):
             self.start()
 
     def toggle(self, value):
+        if self.portable:
+            return
         self.enabled = bool(value)
         self.window.settings.setValue("updates/automatic", self.enabled)
         self.window.settings.sync()
@@ -420,14 +432,17 @@ class Updates(QObject):
             self.due()
 
     def start(self, manual=False):
-        if self.busy or self.window.closing:
+        if self.busy or self.window.closing or (self.portable and not manual):
             return
         self.busy = True
         generation = self.generation
+        lookup = available if self.portable else check
+        if manual:
+            self.window.toast("확인 중…")
 
         def work():
             try:
-                result = check()
+                result = lookup()
                 success = True
             except Exception:  # noqa: BLE001 - updates must not affect the phone session
                 result = ""
@@ -443,6 +458,15 @@ class Updates(QObject):
         self.busy = False
         if generation != self.generation or self.window.closing:
             return
+        if self.portable:
+            self.offered = version if success else ""
+            if not success:
+                self.window.toast("업데이트를 확인할 수 없습니다.")
+            elif version:
+                self.window.toast("새 버전이 있습니다. 업데이트 메뉴에서 GitHub를 여세요.")
+            else:
+                self.window.toast("확인된 새 버전이 없습니다.")
+            return
         if success:
             self.window.settings.setValue("updates/last", int(time.time()))
             self.window.settings.sync()
@@ -457,21 +481,35 @@ class Updates(QObject):
                 else "확인된 새 버전이 없습니다."
             )
 
+    def open_release(self):
+        if self.window.closing:
+            return
+        # Never open a URL supplied by a response or launch an installer from a ZIP.
+        tag = self.offered
+        target = "tag/v" + tag if SEMVER.fullmatch(tag) else "latest"
+        if not QDesktopServices.openUrl(QUrl(f"https://github.com/{PROJECT}/releases/{target}")):
+            self.window.toast("배포 페이지를 열 수 없습니다.")
+
     def add_menu(self, menu):
         ui = self.window.ui
         box = menu.addMenu(ui("업데이트"))
-        box.addAction(f"iPhone Desk  {VERSION}").setEnabled(False)
-        option = box.addAction(ui("자동 업데이트"))
-        option.setCheckable(True)
-        option.setChecked(self.enabled)
-        option.toggled.connect(self.toggle)
+        edition = "  " + ui("포터블") if self.portable else ""
+        box.addAction(f"iPhone Desk  {VERSION}{edition}").setEnabled(False)
+        if not self.portable:
+            option = box.addAction(ui("자동 업데이트"))
+            option.setCheckable(True)
+            option.setChecked(self.enabled)
+            option.toggled.connect(self.toggle)
         label = "종료 시 설치 예정" if self.ready else "확인 중…" if self.busy else "지금 확인"
         action = box.addAction(ui(label))
         action.setEnabled(not self.busy and not self.ready)
         action.triggered.connect(lambda: self.start(True))
+        if self.portable:
+            tag = f"  v{self.offered}" if self.offered else ""
+            box.addAction(ui("GitHub에서 보기") + tag, self.open_release)
 
     def apply_on_exit(self):
-        if (not self.enabled and not self.requested) or not installed():
+        if self.portable or (not self.enabled and not self.requested) or not installed():
             return
         try:
             launch(VERSION, CACHE, INSTALL)

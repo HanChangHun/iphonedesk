@@ -27,11 +27,11 @@ Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소
 | Windows 화면 | [창과 입력](../tests/test_desk.py), [기기 선택과 보기 전용](../tests/test_picker.py), [작업 표시줄](../tests/test_taskbar.py) |
 | 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py), [늦은 응답과 연결 변경](../tests/test_sessions.py) |
 | 화면 공유 | [입력 대기열](../tests/test_inputs.py), [영상 복구](../tests/test_stability.py), [화질](../tests/test_picture.py), [클립보드 전송](../tests/test_clipboard.py), [로컬 명령](../tests/test_commands.py) |
-| 배포 | [설치와 배포 파일 구성](../tests/test_setup.py), [업데이트](../tests/test_updates.py) |
+| 배포 | [설치와 배포 파일 구성](../tests/test_setup.py), [업데이트](../tests/test_updates.py), [시작 설정과 포터블 메뉴](../tests/test_preferences.py) |
 
 [공통 테스트 코드](../tests/fixtures.py)는 화면에 표시하지 않는 Qt 창, 합성 영상 프레임, 모의 서비스를 준비합니다. 모든 항목을 확인하려면 Windows의 기본 Qt 설정을 사용하세요. `QT_QPA_PLATFORM=offscreen`으로 실행할 때 Qt가 글꼴을 하나도 찾지 못하면 테스트에서 Windows에 설치된 글꼴을 불러옵니다. 이 환경에서는 실제 Win32 창이 필요한 검사를 건너뜁니다. 클립보드 검사는 iPhone과 Windows 양쪽을 모의 환경에서 진행합니다. [검사 도구](../tools/verify.py)는 [tests/](../tests/)에서 `test_*.py` 파일을 자동으로 찾습니다.
 
-앱 모듈을 추가할 때는 [APP_MODULES](../app/support.py)에 모듈 이름을 넣고 [.gitignore](../.gitignore)에서 파일을 허용하세요. Windows 설치판과 포터블 검수판은 이 목록을 함께 사용합니다. 검사 도구는 임시 설정 폴더를 만든 뒤 각 모듈을 불러온 경로를 확인합니다. 테스트는 USB와 Wi-Fi 등록 정보, 저장 주소, 창 설정과 업데이트 캐시를 이 임시 폴더에서 관리합니다. 설치 테스트는 앱, CLI, 실행 환경 검사에서 참조하는 소스와 배포 목록을 대조합니다.
+앱 모듈을 추가할 때는 [APP_MODULES](../app/support.py)에 모듈 이름을 넣고 [.gitignore](../.gitignore)에서 파일을 허용하세요. Windows 설치판과 포터블판은 이 목록을 함께 사용합니다. 검사 도구는 임시 설정 폴더를 만든 뒤 각 모듈을 불러온 경로를 확인합니다. 테스트는 USB와 Wi-Fi 등록 정보, 저장 주소, 창 설정과 업데이트 캐시를 이 임시 폴더에서 관리합니다. 설치 테스트는 앱, CLI, 실행 환경 검사에서 참조하는 소스와 배포 목록을 대조합니다.
 
 Ruff를 설치했다면 프로젝트 루트에서 `ruff check .`과 `ruff format --check .`을 실행할 수 있습니다. [ruff.toml](../ruff.toml)은 Python 3.13과 줄 길이 110자를 기준으로 사용합니다. 앱을 실행할 때는 Ruff가 필요하지 않습니다.
 
@@ -51,7 +51,7 @@ Windows x64에서 Python 3.13과 64비트 .NET Framework C# 컴파일러가 필�
 
 1.0.0 이후에도 `update.json`에는 버전, 주소, 크기, SHA-256만 기록하고 최초 키로 `update.sig`를 서명합니다. 별도 파일인 `update-proof.json`에 원본 목록의 해시, 발급·만료 시각과 배포 키 세대를 서명합니다. 최초 키가 위임한 배포 키를 쓰더라도 이전 설치판이 신뢰하는 서명은 유지합니다. [다운로드 검증 방법](SECURITY.md#한국어)을 참고하세요. 빌드와 테스트에는 게시자의 키 파일이나 오프라인 백업을 사용하지 마세요.
 
-## 포터블 검수판 빌드
+## 포터블판 빌드
 
 Windows x64용 CPython 3.13과 .NET Framework의 64비트 C# 컴파일러가 필요합니다. 새 출력 폴더를 사용하세요. 첫 명령은 패키지 휠을 다운로드하며 이후 빌드와 검사는 오프라인으로 실행할 수 있습니다.
 
@@ -63,9 +63,11 @@ py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 
 [빌드 도구](../tools/build_portable.py)는 지정된 앱 파일, Python 런타임과 표준 라이브러리, 해시를 대조한 휠로 폴더를 구성합니다. [실행 파일](../tools/windows/Launcher.cs)과 Python으로 각각 자체 검사를 실행한 뒤 ZIP과 SHA-256 파일을 만듭니다. 설정, 페어링 기록, Apple 개발자 이미지와 소스 폴더의 가상 환경은 복사하지 않습니다.
 
-포터블 검수판은 자동 업데이트를 사용하지 않습니다. ZIP의 해시는 파일 대조용입니다. [검수 순서](REVIEW.ko.md)에 따라 실제 기기에서 확인하세요.
+포터블판은 **업데이트 → 지금 확인**을 눌렀을 때만 배포 목록을 확인합니다. ZIP의 해시는 파일 대조용입니다. [검수 순서](REVIEW.ko.md)에 따라 실제 기기에서 확인하세요.
 
 ## README 데모
+
+README의 [짧은 Wi-Fi 시연](wifi.gif)만 다시 만들려면 `--readme`를 붙이세요. 아래 명령은 전체 시연과 정지 화면, 기기 선택 화면을 만듭니다.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\demo.py

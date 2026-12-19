@@ -1,40 +1,40 @@
 # <img src="logo.png" width="42" alt="" align="absmiddle"> iPhone Desk
 
-Windows에서 iPhone 앱을 열고, 마우스로 화면을 쓸어 넘기고, PC 키보드로 한글과 영어를 입력하세요. 처음 한 번은 USB로 연결하고, 다음부터는 같은 네트워크에서 Wi-Fi로도 쓸 수 있습니다.
+[English](../README.md)
 
-**[Windows x64 다운로드 · 1.0.0](https://github.com/HanChangHun/iphonedesk/releases/download/v1.0.0/iPhoneDesk-1.0.0-Setup-x64.exe)** · [소개와 시연 영상](https://hanchanghun.github.io/iphonedesk/ko/) · [릴리스 안내와 체크섬](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.0.0) · [English](../README.md)
+Windows에서 마우스와 키보드로 iPhone을 조작하세요. 처음에 USB로 등록해 두면 다음부터는 케이블 없이 Wi-Fi로 연결할 수 있습니다.
 
-Windows 11 x64 · iOS 27 이상 · 개발자 모드 필요
+**[Windows용 iPhone Desk 1.1.0 다운로드](https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe)**
 
-![Windows 마우스로 iPhone의 앱 전환기를 열어 메모에서 지도로 이동한 뒤 서울숲을 검색하고 지도를 움직이는 모습](demo.gif)
-
-왼쪽은 iPhone Desk, 오른쪽은 iPhone입니다. 메모와 지도는 시연용으로 그렸습니다. [GIF 보기](demo.gif?raw=true) · [정지 화면](overview.png)
+![Wi-Fi로 연결한 iPhone의 지도를 마우스로 움직이고 PC 키보드로 서울숲을 검색하는 모습](wifi.gif)
 
 <details>
 <summary>시연 순서를 글로 보기</summary>
 
-1. iPhone Desk에서 메모 앱을 연 상태로 iPhone 화면 아래 중앙에서 위로 드래그합니다. 잠시 멈췄다가 마우스 버튼을 놓으면 앱 전환기가 열립니다.
-2. 앱 카드를 오른쪽으로 드래그한 뒤 지도 앱 카드를 클릭합니다.
-3. 검색란을 클릭하고 PC 키보드로 `서울숲`을 입력합니다. 잠시 기다렸다가 검색 결과에서 **Seoul Forest**를 클릭합니다.
-4. 지도를 왼쪽 아래로 드래그해 주변을 살펴봅니다.
-5. 하단 도구 모음에서 **앱 전환기**를 누르고 메모 앱 카드를 클릭해 원래 메모로 돌아갑니다.
+왼쪽은 Windows에서 연 iPhone Desk이고 오른쪽은 iPhone입니다. 지도는 시연용으로 그렸습니다.
 
-[마우스와 키보드 조작법](USAGE.ko.md#마우스와-키보드)
+1. 마우스로 지도를 드래그하고 이전 검색어를 지웁니다.
+2. 검색란을 클릭한 뒤 PC 키보드로 `서울숲`을 입력합니다.
+3. 잠시 기다렸다가 iPhone에 검색 결과가 뜨면 **Seoul Forest**를 선택합니다.
+
+[전체 시연 영상](https://hanchanghun.github.io/iphonedesk/ko/#demo)에서는 앱을 전환하는 모습도 볼 수 있습니다. [정지 화면](overview.png)과 [마우스와 키보드 조작법](USAGE.ko.md#마우스와-키보드)도 참고하세요.
 
 </details>
 
-[시작하기](#시작하기) · [Wi-Fi](#wi-fi) · [조작법](USAGE.ko.md) · [로컬 Codex 연동](COMMANDS.ko.md) · [문제 해결](USAGE.ko.md#문제-해결)
-
 ## 시작하기
 
-1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-1.0.0-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
+Windows 11 x64와 iOS 27 이상이 필요합니다. iPhone에서 개발자 모드를 켜야 합니다.
+
+1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-1.1.0-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
 2. iPhone의 잠금을 풀고 USB 데이터 케이블로 연결하세요. [신뢰 요청](https://support.apple.com/ko-kr/109054)이 뜨면 본인 PC인지 확인하고 승인하세요.
 3. [화면 공유](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/)에는 보기 전용도 **개발자 모드**가 필요합니다. 일부 보안 보호 수준이 낮아지므로 [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 먼저 확인하세요. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**에서 켜고 재시동한 뒤 다시 승인합니다. [메뉴가 보이지 않을 때](USAGE.ko.md#개발자-모드)
 4. 시작 메뉴에서 **iPhone Desk**를 엽니다. **iPhone 찾기** 또는 `F5`로 목록을 갱신하고, 본인 iPhone을 골라 **USB 연결**을 누르세요. 첫 연결에는 인터넷이 필요할 수 있습니다.
 
 한국어 Windows에서는 한국어로, 그 외에는 영어로 시작합니다. **⋯ → 언어 / Language**에서 PC 한/영 입력과 별도로 메뉴 언어를 바꿀 수 있습니다.
 
-**자동 업데이트**는 하루에 한 번 새 버전을 확인합니다. 서명과 파일을 검증한 뒤 앱을 닫을 때 적용합니다. **⋯ → 업데이트**에서 끄거나 지금 확인할 수 있습니다. 첫 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. [파일 확인과 업데이트 안내](SECURITY.md#한국어)
+설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 실행 전 [파일 확인 방법](SECURITY.md#한국어)을 참고하세요. 설치판은 매일 새 버전을 확인하고 서명을 검증한 뒤 앱을 닫을 때 업데이트합니다. 로그인할 때 기기 선택 화면을 열려면 **⋯ → Windows 로그인 시 실행**을 켜세요.
+
+설치 없이 쓰려면 [포터블 ZIP](https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-windows-x64.zip)을 새 폴더에 풀고 `iPhone Desk.exe`를 실행하세요. 새 버전은 **⋯ → 업데이트 → 지금 확인**에서 확인할 수 있습니다.
 
 ## Wi-Fi
 
@@ -46,7 +46,7 @@ USB로만 쓰려면 이 단계를 건너뛰세요. 무선으로 쓰려면 먼저
 
 이름만 보이고 IP 주소가 뜨지 않으면 해당 iPhone을 선택하고 **⋯ → Wi-Fi 관리 → IP 주소로 찾기…**를 여세요. iPhone의 IPv4 주소를 한 번 저장하면 다음부터 이 PC에서 자동 검색과 함께 확인합니다.
 
-[기기 선택](USAGE.ko.md#기기-선택) · [무선 연결 조건과 권한 해제 방법](USAGE.ko.md#wi-fi)
+기기가 계속 오프라인으로 표시되거나 무선 등록을 해제하려면 [Wi-Fi 사용법](USAGE.ko.md#wi-fi)을 참고하세요.
 
 ## 이렇게 써 보세요
 
@@ -60,9 +60,7 @@ USB로만 쓰려면 이 단계를 건너뛰세요. 무선으로 쓰려면 먼저
 
 iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에 계산을 맡겨 보세요. [로컬 명령과 MCP](COMMANDS.ko.md)는 iPhone에서 화면을 받아 기기로 직접 입력을 보냅니다. PC에서는 쓰던 앱에서 마우스와 키보드를 계속 사용할 수 있습니다.
 
-공유할 때마다 **⋯ → 입력 설정 → 로컬 명령 허용 · MCP**에서 직접 켜세요. **설치판 v1.0.0**에서는 허용한 동안 같은 Windows 로그인 세션의 다른 앱도 접근할 수 있습니다. **개발판**에서는 [확인 번호를 대조하고 한 도구의 권한을 선택](COMMANDS.ko.md)합니다. 에이전트가 요청한 화면은 대화에 전달됩니다.
-
-[앱 삭제와 PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제)
+**⋯ → 입력 설정 → 로컬 명령 허용 · MCP**를 켜고 앱과 도구에 표시된 여섯 자리 번호를 대조하세요. 해당 도구에 화면만 허용하거나 조작까지 허용할 수 있습니다. 요청한 화면은 도구에 전달됩니다. 5분간 입력이 없거나 공유가 끝나면 권한이 꺼집니다. [직접 권한을 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제)할 수도 있습니다.
 
 ## 알아둘 점
 
@@ -74,14 +72,12 @@ iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에
 
 기기 허브에는 [이 PC가 Mac으로 표시될 수 있습니다](USAGE.ko.md#기기-허브). 오디오 전송과 Bluetooth 제어는 지원하지 않습니다.
 
-[조작법과 문제 해결](USAGE.ko.md) · [개발 안내](DEVELOPMENT.ko.md) · [문제 제보](https://github.com/HanChangHun/iphonedesk/issues)
+사용 중 문제가 생기면 [문제 해결 방법](USAGE.ko.md#문제-해결)을 확인하거나 [오류를 제보해 주세요](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
 
 ## 기여하기
 
-이 공개 저장소의 `main`에서 개발합니다. [열린 이슈](https://github.com/HanChangHun/iphonedesk/issues)를 확인하거나 [로드맵](ROADMAP.ko.md)을 살펴보세요. 실제 iPhone 없이도 [오프라인 테스트](CONTRIBUTING.ko.md#테스트-실행하기)를 실행할 수 있습니다. 한국어와 영어 모두 환영합니다.
-
-[기여 안내](CONTRIBUTING.ko.md) · [오류 제보](https://github.com/HanChangHun/iphonedesk/issues/new/choose) · [비공개 보안 제보](SECURITY.md#한국어)
+[기여 안내](CONTRIBUTING.ko.md)에서 iPhone 없이 테스트하는 방법을 확인할 수 있습니다. 직접 빌드하려면 [Windows 개발 안내](DEVELOPMENT.ko.md)를 참고하세요. 이슈와 풀 리퀘스트는 한국어와 영어 모두 환영합니다.
 
 ## 소스와 라이선스
 
-iPhone Desk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v1.0.0)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)
+iPhone Desk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v1.1.0)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)
