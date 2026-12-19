@@ -82,12 +82,18 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(folders[0].exists())
 
     def test_builds_package_the_hashed_pins_under_the_installed_name(self):
-        from tools.build_portable import APP_FILES, ROOT, app_source
+        from support import EDITION
+        from tools.build_portable import APP_FILES, ROOT, app_source, portable_pins
 
         pins = ROOT / "requirements.txt"
         self.assertIn("requirements.lock", APP_FILES)
         self.assertEqual(app_source("requirements.lock"), pins)
-        self.assertEqual(b.dependencies(), b.dependencies(pins))
+        expected = b.dependencies(pins)
+        portable = self.home.parent / "portable.lock"
+        portable.write_bytes(portable_pins())
+        subset = {key: value for key, value in expected.items() if key != "symbolicator-server"}
+        self.assertEqual(b.dependencies(portable), subset)
+        self.assertEqual(b.dependencies(), subset if EDITION == "portable" else expected)
         alias = (ROOT / "requirements.lock").read_text("ascii").splitlines()
         self.assertEqual(
             [line for line in alias if line and not line.startswith("#")], ["-r requirements.txt"]

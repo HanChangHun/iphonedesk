@@ -64,6 +64,8 @@ py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 
 [빌드 도구](../tools/build_portable.py)는 지정된 앱 파일, Python 런타임과 표준 라이브러리, 해시를 대조한 휠로 폴더를 구성합니다. [실행 파일](../tools/windows/Launcher.cs)과 Python으로 각각 자체 검사를 실행한 뒤 ZIP과 SHA-256 파일을 만듭니다. 설정, 페어링 기록, Apple 개발자 이미지와 소스 폴더의 가상 환경은 복사하지 않습니다.
 
+빌드할 때 전체 휠의 해시를 확인합니다. 앱에서 쓰지 않는 충돌 보고 도구용 `symbolicator-server`는 포터블 ZIP과 그 안의 패키지 목록에서 제외합니다. 설치판은 기존과 같이 전체 패키지를 PyPI에서 직접 받습니다.
+
 포터블판은 **업데이트 → 지금 확인**을 눌렀을 때만 배포 목록을 확인합니다. ZIP의 해시는 파일 대조용입니다. [검수 순서](REVIEW.ko.md)에 따라 실제 기기에서 확인하세요.
 
 ## README 데모

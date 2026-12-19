@@ -25,6 +25,8 @@ from tools.runtime_files import SKIP_DIRS, packages
 # Always read build inputs from this checkout.
 ROOT = Path(__file__).resolve().parents[1]
 APP_FILES = (*app_sources().values(), "iPhoneDesk.ico", "requirements.lock")
+# Used by upstream crash-report tools only. Do not redistribute this server in the offline ZIP.
+PORTABLE_EXCLUSIONS = {"symbolicator-server"}
 RUNTIME_FILES = {
     "python.exe",
     "pythonw.exe",
@@ -47,7 +49,7 @@ def digest(path):
 
 
 def verified_wheels(folder):
-    allowed = dependencies()
+    allowed = dependencies(app_source("requirements.lock"))
     seen = set()
     for wheel in sorted(folder.glob("*.whl")):
         name, version = wheel.name.split("-")[:2]
@@ -58,9 +60,19 @@ def verified_wheels(folder):
         if version != pin or digest(wheel) not in hashes:
             raise ValueError(f"Wrong version or hash for {name}")
         seen.add(name)
-        yield wheel
+        if name not in PORTABLE_EXCLUSIONS:
+            yield wheel
     if seen != allowed.keys():
         raise ValueError("Incomplete wheel set")
+
+
+def portable_pins():
+    lines = app_source("requirements.lock").read_bytes().splitlines(keepends=True)
+    return b"".join(
+        line
+        for line in lines
+        if package_name(line.partition(b"==")[0].decode("ascii")) not in PORTABLE_EXCLUSIONS
+    )
 
 
 def interpreter(runtime):
@@ -171,7 +183,10 @@ def build(output, wheel_dir):
     for name in APP_FILES:
         target = app / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(app_source(name), target)
+        if name == "requirements.lock":
+            target.write_bytes(portable_pins())
+        else:
+            shutil.copyfile(app_source(name), target)
     shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE")
     launcher(output, folder)
     interpreter(runtime)

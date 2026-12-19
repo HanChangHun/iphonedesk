@@ -64,6 +64,8 @@ py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
 
 [The builder](../tools/build_portable.py) copies specific app files, the Python runtime, standard library and verified wheel contents. It tests both Python and the [Windows launcher](../tools/windows/Launcher.cs) before generating a ZIP and SHA-256 file. It omits local app settings, pairings, Apple developer images and the development environment.
 
+The builder verifies every wheel. It excludes `symbolicator-server`, used by upstream crash report tools, from the ZIP and its package list. Setup still retrieves the full dependency set from PyPI.
+
 The portable build checks the release list only when you select **Updates → Check now**. The ZIP checksum is for file comparison. Use the [review guide](REVIEW.md) to check real hardware.
 
 ## README demo
