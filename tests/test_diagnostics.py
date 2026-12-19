@@ -204,7 +204,7 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
         async def setup(request):
             return PRIVATE
 
-        for mode in ("allow", "register", "check_usb", "check_wifi", "address"):
+        for mode in ("allow", "register", "pair", "check_usb", "check_wifi", "address"):
             await self.attempt(mode, setup)
         self.submit.assert_not_called()
         report = self.engine.connection_report()
@@ -265,7 +265,7 @@ class DiagnosticMenuTests(WindowTestCase):
             action.trigger()
         self.assertTrue(action.isChecked())
         self.assertIsNotNone(self.window.activity.sharing.permission)
-        self.settings.setValue.assert_called_once_with(ui.CONSENT, "https://test.invalid/v1/activity")
+        self.settings.setValue.assert_not_called()
         observed = []
         self.settings.remove.side_effect = lambda key: observed.append(
             self.window.activity.sharing.permission
@@ -294,6 +294,63 @@ class DiagnosticMenuTests(WindowTestCase):
         self.assertIsNone(self.window.activity.sharing.permission)
         self.settings.setValue.assert_not_called()
         self.settings.remove.assert_called_once_with(self.window.activity.key)
+
+    def test_failed_opt_out_write_cannot_restore_consent_after_restart(self):
+        self.configure()
+        profile = Path(self.enterContext(TemporaryDirectory())) / "profile.ini"
+
+        def reopen():
+            self.window.settings = QSettings(str(profile), QSettings.Format.IniFormat)
+            self.window.activity = ui.Activity(self.window, None)
+            return self.window.activity
+
+        first = reopen()
+        with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            first.toggle(True)
+        self.assertIsNotNone(first.sharing.permission)
+        self.assertFalse(self.window.settings.contains(ui.CONSENT))
+        first.close()
+        self.assertEqual(self.window.settings.value(ui.CONSENT), first.sharing.scope)
+        resumed = reopen()
+        self.assertIsNotNone(resumed.sharing.permission)
+        self.assertFalse(self.window.settings.contains(ui.CONSENT))
+        self.assertNotIn(resumed.sharing.scope, profile.read_text(encoding="utf-8"))
+        # Simulate a profile that becomes unwritable. Preserve its last on-disk state.
+        self.window.settings = self.settings
+        self.settings.status.return_value = QSettings.Status.AccessError
+        resumed.toggle(False)
+        self.assertIsNone(resumed.sharing.permission)
+        self.assertFalse(resumed.timer.isActive())
+        resumed.close()
+        self.assertIsNone(reopen().sharing.permission)
+
+    def test_abrupt_exit_and_old_consent_cannot_start_counting(self):
+        self.configure()
+        profile = Path(self.enterContext(TemporaryDirectory())) / "profile.ini"
+        self.window.settings = settings = QSettings(str(profile), QSettings.Format.IniFormat)
+        scope = self.window.activity.sharing.scope
+        settings.setValue("activityConsentV1/" + ui.EDITION, scope)
+        settings.sync()
+        current = ui.Activity(self.window, None)
+        self.assertIsNone(current.sharing.permission)
+        with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            current.toggle(True)
+        self.assertIsNotNone(current.sharing.permission)
+        current.stop()  # No normal close callback ran.
+        self.window.settings = QSettings(str(profile), QSettings.Format.IniFormat)
+        self.assertIsNone(ui.Activity(self.window, None).sharing.permission)
+
+    def test_lock_during_activity_consent_discards_the_response(self):
+        self.configure()
+
+        def locked():
+            self.window.revoke_session()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(ui.DeskDialog, "exec", side_effect=locked):
+            self.window.activity.toggle(True)
+        self.assertIsNone(self.window.activity.sharing.permission)
+        self.settings.setValue.assert_not_called()
 
     def test_no_automatic_upgrade_from_connection_consent_and_no_history_without_permission(self):
         self.configure()

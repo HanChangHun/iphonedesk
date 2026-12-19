@@ -82,3 +82,5 @@ Paste only the relevant lines into a public issue. Leave out settings files and 
 Use `serve` to test just the receiver on this PC. Supply `--allow-version` once per accepted version. Starting the receiver does not configure an app. Other local programs can submit synthetic results.
 
 Before considering public operation, decide who runs the service, its destination, retention policy and user notice. Keep this development server off the internet. Review HTTPS, rate limits, proxy and hosting access logs, backup retention and shutdown procedures. Changing the destination requires fresh consent. Change the consent preference key when changing fields or purpose.
+
+The external destination is currently unset. A build configured with an external receiver may resume only after a clean exit with sharing enabled. It must remove the saved permission for that destination from disk before resuming. A later failure to save an opt-out cannot leave that permission available on restart. The local trial still requires approval on each run.

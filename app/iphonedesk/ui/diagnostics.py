@@ -10,7 +10,7 @@ from iphonedesk.metrics import ActiveDays, Sharing, utc_day
 from iphonedesk.ui.widgets import DeskDialog
 from support import EDITION
 
-CONSENT = "activityConsentV1/" + EDITION
+CONSENT = "activityResumeV2/" + EDITION
 BUG_FORM = "https://github.com/HanChangHun/iphonedesk/issues/new?template=bug.yml"
 
 
@@ -27,8 +27,14 @@ class Activity(QObject):
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self.tick)
         win.engine.video_changed.connect(self.interrupt)
-        if self.sharing.scope and not local_port and win.settings.value(CONSENT, "") == self.sharing.scope:
-            self.start()
+        if self.sharing.scope and not local_port:
+            # Consume the previous clean exit's permission before counting. While sharing
+            # is active, a failed write during opt-out cannot leave a reusable grant.
+            resume = win.settings.value(CONSENT, "")
+            if resume:
+                win.settings.remove(CONSENT)
+                if self.sync_settings() and resume == self.sharing.scope:
+                    self.start()
 
     def start(self):
         settings = self.win.settings
@@ -46,6 +52,8 @@ class Activity(QObject):
 
     def close(self):
         if self.history is not None:
+            if not self.sharing.local_port and self.sharing.permission is not None:
+                self.win.settings.setValue(CONSENT, self.sharing.scope)
             self.save_progress()
         self.stop()
 
@@ -116,6 +124,7 @@ class Activity(QObject):
             if sharing.local_port
             else "서버는 접속 IP를 볼 수 있으며 일별 합계만 30일간 보관합니다. 동의하지 않아도 모든 기능을 쓸 수 있습니다."
         )
+        session = win.session_change
         prompt = DeskDialog(
             win,
             "사용 통계 공유",
@@ -128,14 +137,14 @@ class Activity(QObject):
             accept="동의하고 켜기",
         )
         try:
-            if prompt.exec() != QDialog.DialogCode.Accepted or win.closing:
+            if prompt.exec() != QDialog.DialogCode.Accepted or win.closing or session != win.session_change:
                 return
         finally:
             prompt.deleteLater()
         if not sharing.local_port:
             # A different receiver or consent version cannot inherit the previous history.
             win.settings.remove(self.key)
-            win.settings.setValue(CONSENT, sharing.scope)
+            win.settings.remove(CONSENT)
         if self.sync_settings():
             self.start()
 
