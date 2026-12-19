@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 100 100">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .phone { stroke: #e9e7f9; }
+      .speaker { fill: #e9e7f9; }
+      .cursor { fill: #ad92ff; stroke: #ad92ff; }
+    }
+  </style>
+  <g transform="translate(-6 -7.5) scale(1.15)">
+    <path class="phone" d="M42.862 86H33A12 12 0 0 1 21 74V26A12 12 0 0 1 33 14H58A12 12 0 0 1 70 26V46.862"
+          fill="none" stroke-linecap="round" stroke="#383849" stroke-width="8.8"/>
+    <rect class="speaker" x="37" y="24" width="17" height="6" rx="3" fill="#383849"/>
+    <path class="cursor" d="M49 45L79 66 66.5 66.8 74.3 80.3 67 84.5 59.2 71 52.2 81.3Z"
+          fill="#7751d8" stroke="#7751d8" stroke-width="2" stroke-linejoin="round"
+          transform="translate(64 65) scale(1.0115) translate(-64 -65)"/>
+  </g>
+</svg>

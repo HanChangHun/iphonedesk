@@ -244,6 +244,7 @@ h1 span {
   background: #723ce3;
 }
 .fallback { font-weight: 600; }
+.mobile-controls { display: none; }
 
 /* Setup, questions and contribution links. */
 .section { display: grid; align-items: center; padding-block: clamp(4rem, 7.5vw, 7rem); gap: clamp(2.1rem, 7vw, 7.6rem); }
@@ -393,6 +394,7 @@ footer a { color: var(--copy); gap: .32rem; }
   .actions .button { padding-inline: .68rem; gap: .4rem; }
 }
 @media (max-width: 775px) {
+  .mobile-controls { display: block; width: 100%; text-align: center; font-size: .93rem; }
   .header-row { height: 65px; }
   .header-row nav { display: none; }
   .header-row .brand { font-size: 1.15rem; gap: .35rem; }

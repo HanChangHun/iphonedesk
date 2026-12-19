@@ -1,12 +1,15 @@
 <p align="center">
-  <img src="docs/logo.png" width="104" height="104" alt="">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo.png">
+    <img src="docs/site/mark.png" width="104" height="104" alt="">
+  </picture>
 </p>
 
 <h1 align="center">iPhone Desk</h1>
 
 <p align="center">
   <strong>Control your iPhone over Wi-Fi.</strong><br>
-  Set up once over USB, then click, scroll, and type from your Windows PC.
+  Click, scroll, and type from your Windows PC.
 </p>
 
 <p align="center">
@@ -16,7 +19,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe">Download v1.1.0 for Windows</a></strong>
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.2.0/iPhoneDesk-1.2.0-Setup-x64.exe">Download v1.2.0 for Windows</a></strong>
+  &ensp;<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.2.0/iPhoneDesk-1.2.0-windows-x64.zip">Portable ZIP</a>
   &ensp;<a href="docs/README.ko.md">한국어</a>
 </p>
 
@@ -39,20 +43,16 @@ The [full demo](https://hanchanghun.github.io/iphonedesk/#demo) also shows how t
 
 You need Windows 11 x64 and an iPhone running iOS 27 or later with Developer Mode enabled.
 
-1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) on Windows. Run `iPhoneDesk-1.1.0-Setup-x64.exe` and click **Install**. The installer includes Python and downloads about 154 MiB of dependencies from PyPI on first setup.
+The installer is not code-signed, so Windows may show an unknown publisher warning. [Verify the download](docs/SECURITY.md) before running it.
+
+1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) on Windows. Run `iPhoneDesk-1.2.0-Setup-x64.exe` and click **Install**. The installer includes Python and downloads about 154 MiB of dependencies from PyPI on first setup.
 2. Connect your unlocked iPhone with a USB data cable. [Trust the computer](https://support.apple.com/en-us/109054) only if you recognize it.
 3. The [screen service](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/) requires **Developer Mode** even for viewing. This reduces some security protections. Read [Apple’s guide](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) first. On your iPhone, open **Settings → Privacy & Security → Developer Mode**, turn it on, restart and confirm. [Switch missing?](docs/USAGE.md#developer-mode)
-4. Open **iPhone Desk** from Start. Click **Find iPhone** or press `F5` to refresh, select your iPhone, then click **Use USB**. The first connection may need internet access.
-
-The app starts in Korean on Korean Windows installations and in English elsewhere. Use **⋯ → Language / 언어** to change it without changing your keyboard.
-
-The installer is not code-signed, so Windows may show an unknown publisher warning. [Verify the download](docs/SECURITY.md) before running it. The installed app checks daily for signed updates and installs them when you quit. To open the device picker at sign-in, enable **⋯ → Start with Windows**.
-
-Prefer a [portable ZIP](https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-windows-x64.zip)? Extract it into a new folder and open `iPhone Desk.exe`. Use **⋯ → Updates → Check now** to find newer releases.
+4. Open **iPhone Desk** from Start. Click **Find USB** or press `F5` to refresh, select your iPhone, then click **Use USB**. The first connection may need internet access.
 
 ## Wi-Fi
 
-Keep using USB if you prefer. For wireless control, first connect over USB and choose **⋯ → Stop sharing**. Leave the cable plugged in.
+If Developer Mode is already on, try [pairing without a cable](docs/USAGE.md#pair-without-a-cable) on a trusted network. To register over USB, choose **⋯ → Stop sharing** and leave the cable plugged in.
 
 1. Put the iPhone and PC on the same trusted network. The PC can use Ethernet.
 2. Select your iPhone, click **Set up Wi-Fi** and confirm. This gives the PC a pairing that remains after you unplug the cable.
@@ -84,11 +84,9 @@ Unlock the iPhone itself. Some apps ignore remote input. Enter passwords and han
 
 **Minimizing keeps the connection open.** Choose **⋯ → Stop sharing** or close the window to end it. If the app cannot confirm shutdown, check Device Hub on your iPhone. If clicks stop working across apps while the picture still moves, press `F5` to reconnect input.
 
-Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). Version 1.1.0 has no audio playback or Bluetooth control.
+Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). A Bluetooth connection is not required.
 
-The development build adds [local recording, screenshots and instant replay](docs/USAGE.md#recording-and-diagnostics) and [iPhone audio and connection recovery](docs/USAGE.md#playback-and-connection-recovery). These controls are not in the v1.1.0 download.
-
-If you run into a problem, try the [troubleshooting guide](docs/USAGE.md#troubleshooting) or [report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
+See the [user guide](docs/USAGE.md) for settings. If you run into a problem, try the [troubleshooting guide](docs/USAGE.md#troubleshooting) or [report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
 
 ## Contribute
 
@@ -96,4 +94,4 @@ The [contributing guide](docs/CONTRIBUTING.md) explains how to run the tests wit
 
 ## Source and license
 
-iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.1.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](docs/SECURITY.md)
+iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.2.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](docs/SECURITY.md)

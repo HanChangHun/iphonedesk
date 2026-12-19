@@ -2,7 +2,7 @@
 
 [Start here](../README.md) · [한국어](USAGE.ko.md) · [Troubleshooting](#troubleshooting)
 
-Unlock your iPhone and close any other screen sharing sessions first. **v1.1.0** uses a USB data cable for the first connection. In the development build you can also [pair without a cable](#pair-without-a-cable).
+Unlock your iPhone and close any other screen sharing sessions first. Use a USB data cable or, if Developer Mode is already on, [pair without a cable](#pair-without-a-cable).
 
 ## Language
 
@@ -36,24 +36,26 @@ The checkbox stays selected for the next connection. To regain control, stop sha
 
 ### Pair without a cable
 
-**Experimental in the development build after v1.1.0.** Use your own PC and an iPhone running iOS 27 or later on the same trusted network. The PC needs a private IPv4 address. Leave your Bluetooth settings as they are.
+**Wireless pairing is experimental.** Use your own PC and an iPhone running iOS 27 or later on the same trusted network. The PC needs a private IPv4 address. Leave your Bluetooth settings as they are.
 
 1. On your iPhone, enable **Settings → Privacy & Security → Developer Mode**, restart and confirm. Skip this step if it is already on. If Developer settings are missing, [start with USB](../README.md#get-started).
-2. On your PC, click **Wi-Fi setup**. If you see a device list, choose **⋯ → Manage Wi-Fi → Pair without a cable…**. If several addresses appear, choose the **PC address** on your iPhone’s network. Click **Start pairing**.
+2. On your PC, click **Wi-Fi setup**. If you see a device list, choose **⋯ → Manage Wi-Fi → Pair without a cable…**. If several addresses appear, choose the **PC address** on your iPhone’s network. Click **Start**.
 3. Within two minutes, open **Settings → Developer → Paired Macs** on your iPhone. Under **Other Devices**, select **iPhone Desk** with the same four characters shown on the PC. It may appear as a Mac. Tap **Pair** and enter the six digits from the PC only on that iPhone.
-4. Check the iPhone name on the PC and click **Add iPhone** within one minute. To start sharing, select that phone in the list and click **Use Wi-Fi**.
+4. Check the iPhone name on the PC and click **Pair** within one minute. To start sharing, select that phone in the list and click **Use Wi-Fi**.
 
 Minimizing the window or locking Windows cancels setup before the PC finishes saving. If it just finished, the device picker confirms this when you return. Once you enter the code, the iPhone may remember the pairing even if you cancel on the PC. [Unpair on the iPhone](#remove-a-phone) if you paired by mistake.
+
+If the app exits unexpectedly while saving a pairing, the next launch removes only the permissions added by that request. Connections stay blocked if cleanup fails. Both the PC and the iPhone may still hold pairing records. Check the device and pair again over USB.
 
 On first use or after restarting iOS, the app can prepare the Apple developer image over Wi-Fi. This may require internet access. If the PC does not appear, check whether you are on a guest network. Use USB if pairing or image preparation keeps failing.
 
 ### Find a paired phone by IP address
 
-If your phone is on the same network and still shows **No Wi-Fi reply**, select it and open **⋯ → Manage Wi-Fi → Find by IP address…**. On the iPhone, go to **Settings → Wi-Fi**, tap ⓘ next to the connected network and look for **IP Address** under **IPv4 Address**. Enter that address and choose **Verify and save**.
+If your phone is on the same network and still shows **No Wi-Fi reply**, select it and open **⋯ → Manage Wi-Fi → Find by IP address…**. On the iPhone, go to **Settings → Wi-Fi**, tap ⓘ next to the connected network and look for **IP Address** under **IPv4 Address**. Enter that address and choose **Save**.
 
 This PC keeps one private IPv4 address for that phone if its reply matches the pairing record. Each search checks that address and runs automatic discovery at the same time. The app checks the phone’s identity again when you connect. A saved address alone cannot enable sharing. If the router assigns a different address, a successful Wi-Fi connection at the new local IPv4 address updates the saved entry. You can also change it in the same dialog.
 
-To stop checking the saved address, clear the field and choose **Forget address**. Automatic discovery continues. Choosing **Cancel** leaves your settings alone.
+To stop checking the saved address, clear the field and choose **Delete address**. Automatic discovery continues. Choosing **Cancel** leaves your settings alone.
 
 ### Remove a phone
 
@@ -93,13 +95,15 @@ If you use [PowerToys FancyZones](https://learn.microsoft.com/en-us/windows/powe
 
 Minimizing the window keeps the same connection open. Manual input pauses until you restore the window. [Local commands and MCP](COMMANDS.md) keep working if you enabled them for this share. To end sharing, choose **⋯ → Stop sharing** or close the window. Windows lock and sleep also end sharing. On the connection screen, **Check sharing** checks the media session count without starting a new stream.
 
+Pairing and screen sharing require Windows lock notifications. Try again if you see a warning about these notifications. If it persists, reopen the app.
+
 ### Typing
 
 With **Use PC keyboard** on, your text appears over the bottom of the phone image. Pause to insert it in the selected iPhone field. The preview disappears as the app sends the text. The phone image stays the same size and in the same position throughout.
 
 After about 420 ms of inactivity, the app asks Windows to finish a complete Korean syllable. Unfinished consonants and vowels stay in the editor. If Windows is still composing, hover over the preview for help. If you switch windows with a draft pending, return to the correct field and press Enter to commit or Esc to cancel.
 
-**Enter can send a message** once the text reaches the phone. To review a longer draft, click the keyboard button or press `Ctrl + K`. The editor opens over the same area. `Ctrl + V` pastes into the editor, Enter inserts the draft on the phone and `Esc` closes the editor with the draft still in the app.
+**Enter can send a message** once the text reaches the phone. To review a longer draft, click the keyboard button or press `Ctrl + K`. If the editor covers the field, use its arrow to move it to the top or bottom. `Ctrl + V` pastes into the editor, Enter inserts the draft on the phone and `Esc` closes the editor with the draft still in the app.
 
 To use the iPhone hardware keyboard layout, turn off **⋯ → Input settings → Use PC keyboard**. If the on-screen keyboard disappears, try **Restore iPhone keyboard** in the same menu.
 
@@ -121,7 +125,7 @@ An explicit `Ctrl + V` or `Ctrl + Shift + V` leaves the new item on the phone. T
 
 ## Recording and diagnostics
 
-This section and the next cover the **development build after v1.1.0**. A new share starts with recording, buffering, diagnostics and playback audio off. Close sensitive apps and notifications before capturing the screen.
+A new share starts with recording, buffering, diagnostics and playback audio off. Close sensitive apps and notifications before capturing the screen.
 
 Open **⋯ → Recording and screenshots**.
 
@@ -135,6 +139,8 @@ Open **⋯ → Recording and screenshots**.
 Recording and buffering work independently and continue when minimized. Replay keeps up to 30 seconds in memory with a 96 MiB limit on compressed pictures. A recent start or a busy screen can shorten the clip. Turning buffering off discards unsaved history. Ending the share, switching devices or quitting also discards unsaved history. When the iPhone locks, Notification Center opens or screen state becomes unknown, the app finishes the current recording, clears unsaved history and stops audio. Returning to the app does not restart recording.
 
 If video stalls while the same iPhone remains connected, the app ends recording and playback and stops adding pictures to the buffer. Press `F9` right away to save the pre-stall pictures. Anything older than 30 seconds at the moment of the click has already expired. To buffer again, choose **Discard unsaved replay** or wait for the remaining pictures to expire.
+
+If a save is still running 12 seconds after you close the window, a progress window appears. The app exits when saving finishes. A `.partial.mp4` left after a forced exit can contain private screen content. The last segment may be missing, or the file may be unplayable.
 
 ### Investigating a problem
 
@@ -161,11 +167,11 @@ The log omits typed text, key values, clipboard data, coordinates, other Windows
 - During a call the app shows live pictures while iOS continues sending them. If the picture can no longer be verified, input pauses and the app requests fresh video. Enable **Connection settings → Allow stills if video stops** for this share to request occasional temporary pictures when the media service is busy and iOS permits it. Temporary pictures never enable input or become part of a recording or screenshot. Camera or microphone use can interrupt all pictures. Continuous viewing during calls depends on the phone and iOS.
 - Live display and manual control resume when fresh video returns. View only remains read-only. The app does not query call status.
 
-In the development build, right-click the title bar or press `F6` for the menu. Use `F7` and `F8` to shrink or enlarge a normal window. **⋯ → iPhone buttons** offers volume controls, Siri and Lock. Enable **Click or double-click the Home bar** to click the bottom center for Home or double-click for the app switcher. A single click waits for the double-click interval. Right-clicking inside the phone still goes back.
+Right-click the title bar or press `F6` for the menu. Use `F7` and `F8` to shrink or enlarge a normal window. **⋯ → iPhone buttons** offers volume controls, Siri and Lock. Enable **Click or double-click the Home bar** to click the bottom center for Home or double-click for the app switcher. A single click waits for the double-click interval. Right-clicking inside the phone still goes back.
 
 ## Connection report
 
-In the **development build after v1.1.0**, open **⋯ → Connection settings → Connection report** even if no phone appears. Check before closing the app. The report shows the version and edition, latest USB and Wi-Fi scans, counts of connections you started, the current stage and recent outcomes. Closing the app clears this history.
+Open **⋯ → Connection settings → Connection report** even if no phone appears. Check before closing the app. The report shows the version and edition, latest USB and Wi-Fi scans, counts of connections you started, the current stage and recent outcomes. Closing the app clears this history.
 
 For example, `USB scan: timeout` means the phone or USB service took too long to respond. Unlock your iPhone and try again. `trust_required` means pairing needs attention. [See other diagnostic codes](CONNECTION_STATS.md#diagnostic-codes).
 
@@ -173,9 +179,11 @@ Use **Copy report** if you need help. **Public GitHub form** opens an empty issu
 
 ### Share usage statistics
 
-The current release and regular development builds send no usage statistics. Even in the [local trial](CONNECTION_STATS.md), you must choose **⋯ → Connection settings → Share usage statistics → Agree and enable**. All features work without sharing.
+The current release and regular development builds send no usage statistics. All features work without sharing.
 
-After five minutes of visible iPhone video in a UTC day, the app sends the version and whether you met that threshold on at least three of the last seven days. It does this once a day. View only counts. Time spent locked, minimized or without valid video is excluded. Connection attempts, failure reasons, reports, screen contents, input, clipboard data and device IDs stay out of the statistics.
+For the [local trial](CONNECTION_STATS.md), open **⋯ → Connection settings → Share usage statistics**. Choose **Show details** to review the fields and destination. Counting starts only when you select **Agree**.
+
+After five minutes of visible iPhone video in a UTC day, the app sends the version and whether you met that threshold on at least three of the last seven days. It sends this once a day to this PC only. View only counts. Time spent locked, minimized or without valid video is excluded. Connection attempts, failure reasons, reports, screen contents, input, clipboard data and device IDs stay out of the statistics.
 
 Closing the app ends trial consent. Turning sharing off in the same menu clears your local progress and qualifying days. Previously received totals remain.
 
@@ -184,6 +192,7 @@ Closing the app ends trial consent. Turning sharing off in the same menu clears 
 | What you see | What to try |
 | --- | --- |
 | The phone is missing | Unlock it, check the data cable, and verify that Apple Devices recognizes it. [Check the trust prompt](https://support.apple.com/en-us/109054). |
+| Trust prompt keeps returning | Check that Apple Devices sees the unlocked phone, then press `F5`. If Developer Mode is already on, try [wireless pairing](#pair-without-a-cable). |
 | Wi-Fi cannot find the phone | Unlock it and confirm the phone and PC share a network. Guest networks and some company networks block discovery or traffic between clients. Use USB if this happens. |
 | The first connection stalls | Close other screen sharing sessions. Preparing Apple's developer disk image may require internet access after a restart. |
 | Unconfirmed shutdown | Check Device Hub on the iPhone. Select that same phone and choose **Check sharing**. The app skips a server-wide stop if other sessions are present or ownership is unclear. |
@@ -238,6 +247,7 @@ The portable copy checks GitHub only on request. Choose **View on GitHub** in th
 - Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, View only, auto-reconnect, Home bar clicks, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name. If you opt into the usage trial, `window.ini` also holds today's progress and seven daily qualification bits.
 - If you opt in, `wifi-addresses.ini` maps each selected phone’s identifier hash to its last verified private IPv4 address. It contains no service ports or pairing keys. Keep this file private.
 - `wifi.sha256` stores a hash for each registered device. When `device.sha256` exists, the app restricts both connection types to devices on that list. Keep these files private.
+- During wireless setup, `wifi.pending` temporarily stores a device identifier hash and which permissions the request would add. If cleanup fails, close other iPhone Desk windows, check write access to the settings folder and verify the original allowlist before reopening. Keep this file private and in place until recovery finishes.
 - Apple software and the device library maintain pairing records and developer image caches separately.
 
 [Report an issue](https://github.com/HanChangHun/iphonedesk/issues) with your Windows and iOS versions, the action you tried, and what happened. Omit device identifiers, personal screenshots and clipboard contents.

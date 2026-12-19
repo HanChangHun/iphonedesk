@@ -14,7 +14,7 @@ If you still use [v1.0.0](https://github.com/HanChangHun/iphonedesk/blob/v1.0.0/
 4. Check status again. `access` allows screen reads. Input also requires `control`. You can minimize the window. The title bar shows the waiting state, permission or most recent operation. When minimized, the app can briefly flash its taskbar button after a screen read or input.
 5. Turn off the switch when done. To change clients or permissions, start again. Access ends on disconnect, Windows lock, sleep or end of sharing. It also ends **five minutes after approval or the last successful tool input**. Status and screen reads never extend it, so screen-only access always lasts at most five minutes.
 
-In builds after v1.1.0, the approval dialog also shows the process ID and executable path that Windows reported for the pairing request. A packaged client normally shows its bundled `runtime\python.exe`. Several tools can use the same interpreter, so always compare the six digits. If the path cannot be displayed safely, the request is refused. These details stay in the app.
+In v1.2.0 and later, the approval dialog also shows the process ID and executable path that Windows reported for the pairing request. A packaged client normally shows its bundled `runtime\python.exe`. Several tools can use the same interpreter, so always compare the six digits. If the path cannot be displayed safely, the request is refused. These details stay in the app.
 
 The Windows named pipe is local to your sign-in session. One approved MCP process or CLI key signs each request. Restarting the MCP adapter requires a fresh approval. Conversations sharing one MCP process also share its access. These controls cannot protect you from malware on your PC or a misbehaving approved tool.
 
@@ -38,7 +38,7 @@ Registration makes six tools available to a local MCP client. It grants no phone
 
 Each call to `iphone_screen` sends the current iPhone image to the requesting conversation. Keep personal information out of view. Handle logins, payments, codes and approvals directly on the phone with sharing stopped. Check the result before submitting a form or sending a message.
 
-Text on a phone screen can try to direct an AI tool. The development build includes a `warning` in every successful MCP and CLI screen result. Only act on the user's request. The warning cannot enforce a client's behavior. Choose **Allow screen only** when you only need to view the image.
+Text on a phone screen can try to direct an AI tool. The app includes a `warning` in every successful MCP and CLI screen result. Only act on the user's request. The warning cannot enforce a client's behavior. Choose **Allow screen only** when you only need to view the image.
 
 ## Use PowerShell
 

@@ -1,8 +1,8 @@
-# iPhone Desk 1.1.0 review
+# iPhone Desk 1.2.0 review
 
 [한국어](REVIEW.ko.md)
 
-Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.1.0)
+Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.2.0)
 
 ## Start
 
@@ -12,7 +12,7 @@ Use these checks on Windows 11 x64. Finish any work in another copy of iPhone De
 - Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 
-Apple Devices, a trusted USB connection, iOS 27 or later and Developer Mode are required for first setup. These requirements also apply to viewing only. Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.2.0/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
 
 ## Startup and updates
 
@@ -28,7 +28,7 @@ Use a screen without private information. None of these checks need a password, 
 | --- | --- | --- |
 | Rediscovery | If a saved phone has no Wi-Fi reply, click **Find iPhone again**. | The app either offers another search or enables the available connection. It waits for a click before sharing. |
 | Saved address | Select the paired iPhone. In **⋯ → Manage Wi-Fi → Find by IP address…**, verify its current local IPv4 address. Press `F5` without USB. | A responding phone shows its current address and enables **Use Wi-Fi**. Saving or refreshing never starts sharing. |
-| Address change | Reopen **Find by IP address…** and click **Cancel**. | The address stays saved for this phone alone. Clearing the field and choosing **Forget address** removes it and keeps automatic discovery on. |
+| Address change | Reopen **Find by IP address…** and click **Cancel**. | The address stays saved for this phone alone. Clearing the field and choosing **Delete address** removes it and keeps automatic discovery on. |
 | Device | Verify the name and connection type. | Only the selected iPhone connects. |
 | Language | Choose **⋯ → Language / 언어**. Try both languages, then reopen the app. | The choice persists. Windows default selects Korean on Korean Windows and English elsewhere. Your input language stays the same. |
 | View only | Check **View only** before connecting. Click a digit in Calculator and type another digit. | The title says **View only**, the number stays unchanged and the bottom controls are hidden. |
@@ -49,9 +49,9 @@ Use a screen without private information. None of these checks need a password, 
 
 To test both paths, connect over USB and then stop sharing. For a registered Wi-Fi device, unplug the cable, refresh with `F5` and choose the same phone. Registration is optional for USB users.
 
-## Development build after v1.1.0
+## Changes in v1.2.0
 
-Use a test screen without personal data. Keep recording and buffering off when checking calls. These controls are in the development build only.
+Use a test screen without personal data. Keep recording and buffering off when checking calls.
 
 | Try this | Check |
 | --- | --- |

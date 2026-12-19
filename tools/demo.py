@@ -530,8 +530,8 @@ def backdrop(*, wifi=False):
     line(p, [(cx + 23, y), (cx + 67, y)], "#73a7df", 1.65)
     for side in [-1, 1]:
         dot(p, cx + side * 67, y, 3.7, "#905ad9", "white", 1.2)
-    mark = desk.icon("logo").pixmap(80, 80)
-    p.drawPixmap(QRectF(cx - 20, y - 20, 40, 40), mark, QRectF(mark.rect()))
+    mark = QImage(str(DOCS / "site" / "mark.png"))
+    p.drawImage(QRectF(cx - 20, y - 20, 40, 40), mark)
     label(p, cx, y + 43, "USB / Wi-Fi", 16, "#6740aa", 650, "mid", spacing=0.35)
     p.end()
     return out

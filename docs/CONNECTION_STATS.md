@@ -37,7 +37,7 @@ $db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-activity-trial.sqlite'
 .\.venv\Scripts\python.exe -B tools\connection_stats.py trial $db
 ```
 
-1. Open **⋯ → Connection settings → Share usage statistics**. Review the fields and destination. The trial uses `http://127.0.0.1` on a temporary port. Only time after **Agree and enable** counts.
+1. Open **⋯ → Connection settings → Share usage statistics → Show details** to review the fields and destination. The trial uses `http://127.0.0.1` on a temporary port. Only time after **Agree** counts.
 2. Connect an iPhone and keep the video visible for just over five minutes. Close the app to see daily totals in PowerShell. Reconnecting that day produces no additional report.
 3. Closing the app stops the receiver and ends trial consent. Opt in again on the next run to resume the minutes and qualifying days saved in this checkout. Keep using the same database.
 4. Turning **Share usage statistics** off stops counting and clears your local progress and qualifying days. It cannot recall a request already being sent or change earlier aggregates. The database and exported charts are separate. Delete them after closing the app when you no longer need them.
@@ -83,4 +83,6 @@ Use `serve` to test just the receiver on this PC. Supply `--allow-version` once 
 
 Before considering public operation, decide who runs the service, its destination, retention policy and user notice. Keep this development server off the internet. Review HTTPS, rate limits, proxy and hosting access logs, backup retention and shutdown procedures. Changing the destination requires fresh consent. Change the consent preference key when changing fields or purpose.
 
-The external destination is currently unset. A build configured with an external receiver may resume only after a clean exit with sharing enabled. It must remove the saved permission for that destination from disk before resuming. A later failure to save an opt-out cannot leave that permission available on restart. The local trial still requires approval on each run.
+The external destination is currently unset. The local trial requires approval on each run.
+
+A build configured with an external receiver can remember consent after a clean exit with sharing enabled. It saves the destination in preferences and creates an empty file in the temporary folder. The app generates a fresh file name each time and never sends it to the receiver. On the next launch, counting resumes only if the destination matches and the app removes both the file and the saved permission. If the file is missing or preferences cannot be saved, sharing stays off.

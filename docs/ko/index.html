@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>iPhone Desk | Windows에서 iPhone 제어하기</title>
-  <meta name="description" content="Wi-Fi로 iPhone을 Windows PC에 연결하고 마우스와 키보드로 조작하세요. 처음에 USB로 등록하면 다음부터는 케이블 없이 연결할 수 있습니다. 무료 오픈소스 앱입니다.">
+  <meta name="description" content="Wi-Fi로 iPhone을 Windows PC에 연결하고 마우스와 키보드로 조작하세요. USB 케이블로 등록하거나 같은 네트워크에서 무선으로 등록할 수 있습니다. 무료 오픈소스 앱입니다.">
   <meta name="theme-color" content="#faf9ff">
   <meta name="referrer" content="no-referrer">
   <meta property="og:type" content="website">
   <meta property="og:title" content="iPhone Desk | Windows에서 iPhone 제어하기">
-  <meta property="og:description" content="Wi-Fi로 iPhone을 Windows PC에 연결하고 마우스와 키보드로 조작하세요. 처음에 USB로 등록하면 다음부터는 케이블 없이 연결할 수 있습니다. 무료 오픈소스 앱입니다.">
+  <meta property="og:description" content="Wi-Fi로 iPhone을 Windows PC에 연결하고 마우스와 키보드로 조작하세요. USB 케이블로 등록하거나 같은 네트워크에서 무선으로 등록할 수 있습니다. 무료 오픈소스 앱입니다.">
   <meta property="og:image" content="https://hanchanghun.github.io/iphonedesk/overview.png">
   <meta property="og:image:alt" content="왼쪽 Windows 창에서 앱을 전환하고 서울숲을 검색하면 오른쪽 iPhone에도 같은 화면이 나타납니다.">
   <meta property="og:url" content="https://hanchanghun.github.io/iphonedesk/ko/">
@@ -20,6 +20,7 @@
   <link rel="alternate" hreflang="ko" href="https://hanchanghun.github.io/iphonedesk/ko/">
   <link rel="alternate" hreflang="x-default" href="https://hanchanghun.github.io/iphonedesk/">
   <link rel="icon" type="image/png" href="../site/mark.png">
+  <link rel="icon" type="image/svg+xml" href="../site/mark.svg">
   <link rel="preload" href="../site/wanted-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../site/style.css">
   <script src="../site/site.js" defer></script>
@@ -45,13 +46,13 @@
     <section class="hero" aria-labelledby="headline">
       <div class="wrap hero-inner">
         <div class="intro">
-          <a class="version" href="https://github.com/HanChangHun/iphonedesk/releases/tag/v1.1.0">
-            <strong>v1.1.0</strong> 정식 버전 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="../site/symbols.svg#chevron"></use></svg>
+          <a class="version" href="https://github.com/HanChangHun/iphonedesk/releases/tag/v1.2.0">
+            <strong>v1.2.0</strong> 정식 버전 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="../site/symbols.svg#chevron"></use></svg>
           </a>
           <h1 id="headline">내 iPhone을<br><span>Windows에서.</span></h1>
-          <p class="lead">iPhone을 <strong>Wi-Fi로 연결</strong>하고 PC 마우스와 키보드로 조작하세요. 처음에 USB로 등록하면 다음부터는 케이블 없이 연결할 수 있어요.</p>
+          <p class="lead">iPhone을 <strong>Wi-Fi로 연결</strong>하고 PC 마우스와 키보드로 조작하세요. USB 케이블로 등록하거나 같은 네트워크에서 무선으로 등록할 수 있어요.</p>
           <div class="actions">
-            <a class="button primary" href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="../site/symbols.svg#windows"></use></svg>Windows용 다운로드</a>
+            <a class="button primary" href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.2.0/iPhoneDesk-1.2.0-Setup-x64.exe"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="../site/symbols.svg#windows"></use></svg>Windows용 다운로드</a>
             <a class="text-link" href="#setup">Wi-Fi 설정<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="../site/symbols.svg#down"></use></svg></a>
           </div>
           <p class="requirements">Windows 11 x64 · iOS 27 이상 · 개발자 모드 필요</p>
@@ -85,6 +86,7 @@
             </div>
             <a class="fallback" href="../demo.gif">GIF로 보기 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="../site/symbols.svg#arrow"></use></svg></a>
             <small>예시 화면</small>
+            <a class="mobile-controls" href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.ko.md#마우스와-키보드">마우스·키보드 조작법</a>
           </figcaption>
         </figure>
       </div>
@@ -97,7 +99,8 @@
         <ol role="list">
           <li>
             <h3>iPhone을 USB로 연결하기</h3>
-            <p>PC에 <a href="https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&amp;gl=KR">Apple 기기</a>와 <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-Setup-x64.exe">iPhone Desk</a>를 설치하세요. iPhone의 잠금을 풀고 USB 데이터 케이블로 연결하세요. 본인 PC인지 확인한 후 <b>신뢰</b>를 누르세요.</p>
+            <p>PC에 <a href="https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&amp;gl=KR">Apple 기기</a>와 <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.2.0/iPhoneDesk-1.2.0-Setup-x64.exe">iPhone Desk</a>를 설치하세요. iPhone의 잠금을 풀고 USB 데이터 케이블로 연결하세요. 본인 PC인지 확인한 후 <b>신뢰</b>를 누르세요.</p>
+            <p>개발자 모드가 켜져 있다면 <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.ko.md#케이블-없이-등록하기">케이블 없이 무선 등록</a>을 할 수 있습니다.</p>
             <details id="first-setup">
               <summary>개발자 모드 켜기<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="../site/symbols.svg#plus"></use></svg></summary>
               <p>개발자 모드를 켜면 일부 보안 보호 수준이 낮아집니다. <a href="https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device">Apple 안내</a>를 먼저 읽어 보세요.</p>
@@ -106,7 +109,7 @@
           </li>
           <li>
             <h3>Wi-Fi 등록하기</h3>
-            <p>iPhone Desk에서 <b>iPhone 찾기</b>를 누르고 기기를 골라 <b>USB 연결</b>을 누르세요. 화면이 보이면 <b>⋯ → 화면 공유 종료</b>를 누르고 케이블은 그대로 두세요.</p>
+            <p>iPhone Desk에서 <b>USB 찾기</b>를 누르고 기기를 골라 <b>USB 연결</b>을 누르세요. 화면이 보이면 <b>⋯ → 화면 공유 종료</b>를 누르고 케이블은 그대로 두세요.</p>
             <p>기기를 다시 선택하고 <b>Wi-Fi 등록</b>을 승인하세요. 이 PC에 무선 연결 권한이 남으므로 신뢰하는 네트워크에서만 사용하세요.</p>
           </li>
           <li>
@@ -164,7 +167,7 @@
             <summary>설치와 업데이트는 어떻게 진행되나요?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="../site/symbols.svg#plus"></use></svg></summary>
             <p>처음 설치할 때 앱 실행에 필요한 패키지를 약 154 MiB 내려받습니다. 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/SECURITY.md#한국어">설치 파일 확인 방법</a></p>
             <p>설치판은 매일 새 버전을 확인하고 서명과 파일을 검증한 뒤 앱을 닫을 때 업데이트합니다. <b>⋯ → 업데이트</b>에서 자동 업데이트를 끄거나 직접 확인할 수 있습니다. <b>Windows 로그인 시 실행</b>을 켜면 로그인할 때 기기 선택 화면이 열립니다.</p>
-            <p>설치 없이 쓰려면 <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.1.0/iPhoneDesk-1.1.0-windows-x64.zip">포터블 ZIP</a>을 새 폴더에 풀고 iPhone Desk.exe를 실행하세요. 이 버전은 <b>⋯ → 업데이트 → 지금 확인</b>을 누를 때만 새 버전을 확인합니다.</p>
+            <p>설치 없이 쓰려면 <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.2.0/iPhoneDesk-1.2.0-windows-x64.zip">포터블 ZIP</a>을 새 폴더에 풀고 iPhone Desk.exe를 실행하세요. 이 버전은 <b>⋯ → 업데이트 → 지금 확인</b>을 누를 때만 새 버전을 확인합니다.</p>
           </details>
         </div>
       </div>
