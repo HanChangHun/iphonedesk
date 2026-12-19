@@ -23,7 +23,6 @@ from iphonedesk.inputs import INPUT_TTL, InputQueue
 from iphonedesk.media.capture import Saves
 from iphonedesk.media.diagnostics import clock_ms
 from iphonedesk.media.session import MediaSession
-from iphonedesk.metrics import Sharing
 from iphonedesk.recovery import RETRY_DELAYS, RETRYING, VideoRecovery, next_attempt
 from iphonedesk.video import Playback, StreamInterrupted
 
@@ -75,7 +74,7 @@ class Engine(QObject):
     file_result = Signal(str, object)
     video_changed = Signal(int, bool)
 
-    def __init__(self, *, local_stats_port=None):
+    def __init__(self):
         super().__init__()
         self.enabled = False
         self.view_only = False
@@ -88,7 +87,6 @@ class Engine(QObject):
         # Never hold it across I/O, signal emission or command listener shutdown.
         self._selection_lock = threading.Lock()
         self._diagnostics = ConnectionLog()
-        self.sharing = Sharing(local_port=local_stats_port)
         self.generation = 0
         self.running = False
         self.paused = False
@@ -152,10 +150,7 @@ class Engine(QObject):
                 self.view_only = bool(view_only)
             if transport is not None:
                 self.transport = transport
-            # Capture consent at selection time. Automatic retries never call change().
-            self._diagnostics.select(
-                self.generation, self.transport if enabled else None, self.sharing.permission
-            )
+            self._diagnostics.select(self.generation, self.transport if enabled else None)
             control = self.control
         if control is not None:
             control.disable()
@@ -328,7 +323,7 @@ class Engine(QObject):
             first = not self.running
             if first:
                 self._diagnostics.stage(gen, Stage.FRAME)
-                result = self._diagnostics.finish(gen, Code.OK)
+                self._diagnostics.finish(gen, Code.OK)
                 self.live_path = self.transport, self.target, self.view_only
                 self.retry = 0
                 self.previous_stream = None
@@ -338,8 +333,6 @@ class Engine(QObject):
             self.media.observe(frame, revision, start, skipped)
         if first:
             self.say("live", transport + "  ·  iOS " + version, gen)
-            if result:
-                self.sharing.submit(*result)
         elif resumed:
             self.video_changed.emit(gen, False)
 
@@ -529,12 +522,11 @@ class Engine(QObject):
             changed.cancel()
             await asyncio.gather(session, changed, return_exceptions=True)
         code = failure_code(error)
-        result = None
         with self._selection_lock:
             if self.generation == gen:
                 if self.current(gen):
                     # A first frame already consumed the attempt, even if the stream then failed.
-                    result = self._diagnostics.finish(gen, code)
+                    self._diagnostics.finish(gen, code)
                 retry = next_attempt(self, error)
                 if retry:
                     self.generation += 1
@@ -549,8 +541,6 @@ class Engine(QObject):
                 self.retry = 0
                 if failure and not self.reason:
                     self.reason = failure
-        if result:
-            self.sharing.submit(*result)
 
     async def main(self):
         self.wakeup = asyncio.Event()

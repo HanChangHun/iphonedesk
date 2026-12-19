@@ -56,7 +56,6 @@ class Attempt:
     generation: int
     action: str
     stage: Stage
-    permission: object | None
 
 
 START = {"usb": Stage.FIND, "wifi": Stage.CHECK, "register": Stage.REGISTER, "allow": Stage.ADD}
@@ -71,21 +70,21 @@ class ConnectionLog:
         self.last = self.failure = ""
         self.counts = Counter()
 
-    def select(self, gen, action, permission):
+    def select(self, gen, action):
         if self.active:
             self.finish(self.active.generation, Code.CANCELLED)
         if type(action) is str and action in START:
-            self.active = Attempt(gen, action, START[action], permission)
+            self.active = Attempt(gen, action, START[action])
 
     def stage(self, gen, stage):
         if self.active and self.active.generation == gen and isinstance(stage, Stage):
             self.active.stage = stage
 
     def finish(self, gen, code):
-        """Return only the fields eligible for sharing, once per explicit connection."""
+        """Record an outcome for the manually reviewed text report only."""
         attempt = self.active
         if not attempt or attempt.generation != gen:
-            return None
+            return
         self.active = None
         code = code if isinstance(code, Code) else Code.ERROR
         action = attempt.action
@@ -93,12 +92,9 @@ class ConnectionLog:
         if code not in (Code.CANCELLED, Code.OK):
             self.failure = self.last
         if action not in ("usb", "wifi"):
-            return None
+            return
         result = {Code.OK: "ok", Code.CANCELLED: "cancel"}.get(code, "fail")
         self.counts[action, result] += 1
-        if attempt.permission is None or code == Code.CANCELLED:
-            return None
-        return attempt.permission, action, result
 
     def report(self):
         lines = [

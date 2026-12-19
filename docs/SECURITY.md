@@ -36,7 +36,7 @@ The development build after v1.1.0 checks up to 30 releases in pages of five. A 
 
 ## Phone access
 
-The [connection report](USAGE.md#connection-report) is a local text summary. Review it before copying. Opening the public issue form does not attach the text. No public receiver is configured for connection counts. The [local trial](CONNECTION_STATS.md) needs separate consent and accepts only the app version, transport and result. A server can see the source IP during delivery. The counter stores daily totals only.
+The [connection report](USAGE.md#connection-report) is a local text summary. Review it before copying. Opening the public issue form does not attach the text. No public usage receiver is configured. The [local trial](CONNECTION_STATS.md) requires separate consent. After five minutes of visible video in a UTC day, it accepts only the app version and a flag for qualifying on three or more of the last seven days. A receiver can see the source IP in transit. Only daily totals are stored in the database. Turning sharing off clears local usage progress.
 
 The development build can save local [recordings and diagnostic ZIPs](USAGE.md#recording-and-diagnostics). A ZIP includes the actual video. Keep private captures out of issues, pull requests and public logs. Review every frame before deciding to share a clip.
 
@@ -62,7 +62,7 @@ In **v1.0.0**, other programs in your Windows sign-in session can use enabled lo
 
 v1.1.0 이후 개발판은 배포 목록을 5개씩 나눠 최대 30개까지 확인합니다. 설치판에서 수동으로 확인하면 서명 유효기간이 지났는지, 아직 시작되지 않았는지 구분해 알려 줍니다. 오프라인 검증 도구는 추가 서명을 검증한 뒤 키 세대와 만료 시각을 UTC로 표시합니다. v1.0.0에서 업데이트를 마친 뒤 남은 대기 기록은 원래 서명을 확인하고 정리합니다. 새 업데이트에 필요한 추가 서명 검사는 그대로 유지합니다.
 
-[연결 진단 요약](USAGE.ko.md#연결-진단-요약)은 PC에서 확인하는 텍스트입니다. 복사하기 전에 내용을 확인하세요. 공개 제보 양식을 열어도 요약은 첨부되지 않습니다. 연결 통계를 받는 공개 서버는 설정되어 있지 않습니다. [로컬 시험](CONNECTION_STATS.ko.md)에는 따로 동의해야 하며 수신기는 앱 버전, 연결 방식, 성공 여부만 받습니다. 통신 중 서버에는 접속한 PC의 IP 주소가 보일 수 있습니다. 집계 파일에는 일별 합계만 저장합니다.
+[연결 진단 요약](USAGE.ko.md#연결-진단-요약)은 PC에서 확인하는 텍스트입니다. 복사하기 전에 내용을 확인하세요. 공개 제보 양식을 열어도 요약은 첨부되지 않습니다. 사용 통계를 받는 공개 서버는 없습니다. [로컬 시험](CONNECTION_STATS.ko.md)에는 따로 동의해야 합니다. 하루에 화면을 5분 이상 표시하면 수신기는 앱 버전과 최근 7일 중 3일 이상 이 기준을 채웠는지만 받습니다. 통신 중 수신기에 IP 주소가 보일 수 있습니다. 집계 파일에는 일별 합계만 저장합니다. 공유를 끄면 PC에 저장한 누적 시간과 사용일을 지웁니다.
 
 개발판의 [녹화와 진단](USAGE.ko.md#녹화와-진단) 기능은 PC에 파일을 저장합니다. 진단 ZIP에는 실제 화면 영상이 포함됩니다. 개인 화면이 들어간 파일은 이슈, PR, 공개 로그에 올리지 마세요. 영상을 공유하기 전에 전체 구간을 확인하세요.
 

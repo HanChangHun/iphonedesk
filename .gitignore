@@ -136,6 +136,7 @@
 !/tools/
 /tools/*
 !/tools/__init__.py
+!/tools/activity_report.html
 !/tools/bootstrap.py
 !/tools/build_portable.py
 !/tools/build_release.py

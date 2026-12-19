@@ -71,8 +71,8 @@ class WindowTestCase(unittest.TestCase):
         self.settings.value.return_value = None
         self.engine = Engine()
 
-    def open_window(self, size=None):
-        self.window = Window(self.engine)
+    def open_window(self, size=None, *, local_stats_port=None):
+        self.window = Window(self.engine, local_stats_port=local_stats_port)
         self.addCleanup(self._close_window)
         self.window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         if size:

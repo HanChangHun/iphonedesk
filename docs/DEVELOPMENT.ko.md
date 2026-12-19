@@ -26,7 +26,7 @@ Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소
 | --- | --- |
 | Windows 화면 | [창과 입력](../tests/test_desk.py), [기기 선택과 보기 전용](../tests/test_picker.py), [작업 표시줄](../tests/test_taskbar.py) |
 | 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py), [늦은 응답과 연결 변경](../tests/test_sessions.py) |
-| [연결 통계 시험](CONNECTION_STATS.ko.md) | [연결 진단 요약과 동의 화면](../tests/test_diagnostics.py), [이 PC 안에서 전송·철회·집계 검사](../tests/test_metrics.py) |
+| [사용 통계와 연결 진단](CONNECTION_STATS.ko.md) | [연결 진단 요약과 동의 화면](../tests/test_diagnostics.py), [이 PC 안에서 전송·철회·집계 검사](../tests/test_metrics.py) |
 | 화면 공유 | [입력 대기열](../tests/test_inputs.py), [영상 복구](../tests/test_stability.py), [화질](../tests/test_picture.py), [클립보드 전송](../tests/test_clipboard.py), [로컬 명령](../tests/test_commands.py) |
 | 배포 | [설치와 배포 파일 구성](../tests/test_setup.py), [업데이트](../tests/test_updates.py), [시작 설정과 포터블 메뉴](../tests/test_preferences.py) |
 

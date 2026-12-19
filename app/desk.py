@@ -52,8 +52,8 @@ def run_window(*, local_stats_port=None):
     app.setStyle("Fusion")
     app.setQuitOnLastWindowClosed(False)
     logging.disable(logging.CRITICAL)
-    engine = Engine(local_stats_port=local_stats_port)
-    w = Window(engine)
+    engine = Engine()
+    w = Window(engine, local_stats_port=local_stats_port)
     if updates.installed():
         w.updater = updates.Updates(w)
     elif PORTABLE and INSTALL is None:

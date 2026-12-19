@@ -158,11 +158,13 @@ For example, `USB scan: timeout` means the phone or USB service took too long to
 
 Use **Copy report** if you need help. **Public GitHub form** opens an empty issue form. Review the report and paste only the parts you want to share. Keep private screenshots, videos and diagnostic ZIPs out of public issues. [Report vulnerabilities privately](SECURITY.md).
 
-### Share connection results
+### Share usage statistics
 
-The current release and the normal development build send no connection statistics. Even in the [local trial](CONNECTION_STATS.md), you must choose **⋯ → Connection settings → Share connection results → Agree and enable**. Turn it off in the same menu at any time.
+The current release and regular development builds send no usage statistics. Even in the [local trial](CONNECTION_STATS.md), you must choose **⋯ → Connection settings → Share usage statistics → Agree and enable**. All features work without sharing.
 
-For connections you start after opting in, the app sends the version, USB or Wi-Fi and success or failure. Success means the first frame arrived. Discovery, registration, cancellations and automatic reconnections are excluded. The report, screen, input, clipboard, device names and identifiers stay out of these counts. All features work with sharing off.
+After five minutes of visible iPhone video in a UTC day, the app sends the version and whether you met that threshold on at least three of the last seven days. It does this once a day. View only counts. Time spent locked, minimized or without valid video is excluded. Connection attempts, failure reasons, reports, screen contents, input, clipboard data and device IDs stay out of the statistics.
+
+Closing the app ends trial consent. Turning sharing off in the same menu clears your local progress and qualifying days. Previously received totals remain.
 
 ## Troubleshooting
 
@@ -220,7 +222,7 @@ The portable copy checks GitHub only on request. Choose **View on GitHub** in th
 
 - Handle unlock, passwords, verification codes, payments and approvals directly on your iPhone. Stop sharing before handling sensitive information.
 - The optional [recording tools](#recording-and-diagnostics) save files on this PC. The diagnostic log contains timing, performance measurements and action types only. It omits screen pixels, keystrokes and clipboard contents. [Local commands](COMMANDS.md) open a local Windows pipe for one share. In v1.0.0, other apps in the same sign-in session can use that access. Version 1.1.0 and later require approval for one tool and revoke it after five minutes without input. The CLI saves a PNG only with an explicit output path. MCP sends a requested image to the calling conversation. [Auto-copy from iPhone](#clipboard) requires a separate choice for each phone.
-- Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, View only, auto-reconnect, Home bar clicks, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name.
+- Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, View only, auto-reconnect, Home bar clicks, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name. If you opt into the usage trial, `window.ini` also holds today's progress and seven daily qualification bits.
 - If you opt in, `wifi-addresses.ini` maps each selected phone’s identifier hash to its last verified private IPv4 address. It contains no service ports or pairing keys. Keep this file private.
 - `wifi.sha256` stores a hash for each registered device. When `device.sha256` exists, the app restricts both connection types to devices on that list. Keep these files private.
 - Apple software and the device library maintain pairing records and developer image caches separately.

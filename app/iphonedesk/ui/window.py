@@ -35,7 +35,7 @@ FRAME_POLL_MS = 8
 
 
 class Window(QWidget):
-    def __init__(self, engine):
+    def __init__(self, engine, *, local_stats_port=None):
         super().__init__()
         self.engine = engine
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
@@ -61,7 +61,6 @@ class Window(QWidget):
         self.command_flash_after = 0.0
         self.shortcuts = []
         self.settings = QSettings(str(STATE / "window.ini"), QSettings.Format.IniFormat)
-        diagnostics.restore(self)
         self.ui = Language(self.settings.value("language", "auto"))
         self.updater = None
         self.open_menu = None
@@ -74,6 +73,7 @@ class Window(QWidget):
         self._register_shortcuts()
         self.update_labels()
         self.status("pause", READY)
+        self.activity = diagnostics.Activity(self, local_stats_port)
 
     def _restore_geometry(self):
         available = QApplication.primaryScreen().availableGeometry()
@@ -935,6 +935,8 @@ class Window(QWidget):
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "max_btn"):
             self.sync_window_buttons()
             if self.isMinimized():
+                if hasattr(self, "activity"):
+                    self.activity.interrupt()
                 self.view.home_timer.stop()
                 self.picker.pause_retries()
                 self.engine.set_minimized(True)
@@ -980,7 +982,7 @@ class Window(QWidget):
             self.settings.setValue("geometry", self.saveGeometry())
             self.settings.sync()
         self.closing = True
-        self.engine.sharing.enable(False)
+        self.activity.close()
         self.picker.stop_timers()
         if self.wts:
             ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))

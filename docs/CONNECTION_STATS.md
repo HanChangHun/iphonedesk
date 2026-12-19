@@ -1,42 +1,63 @@
-# Connection counts and troubleshooting
+# Usage statistics and connection reports
 
 [한국어](CONNECTION_STATS.ko.md) · [Usage](USAGE.md#connection-report) · [Development](DEVELOPMENT.md#environment)
 
-The current release and normal development builds have no collection endpoint. Run these commands in PowerShell at the project root. The trial stays on this PC and needs no firewall changes.
+The current release and regular development builds have no usage statistics destination. The trial runs on this Windows PC alone. It cannot show how many other people use iPhone Desk.
 
-## Try it without a phone
+## Reading the counts
+
+| Column | Meaning |
+| --- | --- |
+| Active | Profiles with at least five minutes of visible iPhone video that day while opted in. |
+| Regular | The subset of active profiles that reached five minutes on at least three of the seven days ending on that date. |
+| Share | Regular divided by Active for the same day. The chart shows `-` when there were no reports. |
+
+Days start at midnight UTC. Two minutes in the morning and three in the afternoon qualify once if they fall in the same UTC day. A profile with five minutes each on Monday, Wednesday and Friday contributes to both counts on Friday. A profile last used on Thursday contributes to neither count on Friday.
+
+View only and valid still video count. Hidden or minimized windows, the Lock Screen, Notification Center, interrupted video and fallback screenshots are excluded. The app samples display state roughly once a second and skips gaps over 2.5 seconds and intervals across sessions. It cannot tell whether anyone is watching.
+
+The daily limit applies to one settings profile per edition. Installed and portable copies have separate counters. Using several PCs or accounts, or clearing settings, can count one person more than once. People who share a profile can count as one. Summing daily totals cannot give a unique user count. Only reports received from consenting profiles are included.
+
+## Try the chart without an iPhone
+
+Run this from the project root in PowerShell. `demo` uses six days of example totals and four synthetic reports for today, two of which qualify as regular. The temporary receiver and database disappear when the command finishes.
 
 ```powershell
-py -3.13 -B tools\connection_stats.py demo
+$demo = Join-Path $env:TEMP "iPhoneDesk-demo-$(Get-Date -Format yyyyMMdd-HHmmss).html"
+py -3.13 -B tools\connection_stats.py demo --html $demo
+Invoke-Item -LiteralPath $demo
 ```
 
-Expect four synthetic attempts, two Wi-Fi successes, one Wi-Fi failure and one USB failure. The temporary receiver stops and its database disappears when the demo ends.
+## Try the source app
 
-## Test with the source app
-
-Close any running copy of iPhone Desk and [set up the source environment](DEVELOPMENT.md). Choose a private database path outside the checkout.
+Close any running copy of iPhone Desk. Prepare the [development environment](DEVELOPMENT.md) and choose a private location outside the repository for the database.
 
 ```powershell
-$db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-local-trial.sqlite'
+$db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-activity-trial.sqlite'
 .\.venv\Scripts\python.exe -B tools\connection_stats.py trial $db
 ```
 
-1. In **⋯ → Connection settings**, confirm **Share connection results** starts off. Earlier attempts stay excluded after you opt in.
-2. Review the fields and destination. The trial uses `http://127.0.0.1` on a temporary port. Click **Agree and enable**, then start a connection.
-3. Switch sharing off to discard queued results. An upload already in progress may complete. Closing the app stops the receiver and ends consent. Each trial needs a new opt-in.
-4. Read the totals in PowerShell. To clear them, delete the chosen database file after the receiver stops.
+1. Open **⋯ → Connection settings → Share usage statistics**. Review the fields and destination. The trial uses `http://127.0.0.1` on a temporary port. Only time after **Agree and enable** counts.
+2. Connect an iPhone and keep the video visible for just over five minutes. Close the app to see daily totals in PowerShell. Reconnecting that day produces no additional report.
+3. Closing the app stops the receiver and ends trial consent. Opt in again on the next run to resume the minutes and qualifying days saved in this checkout. Keep using the same database.
+4. Turning **Share usage statistics** off stops counting and clears your local progress and qualifying days. It cannot recall a request already being sent or change earlier aggregates. The database and exported charts are separate. Delete them after closing the app when you no longer need them.
+
+## Review daily activity
 
 ```powershell
-py -3.13 -B tools\connection_stats.py report $db --days 7 --daily
+$chart = Join-Path $env:LOCALAPPDATA "iPhoneDesk-activity-$(Get-Date -Format yyyyMMdd-HHmmss).html"
+py -3.13 -B tools\connection_stats.py report $db --days 7 --html $chart
+Invoke-Item -LiteralPath $chart
 ```
 
-`--days` covers 1 to 30 UTC days including today. Omit `--daily` to combine days by version and transport. On startup and on each write the receiver removes rows older than the current 30-day window. The file remains while the receiver is stopped. The report command opens it read-only.
+Choose 1 to 30 days including today with `--days`. Add `--by-version` to split the console table by version. Omit `--html` and its path for console output alone. The standalone chart shows all versions combined for each day at export time and makes no network requests. Existing files are never overwritten. Add `--lang ko` for Korean labels.
 
-## Interpret the results
+## Storage and delivery
 
-Success rate is **successes divided by successes plus failures**. The first decoded frame ready for display counts once, including in view-only mode. A connection that ends before that frame counts as one failure. A later interruption never adds a second result.
-
-The counter excludes discovery, registration, cancellations, superseded selections and automatic retries. Only delivered results from consenting users count. Failed uploads are dropped. One person can make many attempts. These numbers cannot measure unique users, long-term stability or the share of people stuck at discovery.
+- The local usage entry in `window.ini` holds a reference day, today's progress capped at five minutes and seven daily qualification bits. The window advances on day changes while enabled and on the next opt-in. An unexpected exit can lose up to about 30 seconds of progress.
+- Once the profile qualifies, the app saves the daily marker first. It then sends the version and one regular-use flag to the [receiver](../tools/connection_stats.py) at `POST /v1/activity`. A sample body is `{"version":"1.1.0","regular":true}`. Failed deliveries are never retried.
+- SQLite stores the two counts by UTC receipt day and version. The receiver keeps no individual records, identifiers, precise timestamps, IP addresses or request bodies. There is no HTTP read endpoint. Startup and new writes remove rows outside the last 30 days. Files persist while the receiver is stopped. The report command opens the database read-only.
+- Past consent to connection counts and earlier aggregates are excluded. Connection attempts and failure reasons remain in the manual **Connection report** below. No screen, input, clipboard, device details or diagnostic report enter usage statistics.
 
 ## Diagnostic codes
 
@@ -56,9 +77,7 @@ Open **⋯ → Connection settings → Connection report** before closing the ap
 
 Paste only the relevant lines into a public issue. Leave out settings files and [recording ZIPs](USAGE.md#recording-and-diagnostics), which contain video.
 
-## Receiver limits
-
-The [receiver](../tools/connection_stats.py) accepts only `POST /v1/connections` with the app's exact format, an allowed numeric version, `usb` or `wifi`, and `ok` or `fail`. It increments daily SQLite counters. It stores no individual events, device identifiers, exact times, IP addresses or request bodies. There is no HTTP read endpoint.
+## Local receiver
 
 Use `serve` to test just the receiver on this PC. Supply `--allow-version` once per accepted version. Starting the receiver does not configure an app. Other local programs can submit synthetic results.
 

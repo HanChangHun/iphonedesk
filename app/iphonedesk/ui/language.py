@@ -88,20 +88,22 @@ ENGLISH = {
     "iPhone 잠그기": "Lock iPhone",
     "홈 바 클릭과 더블클릭": "Click or double-click the Home bar",
     "연결 설정": "Connection settings",
-    "연결 통계 공유": "Share connection results",
+    "사용 통계 공유": "Share usage statistics",
     "통계 전송 꺼짐 (서버 미설정)": "Sharing off (no server)",
     "이 PC에서만 시험합니다. 앱을 닫으면 수신기가 멈추고 동의도 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다.": (
         "This test stays on this PC. Closing the app stops the receiver and ends your consent. "
         "You can delete the totals file yourself."
     ),
-    "직접 연결을 시도하면 앱 버전, 연결 방식(USB 또는 Wi-Fi), 성공 또는 실패를 아래 서버로 보냅니다.": (
-        "For each connection you start, send the app version, USB or Wi-Fi, and success or failure to this server."
+    "하루에 iPhone 화면을 5분 이상 표시하면 앱 버전과 최근 7일 중 3일 이상 이 기준을 채웠는지만 하루 한 번 보냅니다. 날짜는 UTC 기준입니다.": (
+        "After 5 minutes of visible iPhone video in a UTC day, we send the app version and whether "
+        "you reached 5 minutes on at least 3 of the last 7 days. We send this once a day."
     ),
-    "화면, 입력 내용, 진단 요약, 기기 식별자는 보내지 않습니다. 서버는 통신 중 IP 주소를 볼 수 있습니다.": (
-        "We exclude the screen, input, reports and device IDs. The server can see your IP address in transit."
+    "화면, 입력, 기기 식별자와 진단 요약은 보내지 않습니다. 오늘의 누적 시간과 최근 7일의 사용 여부는 이 PC에만 저장합니다. 연결 설정에서 공유를 끄면 지웁니다.": (
+        "We exclude the screen, input, device IDs and diagnostic reports. Today’s total and 7 days of "
+        "activity flags stay on this PC. Turn sharing off in Connection settings to clear them."
     ),
-    "일별 합계만 30일간 보관합니다. 언제든 연결 설정에서 끌 수 있습니다. 동의하지 않아도 모든 기능을 쓸 수 있습니다.": (
-        "We keep daily totals for 30 days. Turn sharing off in Connection settings at any time. "
+    "서버는 접속 IP를 볼 수 있으며 일별 합계만 30일간 보관합니다. 동의하지 않아도 모든 기능을 쓸 수 있습니다.": (
+        "The server can see your IP in transit and keeps only daily totals for 30 days. "
         "All features work without sharing."
     ),
     "동의하고 켜기": "Agree and enable",

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="$language">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone Desk · $title</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: var(--foreground, CanvasText);
+    --subtle: var(--muted-foreground, color-mix(in srgb, CanvasText 72%, transparent));
+    --line: var(--border, color-mix(in srgb, CanvasText 17%, transparent));
+    --regular: var(--chart-1, #7546db);
+    --active: color-mix(in srgb, var(--regular) 32%, transparent);
+  }
+  @media (prefers-color-scheme: dark) { :root { --regular: var(--chart-1, #b49aff); } }
+  body {
+    max-width: 760px;
+    margin: 12px auto;
+    color: var(--ink);
+    font: 14px/1.5 var(--font-sans, system-ui, sans-serif);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+  }
+  header, .metrics { display: flex; align-items: center; }
+  header { flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; }
+  header, footer, th { font-size: 13px; color: var(--subtle); }
+  header strong { color: var(--ink); }
+  .metrics { margin: 20px 0; }
+  .metrics div { flex: 1; }
+  .metrics div + div { padding-left: 5%; border-left: 1px solid var(--line); }
+  .metrics span { display: block; font-weight: 600; }
+  .metrics b { font-size: clamp(28px, 6vw, 40px); letter-spacing: -.04em; }
+  .metrics small { margin-left: 8px; color: var(--subtle); font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 7px 0; text-align: right; border-top: 1px solid var(--line); }
+  th { font-weight: 500; }
+  tr > :first-child { text-align: left; white-space: nowrap; }
+  td:nth-child(2) { width: 100%; padding-inline: clamp(8px, 3vw, 22px); }
+  th:nth-child(n+3) { padding-left: 12px; white-space: nowrap; }
+  th i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; }
+  .active { background: var(--active); }
+  .regular { background: var(--regular); }
+  td i { display: block; border-radius: 3px; height: 13px; }
+  tr.today { font-weight: 700; }
+  tr.empty { color: var(--subtle); }
+  td.missing { text-align: center; padding: 32px 0; color: var(--subtle); white-space: normal; }
+  footer { border-top: 1px solid var(--line); padding-top: 12px; }
+  @media (max-width: 420px) {
+    body { font-size: 13px; }
+    th, footer { font-size: 12px; }
+    .metrics small { font-size: 12px; margin-left: 4px; }
+  }
+</style>
+</head>
+<body>
+<header><strong>$title</strong><time datetime="$date">$date UTC</time></header>
+<section class="metrics">
+  <div><span>$active_label</span><b>$active</b></div>
+  <div><span>$regular_label</span><b>$regular</b><small>$share</small></div>
+</section>
+<table aria-label="$chart_label">
+  <thead><tr>
+    <th scope="col">$date_label</th><th aria-hidden="true"></th>
+    <th scope="col"><i class="active"></i>$active_short</th>
+    <th scope="col"><i class="regular"></i>$regular_short</th>
+  </tr></thead>
+  <tbody>$rows</tbody>
+</table>
+<footer>$note</footer>
+</body>
+</html>

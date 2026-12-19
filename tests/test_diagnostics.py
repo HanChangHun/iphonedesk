@@ -2,6 +2,9 @@
 
 import asyncio
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from pymobiledevice3.exceptions import (
@@ -15,9 +18,10 @@ from PySide6.QtWidgets import QDialog, QLabel
 
 from iphonedesk import connection, metrics
 from iphonedesk.device import wireless
-from iphonedesk.device.link import LinkLost, NotReady
+from iphonedesk.device.link import CoverState, LinkLost, NotReady
 from iphonedesk.diagnostics import Code, ConnectionLog, Scan, Stage
 from iphonedesk.engine import Engine, failure_code, status_for
+from iphonedesk.media.session import MediaSession
 from iphonedesk.ui import diagnostics as ui
 from iphonedesk.ui.language import Language
 from tests.fixtures import WindowTestCase
@@ -122,9 +126,7 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(metrics, "COLLECTOR_HOST", "test.invalid"))
         self.engine = Engine()
         self.engine.wakeup = asyncio.Event()
-        self.engine.sharing.enable(True)
-        self.permission = self.engine.sharing.permission
-        self.submit = self.enterContext(patch.object(self.engine.sharing, "submit"))
+        self.submit = self.enterContext(patch.object(metrics.Sharing, "submit"))
 
     def frame(self, gen):
         self.engine._publish_frame(gen, PRIVATE, Mock(), object(), 0, 0)
@@ -146,7 +148,7 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
 
         await self.attempt("wifi", first)
         self.assertEqual(e.retry, 1)
-        self.submit.assert_called_once_with(self.permission, "wifi", "ok")
+        self.submit.assert_not_called()
 
         async def retry(request):
             self.frame(request.generation)
@@ -156,13 +158,13 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
             patch("iphonedesk.engine.RETRY_DELAYS", (0,)),
         ):
             await e._run_session(e.generation)
-        self.submit.assert_called_once()
+        self.submit.assert_not_called()
         report = e.connection_report()
         self.assertIn("Wi-Fi: ok 1  fail 0  cancel 0", report)
         self.assertIn("Last: wifi / first_frame / ok", report)
         self.assertNotIn(PRIVATE, report)
 
-    async def test_failure_records_stage_but_shares_only_route_and_result(self):
+    async def test_failure_records_stage_and_stays_in_the_local_summary(self):
         e = self.engine
         e.change(True, "usb", PRIVATE)
         with (
@@ -170,7 +172,7 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
             patch.object(connection, "check_phone", side_effect=NotReady(PRIVATE, code=Code.DEVELOPER_MODE)),
         ):
             await e._run_session(e.generation)
-        self.submit.assert_called_once_with(self.permission, "usb", "fail")
+        self.submit.assert_not_called()
         self.assertIn("Last: usb / check / developer_mode_off", e.connection_report())
 
         async def success(request):
@@ -187,7 +189,7 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
             self.engine.connection_stage(request.generation, Stage.FRAME)
 
         await self.attempt("wifi", empty)
-        self.submit.assert_called_once_with(self.permission, "wifi", "fail")
+        self.submit.assert_not_called()
         self.assertIn("first_frame / no_frame", self.engine.connection_report())
 
     async def test_superseded_frame_cancel_and_registration_are_never_submitted(self):
@@ -210,21 +212,20 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Wi-Fi: ok 0  fail 0  cancel 1", report)
         self.assertNotIn(PRIVATE, report)
 
-    async def test_consent_during_an_attempt_does_not_backfill(self):
-        self.engine.sharing.enable(False)
-
+    async def test_repeated_successful_connections_never_trigger_sharing(self):
         async def connect(request):
-            self.engine.sharing.enable(True)
             self.frame(request.generation)
 
-        await self.attempt("wifi", connect)
+        for _ in range(10):
+            await self.attempt("wifi", connect)
+        self.assertIn("Wi-Fi: ok 10  fail 0  cancel 0", self.engine.connection_report())
         self.submit.assert_not_called()
 
     def test_report_cannot_format_unknown_codes(self):
         log = ConnectionLog()
         log.scan = Scan(PRIVATE, PRIVATE)
-        log.select(1, PRIVATE, None)
-        log.select(2, "usb", None)
+        log.select(1, PRIVATE)
+        log.select(2, "usb")
         log.stage(2, PRIVATE)
         log.finish(2, PRIVATE)
         self.assertNotIn(PRIVATE, log.report())
@@ -241,7 +242,6 @@ class DiagnosticMenuTests(WindowTestCase):
 
     def configure(self):
         self.enterContext(patch.object(metrics, "COLLECTOR_HOST", "test.invalid"))
-        self.engine = Engine()
         self.settings.status.return_value = QSettings.Status.NoError
         self.open_window((322, 442))
 
@@ -249,13 +249,13 @@ class DiagnosticMenuTests(WindowTestCase):
         self.open_window((322, 442))
         self.assertTrue(self.actions()["연결 진단 요약…"].isEnabled())
         self.assertFalse(self.actions()["통계 전송 꺼짐 (서버 미설정)"].isEnabled())
-        self.engine.sharing.enable(True)
-        self.assertIsNone(self.engine.sharing.permission)
+        self.window.activity.sharing.enable(True)
+        self.assertIsNone(self.window.activity.sharing.permission)
 
     def test_enable_requires_approval_and_disable_revokes_before_writing(self):
         self.configure()
         self.settings.reset_mock()
-        action = self.actions()["연결 통계 공유"]
+        action = self.actions()["사용 통계 공유"]
         self.assertFalse(action.isChecked())
         with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Rejected):
             action.trigger()
@@ -264,43 +264,82 @@ class DiagnosticMenuTests(WindowTestCase):
         with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
             action.trigger()
         self.assertTrue(action.isChecked())
-        self.assertIsNotNone(self.engine.sharing.permission)
-        self.settings.setValue.assert_called_once_with(ui.CONSENT, "https://test.invalid/v1/connections")
+        self.assertIsNotNone(self.window.activity.sharing.permission)
+        self.settings.setValue.assert_called_once_with(ui.CONSENT, "https://test.invalid/v1/activity")
         observed = []
-        self.settings.remove.side_effect = lambda key: observed.append(self.engine.sharing.permission)
+        self.settings.remove.side_effect = lambda key: observed.append(
+            self.window.activity.sharing.permission
+        )
         action.trigger()
-        self.assertEqual(observed, [None])
+        self.assertEqual(observed, [None, None])
+        self.assertIsNone(self.window.activity.history)
+        self.assertFalse(self.window.activity.timer.isActive())
+        self.assertEqual(
+            [c.args[0] for c in self.settings.remove.call_args_list[-2:]],
+            [self.window.activity.key, ui.CONSENT],
+        )
         self.assertFalse(action.isChecked())
 
     def test_local_trial_never_reads_or_persists_consent(self):
-        self.engine = Engine(local_stats_port=12345)
-        self.open_window((322, 442))
+        self.settings.status.return_value = QSettings.Status.NoError
+        self.open_window((322, 442), local_stats_port=12345)
         self.assertNotIn(ui.CONSENT, [c.args[0] for c in self.settings.value.call_args_list])
         self.settings.reset_mock()
-        action = self.actions()["연결 통계 공유"]
+        action = self.actions()["사용 통계 공유"]
         self.assertFalse(action.isChecked())
         with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
             action.trigger()
-        self.assertIsNotNone(self.engine.sharing.permission)
+        self.assertIsNotNone(self.window.activity.sharing.permission)
         action.trigger()
-        self.assertIsNone(self.engine.sharing.permission)
+        self.assertIsNone(self.window.activity.sharing.permission)
         self.settings.setValue.assert_not_called()
-        self.settings.remove.assert_not_called()
+        self.settings.remove.assert_called_once_with(self.window.activity.key)
 
-    def test_scope_change_and_settings_errors_fail_closed(self):
+    def test_no_automatic_upgrade_from_connection_consent_and_no_history_without_permission(self):
         self.configure()
-        sharing = self.engine.sharing
-        for value in (True, "true", "https://different.invalid/v1/connections", sharing.scope):
+        scope = self.window.activity.sharing.scope
+        for value in (
+            True,
+            "true",
+            "https://different.invalid/v1/activity",
+            "https://test.invalid/v1/connections",
+            scope,
+        ):
+            self.settings.value.reset_mock()
             self.settings.value.return_value = value
-            ui.restore(self.window)
-            self.assertEqual(sharing.permission is not None, value == sharing.scope)
+            activity = ui.Activity(self.window, None)
+            self.assertEqual(activity.sharing.permission is not None, value == scope)
+            self.assertEqual(activity.timer.isActive(), value == scope)
+            self.assertEqual(self.settings.value.call_args_list[0].args[0], ui.CONSENT)
+            self.assertEqual(self.settings.value.call_count, 2 if value == scope else 1)
+            activity.stop()
+
+    def test_settings_errors_fail_closed(self):
+        self.configure()
+        sharing = self.window.activity.sharing
+        self.settings.value.return_value = sharing.scope
         self.settings.status.return_value = QSettings.Status.AccessError
-        ui.restore(self.window)
-        self.assertIsNone(sharing.permission)
+        self.assertIsNone(ui.Activity(self.window, None).sharing.permission)
         with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
-            self.actions()["연결 통계 공유"].trigger()
+            self.actions()["사용 통계 공유"].trigger()
         self.assertIsNone(sharing.permission)
         self.assertIn("저장하지 못했습니다", self.window.message.text())
+
+    def test_local_consent_explains_both_thresholds_in_each_language(self):
+        self.open_window((322, 442), local_stats_port=12345)
+        for language, expected in [
+            ("ko", ("5분", "최근 7일 중 3일", "UTC", "기기 식별자", "이 PC에서만")),
+            ("en", ("5 minutes", "3 of the last 7", "UTC", "device IDs", "this PC")),
+        ]:
+            self.window.set_language(language)
+            dialogs = []
+            with patch.object(ui.DeskDialog, "exec", lambda dialog, seen=dialogs: seen.append(dialog)):
+                self.actions()[self.window.ui("사용 통계 공유")].trigger()
+            (dialog,) = dialogs
+            text = " ".join(label.text() for label in dialog.findChildren(QLabel))
+            for phrase in (*expected, "http://127.0.0.1:12345/v1/activity"):
+                self.assertIn(phrase, text)
+            self.assertIsNone(self.window.activity.sharing.permission)
 
     def test_review_copies_the_visible_snapshot_only_and_opens_an_empty_form(self):
         self.open_window((322, 442))
@@ -329,3 +368,132 @@ class DiagnosticMenuTests(WindowTestCase):
             self.open_form.assert_not_called()
             panel.bug.click()
             self.assertEqual(self.open_form.call_args.args[0].toString(), ui.BUG_FORM)
+
+
+class ActivityWindowTests(WindowTestCase):
+    def setUp(self):
+        super().setUp()
+        self.settings.status.return_value = QSettings.Status.NoError
+        self.open_window((322, 442), local_stats_port=12345)
+        self.activity = self.window.activity
+        self.day = metrics.utc_day()
+        self.enterContext(patch.object(ui, "utc_day", side_effect=lambda: self.day))
+        self.submit = self.enterContext(patch.object(self.activity.sharing, "submit"))
+        self.enterContext(patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted))
+        self.engine.change(True, "wifi", PRIVATE, view_only=True)
+        self.engine.running = True
+        self.window.state = "live"
+        self.cover = CoverState()
+        self.cover.update({"lockScreenVisible": False})
+        self.engine.media = MediaSession(
+            self.engine, SimpleNamespace(cover=self.cover), self.engine.generation
+        )
+        self.engine.media.latest = object()
+        self.now = 0
+
+    def seconds(self, seconds):
+        for _ in range(seconds):
+            self.now += 1000
+            self.activity.observe(self.day, self.now)
+
+    def test_only_opted_in_visible_video_counts_even_in_view_only_mode(self):
+        self.seconds(301)
+        self.assertIsNone(self.activity.history)
+        self.activity.toggle(True)
+        self.assertTrue(self.engine.view_only)
+        self.seconds(121)
+        self.window.hide()
+        self.seconds(300)
+        self.window.show()
+        self.seconds(61)
+        self.cover.update({"lockScreenVisible": True})
+        self.seconds(300)
+        self.cover.update({"lockScreenVisible": False})
+        self.engine.media.latest = object()
+        self.seconds(61)
+        self.engine.paused = True
+        self.seconds(300)
+        self.engine.paused = False
+        self.engine.minimized = True
+        self.seconds(300)
+        self.engine.minimized = False
+        with patch.object(self.engine, "picture_current", return_value=False):
+            self.seconds(300)
+        self.seconds(60)
+        self.assertEqual(self.activity.history.elapsed, 299000)
+        self.submit.assert_not_called()
+        self.seconds(1)
+        self.seconds(300)
+        self.submit.assert_called_once_with(self.activity.sharing.permission, False)
+        self.settings.setValue.assert_called_with(self.activity.key, f"{self.day}:300000:1")
+        self.activity.close()
+        self.assertIsNone(self.activity.sharing.permission)
+        self.assertIsNone(self.activity.history)
+
+    def test_pause_and_lock_between_timer_ticks_break_the_interval(self):
+        self.activity.toggle(True)
+        self.seconds(2)
+        self.engine.video_changed.emit(self.engine.generation, True)
+        self.engine.video_changed.emit(self.engine.generation, False)
+        self.seconds(1)
+        self.cover.update({"lockScreenVisible": True})
+        self.cover.update({"lockScreenVisible": False})
+        self.engine.media.latest = object()
+        self.seconds(1)
+        self.assertEqual(self.activity.history.elapsed, 1000)
+        self.activity.toggle(False)
+        self.seconds(310)
+        self.assertIsNone(self.activity.history)
+        self.submit.assert_not_called()
+
+    def test_no_send_without_persisting_the_daily_marker(self):
+        self.activity.toggle(True)
+        self.seconds(300)
+        self.settings.status.return_value = QSettings.Status.AccessError
+        self.seconds(1)
+        self.assertIsNone(self.activity.sharing.permission)
+        self.assertFalse(self.activity.timer.isActive())
+        self.submit.assert_not_called()
+
+    def test_consent_alone_does_not_leave_an_activity_date_on_disk(self):
+        self.activity.toggle(True)
+        self.settings.reset_mock()
+        self.engine.paused = True
+        self.seconds(310)
+        self.activity.close()
+        self.settings.setValue.assert_not_called()
+        self.settings.remove.assert_called_once_with(self.activity.key)
+        self.submit.assert_not_called()
+
+    def test_real_preferences_restore_minutes_and_daily_marker_only_after_fresh_trial_consent(self):
+        path = Path(self.enterContext(TemporaryDirectory())) / "trial.ini"
+        self.window.settings = QSettings(str(path), QSettings.Format.IniFormat)
+        self.activity.toggle(True)
+        self.seconds(121)
+        self.activity.close()
+
+        def reopen():
+            self.window.settings = QSettings(str(path), QSettings.Format.IniFormat)
+            self.activity = ui.Activity(self.window, 12346)
+            self.assertIsNone(self.activity.history)
+            self.assertFalse(self.activity.timer.isActive())
+            self.activity.sharing.submit = self.submit
+            self.seconds(301)
+            self.activity.toggle(True)
+
+        reopen()
+        self.assertEqual(self.activity.history.elapsed, 120000)
+        self.seconds(181)
+        self.activity.close()
+        reopen()
+        self.seconds(301)
+        self.assertEqual(self.submit.call_count, 1)
+        for _ in range(2):
+            self.day += 1
+            self.seconds(301)
+        self.assertEqual([call.args[1] for call in self.submit.call_args_list], [False, False, True])
+        self.assertEqual(self.window.settings.allKeys(), [self.activity.key])
+        self.assertEqual(self.window.settings.value(self.activity.key), f"{self.day}:300000:7")
+        self.activity.toggle(False)
+        self.assertEqual(self.window.settings.allKeys(), [])
+        self.assertNotIn(PRIVATE, path.read_text(encoding="utf-8"))
