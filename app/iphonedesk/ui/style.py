@@ -183,6 +183,12 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
 QWidget#sheet QLabel#phoneName {font-size:15px;font-weight:600;color:#e4d5ff;}
 QWidget#sheet QLabel#binding {color:#d5baff;font-weight:600;}
+QLabel#connectionReport {
+    background:#16121e;border-radius:8px;padding:10px;color:#e4d5ff;
+    font-family:'Consolas',monospace;font-size:13px;
+}
+QPushButton#reportAction {height:34px;padding:0 10px;background:#393048;border-radius:8px;}
+QPushButton#reportAction:hover {background:#483a5d;}
 QWidget#sheet > QPushButton {min-width:92px;height:34px;background:#393048;border-radius:9px;}
 QWidget#sheet > QPushButton:hover {background:#483a5d;}
 QWidget#sheet > QPushButton#approve {background:#783ad7;font-weight:600;padding:0 12px;}

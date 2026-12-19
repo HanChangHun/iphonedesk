@@ -18,6 +18,7 @@ from iphonedesk.device.link import (
     tunnel,
 )
 from iphonedesk.device.probe import probe
+from iphonedesk.diagnostics import Stage
 
 
 class _Superseded(Exception):
@@ -125,9 +126,11 @@ class ConnectionAttempt:
         if self.retry and self.target != device_hash(serial):
             raise NotReady("선택한 iPhone과 달라서 다시 연결하지 않았습니다.")
         self.loading("iPhone에 연결하는 중입니다.")
+        self.engine.connection_stage(self.generation, Stage.CHECK)
         version = await asyncio.wait_for(check_phone(serial), 6)
         for attempt in range(2):
             self.check()
+            self.engine.connection_stage(self.generation, Stage.TUNNEL)
             conn = tunnel(serial)
             try:
                 rsd = await asyncio.wait_for(conn.aopen(), 10)
@@ -140,6 +143,7 @@ class ConnectionAttempt:
                 if self.retry or attempt or await CryptexdService(rsd)._installed_ddi() is not None:
                     raise NotReady("개발자 이미지 상태를 확인해 주세요. iPhone 재연결이 필요합니다.")
                 self.loading("Apple 개발자 이미지를 준비하고 있습니다.")
+                self.engine.connection_stage(self.generation, Stage.IMAGE)
                 await asyncio.wait_for(auto_mount(rsd, replace=False), 60)
                 self.check()
                 await asyncio.sleep(1)

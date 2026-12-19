@@ -17,16 +17,32 @@ from iphonedesk.commands.control import Commands
 from iphonedesk.connection import ConnectionAttempt
 from iphonedesk.device import wireless
 from iphonedesk.device.clipboard import Receiver
-from iphonedesk.device.link import Mirror, NotReady, finish_cleanup
+from iphonedesk.device.link import LinkLost, Mirror, NotReady, finish_cleanup, pairing_issue
+from iphonedesk.diagnostics import Code, ConnectionLog, Scan, Stage
 from iphonedesk.inputs import INPUT_TTL, InputQueue
 from iphonedesk.media.capture import Saves
 from iphonedesk.media.diagnostics import clock_ms
 from iphonedesk.media.session import MediaSession
+from iphonedesk.metrics import Sharing
 from iphonedesk.recovery import RETRY_DELAYS, RETRYING, VideoRecovery, next_attempt
 from iphonedesk.video import Playback, StreamInterrupted
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."
+
+
+def failure_code(error):
+    if error is None:
+        return Code.NO_FRAME
+    if isinstance(error, TimeoutError):
+        return Code.TIMEOUT
+    if isinstance(error, LinkLost):
+        return Code.LINK_LOST
+    if isinstance(error, NotReady):
+        return error.code if isinstance(error.code, Code) else Code.NOT_READY
+    if is_media_in_use_error(error):
+        return Code.MEDIA_BUSY
+    return pairing_issue(error) or Code.ERROR
 
 
 def status_for(e, transport="usb"):
@@ -36,11 +52,9 @@ def status_for(e, transport="usb"):
         return "카메라나 마이크를 사용 중입니다. 사용을 마치면 다시 연결해 주세요."
     if transport in ("wifi", "check_wifi"):
         return wireless.NO_ROUTE
-    if any(
-        word in str(e).lower() + type(e).__name__.lower()
-        for word in ("password", "locked", "lockdown", "passcode", "pairing", "trust")
-    ):
-        return "iPhone 잠금을 풀고 신뢰 요청을 확인해 주세요."
+    issue = pairing_issue(e)
+    if issue:
+        return wireless.USB_HINTS[issue]
     if isinstance(e, TimeoutError):
         return "응답이 없습니다. iPhone 잠금과 USB 연결을 확인해 주세요."
     return "USB 연결을 확인해 주세요. (" + type(e).__name__ + ")"
@@ -61,7 +75,7 @@ class Engine(QObject):
     file_result = Signal(str, object)
     video_changed = Signal(int, bool)
 
-    def __init__(self):
+    def __init__(self, *, local_stats_port=None):
         super().__init__()
         self.enabled = False
         self.view_only = False
@@ -73,6 +87,8 @@ class Engine(QObject):
         # Only hold this lock for synchronous state changes shared with Qt.
         # Never hold it across I/O, signal emission or command listener shutdown.
         self._selection_lock = threading.Lock()
+        self._diagnostics = ConnectionLog()
+        self.sharing = Sharing(local_port=local_stats_port)
         self.generation = 0
         self.running = False
         self.paused = False
@@ -103,6 +119,14 @@ class Engine(QObject):
     def current(self, gen):
         return gen == self.generation and self.enabled and not self.closing
 
+    def connection_report(self):
+        with self._selection_lock:
+            return self._diagnostics.report()
+
+    def connection_stage(self, gen, stage):
+        with self._selection_lock:
+            self._diagnostics.stage(gen, stage)
+
     def say(self, state, message, gen=None):
         status = (self.generation if gen is None else gen, state, message)
         if status != self.last_status:
@@ -128,6 +152,10 @@ class Engine(QObject):
                 self.view_only = bool(view_only)
             if transport is not None:
                 self.transport = transport
+            # Capture consent at selection time. Automatic retries never call change().
+            self._diagnostics.select(
+                self.generation, self.transport if enabled else None, self.sharing.permission
+            )
             control = self.control
         if control is not None:
             control.disable()
@@ -299,6 +327,8 @@ class Engine(QObject):
             self.received += 1
             first = not self.running
             if first:
+                self._diagnostics.stage(gen, Stage.FRAME)
+                result = self._diagnostics.finish(gen, Code.OK)
                 self.live_path = self.transport, self.target, self.view_only
                 self.retry = 0
                 self.previous_stream = None
@@ -308,6 +338,8 @@ class Engine(QObject):
             self.media.observe(frame, revision, start, skipped)
         if first:
             self.say("live", transport + "  ·  iOS " + version, gen)
+            if result:
+                self.sharing.submit(*result)
         elif resumed:
             self.video_changed.emit(gen, False)
 
@@ -328,6 +360,7 @@ class Engine(QObject):
         with self._selection_lock:
             if not self.current(gen):
                 return
+            self._diagnostics.stage(gen, Stage.OPEN)
             target, view_only = self.target, self.view_only
         m = Mirror(rsd)
         m.previous_stream = self.previous_stream
@@ -348,6 +381,7 @@ class Engine(QObject):
             await asyncio.wait_for(m.start(), 16)
             if not self.current(gen):
                 return
+            self.connection_stage(gen, Stage.FRAME)
             self.media = MediaSession(self, m, gen)
             monitor_media = asyncio.create_task(self.media.watch())
             tasks.append(asyncio.create_task(self.pump(m, gen, version)))
@@ -421,16 +455,24 @@ class Engine(QObject):
 
     async def scan(self, gen):
         def report_usb(phone):
-            if self.generation == gen and not self.enabled and not self.closing:
-                self.usb_ready.emit(gen, phone)
+            with self._selection_lock:
+                if self.generation != gen or self.enabled or self.closing:
+                    return
+                self._diagnostics.scan = Scan(usb=Code.OK)
+            self.usb_ready.emit(gen, phone)
 
         try:
-            phones, hint = await asyncio.wait_for(wireless.discover(on_usb=report_usb), 6)
+            phones, hint, scan = await asyncio.wait_for(wireless.discover(on_usb=report_usb), 6)
         except Exception as exc:  # noqa: BLE001 - no device data or network errors in the UI
             phones = []
             hint = str(exc) if isinstance(exc, NotReady) else "기기를 찾지 못했습니다. 새로고침하세요."
-        if self.generation == gen and not self.enabled and not self.closing:
-            self.discovered.emit(gen, phones, hint)
+            code = failure_code(exc)
+            scan = Scan(code, code)
+        with self._selection_lock:
+            if self.generation != gen or self.enabled or self.closing:
+                return
+            self._diagnostics.scan = scan
+        self.discovered.emit(gen, phones, hint)
 
     async def session(self, gen):
         with self._selection_lock:
@@ -445,6 +487,8 @@ class Engine(QObject):
             with self._selection_lock:
                 if self.current(gen):
                     self.reason = message
+                    if request.transport in ("allow", "register"):
+                        self._diagnostics.finish(gen, Code.OK)
                     if request.transport == "register":
                         self.transport = "wifi"
 
@@ -484,8 +528,13 @@ class Engine(QObject):
             session.cancel()
             changed.cancel()
             await asyncio.gather(session, changed, return_exceptions=True)
+        code = failure_code(error)
+        result = None
         with self._selection_lock:
             if self.generation == gen:
+                if self.current(gen):
+                    # A first frame already consumed the attempt, even if the stream then failed.
+                    result = self._diagnostics.finish(gen, code)
                 retry = next_attempt(self, error)
                 if retry:
                     self.generation += 1
@@ -500,6 +549,8 @@ class Engine(QObject):
                 self.retry = 0
                 if failure and not self.reason:
                     self.reason = failure
+        if result:
+            self.sharing.submit(*result)
 
     async def main(self):
         self.wakeup = asyncio.Event()

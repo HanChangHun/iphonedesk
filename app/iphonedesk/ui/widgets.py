@@ -91,6 +91,7 @@ class DeskDialog(QDialog):
         address=None,
         saved=False,
         program=None,
+        extra=None,
     ):
         super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -108,7 +109,9 @@ class DeskDialog(QDialog):
         stack.setContentsMargins(1, 1, 1, 1)
         stack.setSpacing(0)
         stack.addWidget(self._header(title, ui))
-        stack.addWidget(self._body(sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program))
+        stack.addWidget(
+            self._body(sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program, extra)
+        )
         stack.addLayout(self._footer(ui, accept, address, saved))
         self.adjustSize()
 
@@ -130,7 +133,7 @@ class DeskDialog(QDialog):
         header.addWidget(close)
         return bar
 
-    def _body(self, sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program):
+    def _body(self, sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program, extra):
         area = QScrollArea(sheet)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         area.setObjectName("sheetScroll")
@@ -173,6 +176,8 @@ class DeskDialog(QDialog):
             copy.setWordWrap(True)
             copy.setObjectName("description")
             body.addWidget(copy)
+        if extra is not None:
+            body.addWidget(extra)
         if address is not None:
             self.address = QLineEdit(address)
             self.address.setAccessibleName(ui("iPhone의 IPv4 주소"))

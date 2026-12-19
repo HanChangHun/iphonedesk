@@ -32,8 +32,10 @@
 /app/iphonedesk/*
 !/app/iphonedesk/__init__.py
 !/app/iphonedesk/connection.py
+!/app/iphonedesk/diagnostics.py
 !/app/iphonedesk/engine.py
 !/app/iphonedesk/inputs.py
+!/app/iphonedesk/metrics.py
 !/app/iphonedesk/recovery.py
 !/app/iphonedesk/update_key.py
 !/app/iphonedesk/updates.py
@@ -68,6 +70,7 @@
 !/app/iphonedesk/ui/
 /app/iphonedesk/ui/*
 !/app/iphonedesk/ui/__init__.py
+!/app/iphonedesk/ui/diagnostics.py
 !/app/iphonedesk/ui/keyboard.py
 !/app/iphonedesk/ui/language.py
 !/app/iphonedesk/ui/media.py
@@ -88,9 +91,11 @@
 !/tests/test_clipboard.py
 !/tests/test_commands.py
 !/tests/test_desk.py
+!/tests/test_diagnostics.py
 !/tests/test_inputs.py
 !/tests/test_link.py
 !/tests/test_media_ui.py
+!/tests/test_metrics.py
 !/tests/test_picker.py
 !/tests/test_picture.py
 !/tests/test_sessions.py
@@ -107,6 +112,8 @@
 /docs/*
 !/docs/CONTRIBUTING.ko.md
 !/docs/CONTRIBUTING.md
+!/docs/CONNECTION_STATS.md
+!/docs/CONNECTION_STATS.ko.md
 !/docs/README.ko.md
 !/docs/ROADMAP.ko.md
 !/docs/ROADMAP.md
@@ -132,6 +139,7 @@
 !/tools/bootstrap.py
 !/tools/build_portable.py
 !/tools/build_release.py
+!/tools/connection_stats.py
 !/tools/demo.py
 !/tools/runtime_files.py
 !/tools/sign_release.py

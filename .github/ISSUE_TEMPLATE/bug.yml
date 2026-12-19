@@ -41,3 +41,13 @@ body:
       description: "If there was a warning, type only the non-sensitive part."
     validations:
       required: true
+  - type: textarea
+    id: connection-report
+    attributes:
+      label: "Optional connection report · 연결 진단 요약 (선택)"
+      description: |
+        If available, open ⋯ → Connection settings → Connection report. Review the text before pasting it here.
+        This issue is public. Do not attach recordings, diagnostic ZIPs or raw logs.
+        ⋯ → 연결 설정 → 연결 진단 요약이 있으면 내용을 확인하고 필요한 부분만 붙여넣으세요.
+        공개 이슈에는 영상, 진단 ZIP이나 원본 로그를 첨부하지 마세요.
+      render: text

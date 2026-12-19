@@ -515,7 +515,11 @@ class PreferenceTests(WindowTestCase):
             patch.object(
                 wireless,
                 "discover",
-                side_effect=[([offline], wireless.OFFLINE), ([device], ""), ([device], "")],
+                side_effect=[
+                    ([offline], wireless.OFFLINE, wireless.Scan()),
+                    ([device], "", wireless.Scan()),
+                    ([device], "", wireless.Scan()),
+                ],
             ) as discover,
             patch.object(sync, "NotificationProxyService", return_value=seen) as subscribe,
             patch.object(sync, "PasteboardService", return_value=service),

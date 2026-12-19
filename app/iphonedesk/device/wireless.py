@@ -38,12 +38,15 @@ from iphonedesk.device.link import (
     close_tunnel,
     device_hash,
     find_phone,
+    pairing_issue,
     read_hashes,
     remember,
     supported_version,
     usb_devices,
+    verify_usb,
     write_hashes,
 )
+from iphonedesk.diagnostics import Code, Scan
 from support import STATE
 
 WIFI_TARGET = STATE / "wifi.sha256"
@@ -53,6 +56,16 @@ OFFLINE = "iPhone 잠금을 풀고 PC와 같은 네트워크에 연결하세요.
 PAIRING_MISSING = "무선 등록을 확인할 수 없습니다. USB로 다시 등록하세요."
 LAN_REQUIRED = "PC를 iPhone과 같은 공유기의 Wi-Fi 또는 유선 LAN에 연결해 주세요."
 WIFI_SCAN_LIMIT = 5.25
+USB_HINTS = {
+    Code.TRUST: "iPhone에서 이 PC를 신뢰한 뒤 새로고침하세요.",
+    Code.LOCKED: "iPhone 잠금을 풀고 다시 시도하세요.",
+    Code.PAIRING: "USB 페어링 정보를 확인하지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.",
+    Code.IDENTITY: "USB 기기가 바뀌었습니다. 다시 연결하고 새로고침하세요.",
+    Code.DEVICE_TYPE: "USB에 연결한 기기가 iPhone인지 확인해 주세요.",
+    Code.TIMEOUT: "USB 응답이 늦습니다. iPhone 잠금을 풀고 다시 찾아보세요.",
+    Code.USB_READ: "USB 기기 정보를 읽지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.",
+    Code.USB_SERVICE: "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요.",
+}
 
 
 def registered():
@@ -188,8 +201,7 @@ class Phone:
 
 async def usb_name(serial):
     async with await create_using_usbmux(serial=serial, connection_type="USB", autopair=False) as ld:
-        if not ld.paired or ld.udid != serial or not str(ld.product_type).startswith("iPhone"):
-            raise NotReady("USB로 연결한 iPhone과 신뢰 상태를 확인해 주세요.")
+        verify_usb(ld, serial)
         return display_name(ld.all_values.get("DeviceName")) or display_name(ld.display_name)
 
 
@@ -213,8 +225,7 @@ async def register(target=None, *, check=standalone):
     await check_phone(serial)
     check()
     async with await create_using_usbmux(serial=serial, connection_type="USB", autopair=False) as ld:
-        if ld.udid != serial or not ld.paired or not str(ld.product_type).startswith("iPhone"):
-            raise NotReady("USB로 연결한 iPhone과 신뢰 상태를 확인해 주세요.")
+        verify_usb(ld, serial)
         name = display_name(ld.all_values.get("DeviceName")) or display_name(ld.display_name)
         check()
         service = await RemotePairingLockdownService.create(ld)
@@ -373,7 +384,18 @@ async def usb_listing():
         *(asyncio.wait_for(usb_name(serial), 2) for serial in devices.values()), return_exceptions=True
     )
     trusted = {d: name for d, name in zip(devices, names, strict=True) if isinstance(name, str)}
-    return trusted, len(trusted) != len(devices)
+    failures = {usb_issue(result) for result in names if not isinstance(result, str)}
+    # A mixed set of errors does not establish that the user declined trust.
+    issue = next(iter(failures), None) if len(failures) <= 1 else Code.USB_READ
+    return trusted, issue
+
+
+def usb_issue(error):
+    if isinstance(error, TimeoutError):
+        return Code.TIMEOUT
+    if isinstance(error, NotReady) and isinstance(error.code, Code) and error.code in USB_HINTS:
+        return error.code
+    return pairing_issue(error) or Code.USB_READ
 
 
 async def wifi_listing():
@@ -400,18 +422,21 @@ async def discover(on_usb=None):
     """List verified routes without a media or RSD tunnel. A sole trusted USB route can be used early."""
 
     async def wired_first():
-        devices, untrusted = await usb_listing()
-        if on_usb and len(devices) == 1 and not untrusted:
+        devices, issue = await usb_listing()
+        if on_usb and len(devices) == 1 and not issue:
             digest, name = next(iter(devices.items()))
             # Do not preselect one device while other registered phones are still being resolved.
             # registered_phones also checks the USB allowlist.
             with contextlib.suppress(NotReady, OSError):
                 if registered_phones() == {digest}:
                     on_usb(Phone(digest, name, usb=True, wifi=True))
-        return devices, untrusted
+        return devices, issue
 
     wired, radio = await asyncio.gather(wired_first(), wifi_listing(), return_exceptions=True)
-    usb, untrusted = ({}, False) if isinstance(wired, Exception) else wired
+    if isinstance(wired, Exception):
+        usb, issue = {}, Code.TIMEOUT if isinstance(wired, TimeoutError) else Code.USB_SERVICE
+    else:
+        usb, issue = wired
     paired, ips, issues = (set(), {}, {}) if isinstance(radio, Exception) else radio
     allowed = allowed_phones()
     phones = [
@@ -427,10 +452,8 @@ async def discover(on_usb=None):
         for digest in sorted(usb.keys() | paired)
     ]
     phones.sort(key=lambda p: (not p.available, not p.usb))
-    if not phones and untrusted:
-        hint = "iPhone에서 이 PC를 신뢰한 뒤 새로고침하세요."
-    elif not phones and isinstance(wired, Exception):
-        hint = "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요."
+    if not phones and issue:
+        hint = USB_HINTS[issue]
     elif isinstance(radio, Exception):
         hint = PAIRING_MISSING
     elif not phones:
@@ -441,7 +464,22 @@ async def discover(on_usb=None):
         hint = OFFLINE
     else:
         hint = ""
-    return phones, hint
+    usb_result = issue or (Code.OK if usb else Code.EMPTY)
+    if usb and not any(p.usb and p.allowed for p in phones):
+        usb_result = Code.NOT_ADDED
+    if isinstance(radio, Exception):
+        wifi_result = Code.TIMEOUT if isinstance(radio, TimeoutError) else Code.ERROR
+    elif ips:
+        wifi_result = Code.OK
+    elif not paired:
+        wifi_result = Code.NOT_REGISTERED
+    elif PAIRING_MISSING in issues.values():
+        wifi_result = Code.PAIRING
+    elif LAN_REQUIRED in issues.values():
+        wifi_result = Code.NETWORK
+    else:
+        wifi_result = Code.OFFLINE
+    return phones, hint, Scan(usb_result, wifi_result)
 
 
 @contextlib.asynccontextmanager
@@ -467,10 +505,12 @@ async def connect(target=None, *, check=standalone):
                     continue
                 check()
                 if rsd.udid != serial or not str(rsd.product_type).startswith("iPhone"):
-                    raise NotReady("등록한 iPhone과 달라서 Wi-Fi 연결을 중단했습니다.")
+                    raise NotReady("등록한 iPhone과 달라서 Wi-Fi 연결을 중단했습니다.", code=Code.IDENTITY)
                 supported_version(rsd.product_version)
                 if not await asyncio.wait_for(rsd.get_developer_mode_status(), 4):
-                    raise NotReady("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.")
+                    raise NotReady(
+                        "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.", code=Code.DEVELOPER_MODE
+                    )
                 if DisplayService.SERVICE_NAME not in rsd.peer_info["Services"]:
                     raise NotReady("개발자 모드를 확인하고 USB로 한 번 연결한 뒤 다시 시도해 주세요.")
                 await candidates.aclose()

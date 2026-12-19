@@ -36,6 +36,8 @@ The development build after v1.1.0 checks up to 30 releases in pages of five. A 
 
 ## Phone access
 
+The [connection report](USAGE.md#connection-report) is a local text summary. Review it before copying. Opening the public issue form does not attach the text. No public receiver is configured for connection counts. The [local trial](CONNECTION_STATS.md) needs separate consent and accepts only the app version, transport and result. A server can see the source IP during delivery. The counter stores daily totals only.
+
 The development build can save local [recordings and diagnostic ZIPs](USAGE.md#recording-and-diagnostics). A ZIP includes the actual video. Keep private captures out of issues, pull requests and public logs. Review every frame before deciding to share a clip.
 
 Use your own PC and a trusted network. [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) reduces some device protections. Minimizing the window leaves sharing active. End sharing before entering sensitive information. [Wi-Fi pairing](USAGE.md#wi-fi), [incoming clipboard sync](USAGE.md#clipboard) and [local commands](COMMANDS.md) have separate permissions.
@@ -59,6 +61,8 @@ In **v1.0.0**, other programs in your Windows sign-in session can use enabled lo
 **v1.1.0부터** 설치판은 새 버전의 설치 파일을 받기 전과 실행 직전에 서명자의 권한과 최대 180일의 유효기간을 추가로 검사합니다. 지금까지 검증한 가장 높은 버전과 서명 키 세대를 서명된 기록으로 업데이트 폴더에 보관합니다. v1.0.0에는 이전의 서명 검사만 적용됩니다. PC 시계가 정확한지 확인하세요. 유효기간이 지나면 자동 설치가 차단되므로 공식 배포 페이지에서 더 최근 버전을 확인하세요. 처음 업데이트하거나 기록을 지운 경우 등에는 배포 목록에서 새 버전이 누락돼도 알아내기 어렵습니다.
 
 v1.1.0 이후 개발판은 배포 목록을 5개씩 나눠 최대 30개까지 확인합니다. 설치판에서 수동으로 확인하면 서명 유효기간이 지났는지, 아직 시작되지 않았는지 구분해 알려 줍니다. 오프라인 검증 도구는 추가 서명을 검증한 뒤 키 세대와 만료 시각을 UTC로 표시합니다. v1.0.0에서 업데이트를 마친 뒤 남은 대기 기록은 원래 서명을 확인하고 정리합니다. 새 업데이트에 필요한 추가 서명 검사는 그대로 유지합니다.
+
+[연결 진단 요약](USAGE.ko.md#연결-진단-요약)은 PC에서 확인하는 텍스트입니다. 복사하기 전에 내용을 확인하세요. 공개 제보 양식을 열어도 요약은 첨부되지 않습니다. 연결 통계를 받는 공개 서버는 설정되어 있지 않습니다. [로컬 시험](CONNECTION_STATS.ko.md)에는 따로 동의해야 하며 수신기는 앱 버전, 연결 방식, 성공 여부만 받습니다. 통신 중 서버에는 접속한 PC의 IP 주소가 보일 수 있습니다. 집계 파일에는 일별 합계만 저장합니다.
 
 개발판의 [녹화와 진단](USAGE.ko.md#녹화와-진단) 기능은 PC에 파일을 저장합니다. 진단 ZIP에는 실제 화면 영상이 포함됩니다. 개인 화면이 들어간 파일은 이슈, PR, 공개 로그에 올리지 마세요. 영상을 공유하기 전에 전체 구간을 확인하세요.
 

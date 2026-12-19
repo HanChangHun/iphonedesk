@@ -150,6 +150,20 @@ The log omits typed text, key values, clipboard data, coordinates, other Windows
 
 In the development build, right-click the title bar or press `F6` for the menu. Use `F7` and `F8` to shrink or enlarge a normal window. **⋯ → iPhone buttons** offers volume controls, Siri and Lock. Enable **Click or double-click the Home bar** to click the bottom center for Home or double-click for the app switcher. A single click waits for the double-click interval. Right-clicking inside the phone still goes back.
 
+## Connection report
+
+In the **development build after v1.1.0**, open **⋯ → Connection settings → Connection report** even if no phone appears. Check before closing the app. The report shows the version and edition, latest USB and Wi-Fi scans, counts of connections you started, the current stage and recent outcomes. Closing the app clears this history.
+
+For example, `USB scan: timeout` means the phone or USB service took too long to respond. Unlock your iPhone and try again. `trust_required` means pairing needs attention. [See other diagnostic codes](CONNECTION_STATS.md#diagnostic-codes).
+
+Use **Copy report** if you need help. **Public GitHub form** opens an empty issue form. Review the report and paste only the parts you want to share. Keep private screenshots, videos and diagnostic ZIPs out of public issues. [Report vulnerabilities privately](SECURITY.md).
+
+### Share connection results
+
+The current release and the normal development build send no connection statistics. Even in the [local trial](CONNECTION_STATS.md), you must choose **⋯ → Connection settings → Share connection results → Agree and enable**. Turn it off in the same menu at any time.
+
+For connections you start after opting in, the app sends the version, USB or Wi-Fi and success or failure. Success means the first frame arrived. Discovery, registration, cancellations and automatic reconnections are excluded. The report, screen, input, clipboard, device names and identifiers stay out of these counts. All features work with sharing off.
+
 ## Troubleshooting
 
 | What you see | What to try |

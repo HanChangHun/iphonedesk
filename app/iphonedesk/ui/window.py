@@ -21,7 +21,7 @@ from iphonedesk.device import clipboard as phone_clipboard
 from iphonedesk.device.clipboard import pc_content
 from iphonedesk.engine import READY
 from iphonedesk.inputs import TRANSFER_ACTIONS
-from iphonedesk.ui import startup
+from iphonedesk.ui import diagnostics, startup
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
 from iphonedesk.ui.media import MediaControls, title
@@ -61,6 +61,7 @@ class Window(QWidget):
         self.command_flash_after = 0.0
         self.shortcuts = []
         self.settings = QSettings(str(STATE / "window.ini"), QSettings.Format.IniFormat)
+        diagnostics.restore(self)
         self.ui = Language(self.settings.value("language", "auto"))
         self.updater = None
         self.open_menu = None
@@ -771,7 +772,8 @@ class Window(QWidget):
             self.media_ui.add_buttons(menu)
         elif self.state == "pause":
             self.picker.add_wifi_menu(menu)
-        self.media_ui.add_menu(menu, live)
+        settings = self.media_ui.add_menu(menu, live)
+        diagnostics.add_actions(self, settings)
         self._add_language_menu(menu)
         if self.updater is not None:
             self.updater.add_menu(menu)
@@ -978,6 +980,7 @@ class Window(QWidget):
             self.settings.setValue("geometry", self.saveGeometry())
             self.settings.sync()
         self.closing = True
+        self.engine.sharing.enable(False)
         self.picker.stop_timers()
         if self.wts:
             ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))

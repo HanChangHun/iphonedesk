@@ -88,6 +88,40 @@ ENGLISH = {
     "iPhone 잠그기": "Lock iPhone",
     "홈 바 클릭과 더블클릭": "Click or double-click the Home bar",
     "연결 설정": "Connection settings",
+    "연결 통계 공유": "Share connection results",
+    "통계 전송 꺼짐 (서버 미설정)": "Sharing off (no server)",
+    "이 PC에서만 시험합니다. 앱을 닫으면 수신기가 멈추고 동의도 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다.": (
+        "This test stays on this PC. Closing the app stops the receiver and ends your consent. "
+        "You can delete the totals file yourself."
+    ),
+    "직접 연결을 시도하면 앱 버전, 연결 방식(USB 또는 Wi-Fi), 성공 또는 실패를 아래 서버로 보냅니다.": (
+        "For each connection you start, send the app version, USB or Wi-Fi, and success or failure to this server."
+    ),
+    "화면, 입력 내용, 진단 요약, 기기 식별자는 보내지 않습니다. 서버는 통신 중 IP 주소를 볼 수 있습니다.": (
+        "We exclude the screen, input, reports and device IDs. The server can see your IP address in transit."
+    ),
+    "일별 합계만 30일간 보관합니다. 언제든 연결 설정에서 끌 수 있습니다. 동의하지 않아도 모든 기능을 쓸 수 있습니다.": (
+        "We keep daily totals for 30 days. Turn sharing off in Connection settings at any time. "
+        "All features work without sharing."
+    ),
+    "동의하고 켜기": "Agree and enable",
+    "설정을 저장하지 못했습니다. 이번 실행에서는 통계를 보내지 않습니다.": (
+        "Couldn’t save this preference. Sharing is off for this run."
+    ),
+    "연결 진단 요약": "Connection report",
+    "연결 진단 요약…": "Connection report…",
+    "요약 복사": "Copy report",
+    "복사 완료": "Copied",
+    "GitHub 공개 제보": "Public GitHub form",
+    "브라우저 열기 실패": "Browser unavailable",
+    "이번 실행 중 기기 검색 결과와 직접 시도한 연결을 표시합니다. 첫 화면을 받으면 성공으로 셉니다.": (
+        "Device discovery and connections you started since opening the app. "
+        "A connection succeeds when the first frame arrives."
+    ),
+    "요약은 자동으로 보내지 않습니다. 내용을 확인하고 필요한 부분만 제보 양식에 붙여넣으세요. 영상이나 진단 ZIP은 제외하세요.": (
+        "This report stays here. Review it and paste only what you want to share. "
+        "Leave out videos and diagnostic ZIPs."
+    ),
     "같은 iPhone에 자동 재연결": "Auto-reconnect to this iPhone",
     "최근 30초 보관 중": "30s buffer on",
     "먼저 녹화 메뉴에서 최근 30초 보관을 켜세요.": "Turn on the 30-second buffer in Recording and screenshots first.",
@@ -338,7 +372,10 @@ ENGLISH = {
     "카메라나 마이크를 사용 중입니다. 사용을 마치면 다시 연결해 주세요.": (
         "The camera or microphone is in use. Reconnect when you’re finished."
     ),
-    "iPhone 잠금을 풀고 신뢰 요청을 확인해 주세요.": "Unlock your iPhone and check for a trust prompt.",
+    "iPhone 잠금을 풀고 다시 시도하세요.": "Unlock your iPhone and try again.",
+    "USB 페어링 정보를 확인하지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.": (
+        "Couldn’t verify USB pairing. Check the connection in Apple Devices."
+    ),
     "응답이 없습니다. iPhone 잠금과 USB 연결을 확인해 주세요.": "No response. Unlock your iPhone and check the USB cable.",
     "USB 연결을 확인해 주세요. (": "Check the USB connection. (",
     "입력 대기열이 가득 차서 취소했습니다.": "Input canceled because the queue is full.",
@@ -385,8 +422,10 @@ ENGLISH = {
     "저장된 기기  ·  Wi-Fi 응답 없음": "Saved  ·  No Wi-Fi reply",
     "Wi-Fi  ·  등록 확인 필요": "Wi-Fi  ·  Check pairing",
     "Wi-Fi  ·  PC 네트워크 확인": "Wi-Fi  ·  Check PC network",
-    "USB로 연결한 iPhone과 신뢰 상태를 확인해 주세요.": (
-        "Check the USB connection and make sure your iPhone trusts this PC."
+    "USB 기기가 바뀌었습니다. 다시 연결하고 새로고침하세요.": "The USB device changed. Reconnect and refresh.",
+    "USB 응답이 늦습니다. iPhone 잠금을 풀고 다시 찾아보세요.": "USB timed out. Unlock your iPhone and try again.",
+    "USB 기기 정보를 읽지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.": (
+        "Couldn’t read the USB device. Check the connection in Apple Devices."
     ),
     "추가할 iPhone을 USB로 연결해 주세요.": "Connect the iPhone you want to add by USB.",
     "PC를 iPhone과 같은 공유기의 Wi-Fi 또는 유선 LAN에 연결해 주세요.": (

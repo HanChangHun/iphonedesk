@@ -13,7 +13,14 @@ from pymobiledevice3.exceptions import (
     DeviceNotFoundError,
     NoDeviceConnectedError,
     NotConnectedError,
+    NotPairedError,
+    NotTrustedError,
+    PairingDialogResponsePendingError,
+    PairingError,
+    PasscodeRequiredError,
+    PasswordRequiredError,
     PyMobileDevice3Exception,
+    UserDeniedPairingError,
 )
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.remote.core_device.device_info import DeviceInfoService
@@ -45,6 +52,7 @@ from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
 from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsdTunnel
 from pymobiledevice3.usbmux import list_devices
 
+from iphonedesk.diagnostics import Code
 from support import STATE
 
 TARGET = STATE / "device.sha256"
@@ -71,7 +79,9 @@ SIDE_BUTTONS = {
 
 
 class NotReady(Exception):
-    pass
+    def __init__(self, *args, code=Code.NOT_READY):
+        super().__init__(*args)
+        self.code = code
 
 
 class LinkLost(NotReady):
@@ -170,20 +180,47 @@ def supported_version(value):
     try:
         major = int(str(value).split(".", 1)[0])
     except (TypeError, ValueError):
-        raise NotReady("iOS 버전을 확인하지 못했습니다. iPhone을 다시 연결하세요.") from None
+        raise NotReady(
+            "iOS 버전을 확인하지 못했습니다. iPhone을 다시 연결하세요.", code=Code.VERSION
+        ) from None
     if major < 27:
-        raise NotReady("이 화면 공유 방식은 iOS 27 이상에서 사용할 수 있습니다.")
+        raise NotReady("이 화면 공유 방식은 iOS 27 이상에서 사용할 수 있습니다.", code=Code.UNSUPPORTED)
     return str(value)
+
+
+def pairing_issue(error):
+    """Classify the library's explicit conditions, never arbitrary text from a device."""
+    if isinstance(error, (PasscodeRequiredError, PasswordRequiredError)):
+        return Code.LOCKED
+    if isinstance(
+        error, (NotPairedError, NotTrustedError, PairingDialogResponsePendingError, UserDeniedPairingError)
+    ):
+        return Code.TRUST
+    if isinstance(error, PairingError):
+        return Code.PAIRING
+    return None
+
+
+def verify_usb(ld, serial):
+    if ld.paired is False:
+        raise NotReady("iPhone에서 이 컴퓨터를 신뢰해 주세요.", code=Code.TRUST)
+    if not ld.paired or not ld.udid or not ld.product_type:
+        raise NotReady(
+            "USB 기기 정보를 읽지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.", code=Code.USB_READ
+        )
+    if ld.udid != serial:
+        raise NotReady("USB 기기가 바뀌었습니다. 다시 연결하고 새로고침하세요.", code=Code.IDENTITY)
+    if not str(ld.product_type or "").startswith("iPhone"):
+        raise NotReady("USB에 연결한 기기가 iPhone인지 확인해 주세요.", code=Code.DEVICE_TYPE)
 
 
 async def check_phone(serial):
     async with await create_using_usbmux(serial=serial, autopair=False, connection_type="USB") as ld:
-        if not ld.paired:
-            raise NotReady("iPhone에서 이 컴퓨터를 신뢰해 주세요.")
-        if ld.udid != serial or not str(ld.product_type or "").startswith("iPhone"):
-            raise NotReady("USB에 연결한 기기가 iPhone인지 확인해 주세요.")
+        verify_usb(ld, serial)
         if not await ld.get_developer_mode_status():
-            raise NotReady("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.")
+            raise NotReady(
+                "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.", code=Code.DEVELOPER_MODE
+            )
         return supported_version(ld.product_version)
 
 

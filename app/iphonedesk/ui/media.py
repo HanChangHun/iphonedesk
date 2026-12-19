@@ -282,3 +282,4 @@ class MediaControls(QObject):
                 self.engine.allow_stills,
                 lambda on: self.stills(gen, on),
             )
+        return settings

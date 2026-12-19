@@ -174,7 +174,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.saved[PHONE] = HOST
         self.browser.return_value = [answer(NEW)]
         with (
-            patch.object(wireless, "usb_listing", return_value=({}, False)),
+            patch.object(wireless, "usb_listing", return_value=({}, None)),
             patch.object(wireless, "registered_phones", return_value={PHONE}),
             patch.object(wireless, "allowed_phones", return_value={PHONE}),
             patch.object(wireless, "matching_records", return_value={PHONE: "sample"}),
@@ -183,7 +183,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "UserspaceRsdTunnel") as tunnel,
             patch.object(wireless, "remember") as remember,
         ):
-            phones, hint = await wireless.discover()
+            phones, hint, _ = await wireless.discover()
         self.assertEqual(phones, [wireless.Phone(PHONE, wifi=True, ip=NEW)])
         self.assertEqual(hint, "")
         direct.assert_awaited_once_with(PHONE, HOST, KEY, LAN)

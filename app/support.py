@@ -25,6 +25,7 @@ APP_MODULES = (
     "iphonedesk.device.probe",
     "iphonedesk.device.wifi_address",
     "iphonedesk.device.wireless",
+    "iphonedesk.diagnostics",
     "iphonedesk.engine",
     "iphonedesk.inputs",
     "iphonedesk.media.audio",
@@ -32,7 +33,9 @@ APP_MODULES = (
     "iphonedesk.media.diagnostics",
     "iphonedesk.media.movie",
     "iphonedesk.media.session",
+    "iphonedesk.metrics",
     "iphonedesk.recovery",
+    "iphonedesk.ui.diagnostics",
     "iphonedesk.ui.keyboard",
     "iphonedesk.ui.language",
     "iphonedesk.ui.media",
@@ -86,6 +89,7 @@ INSTALL = (
     if PORTABLE and ROOT.parents[1].name == "versions" and (ROOT.parents[2] / "iPhone Desk.exe").is_file()
     else None
 )
+EDITION = "installed" if INSTALL else "portable" if PORTABLE else "source"
 
 
 def package_name(name):

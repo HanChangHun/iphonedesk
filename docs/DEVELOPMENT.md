@@ -26,6 +26,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 | --- | --- |
 | Desktop | [Window and input](../tests/test_desk.py), [device picker and view-only mode](../tests/test_picker.py), [taskbar](../tests/test_taskbar.py) |
 | Connections | [USB and CoreDevice](../tests/test_link.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py), [late replies and session changes](../tests/test_sessions.py) |
+| [Connection counts](CONNECTION_STATS.md) | [Reports and consent](../tests/test_diagnostics.py), [loopback delivery, revocation and aggregate storage](../tests/test_metrics.py) |
 | Sharing | [Input queue](../tests/test_inputs.py), [stream recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
 | Distribution | [Setup and package contents](../tests/test_setup.py), [updates](../tests/test_updates.py), [startup and portable controls](../tests/test_preferences.py) |
 

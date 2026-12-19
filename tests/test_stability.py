@@ -432,14 +432,14 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(wireless, "WIFI_SCAN_LIMIT", 0.03),
-            patch.object(wireless, "usb_listing", return_value=({one: "USB"}, False)),
+            patch.object(wireless, "usb_listing", return_value=({one: "USB"}, None)),
             patch.object(wireless, "registered_phones", return_value={two}),
             patch.object(wireless, "matching_records", return_value={two: "example"}),
             patch.object(wireless, "record_key", return_value=b"key"),
             patch.object(wireless, "allowed_phones", return_value=None),
             patch.object(wireless, "endpoints", slow),
         ):
-            phones, _ = await asyncio.wait_for(wireless.discover(), 1)
+            phones, _, _ = await asyncio.wait_for(wireless.discover(), 1)
         self.assertTrue(closed.is_set())
         self.assertEqual([(p.usb, p.ip) for p in phones], [(True, ""), (False, "192.0.2.22")])
 
@@ -461,7 +461,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         e.usb_ready.connect(first)
         e.discovered.connect(lambda gen, phones, _: seen.append((gen, phones[0])))
         with (
-            patch.object(wireless, "usb_listing", return_value=({digest: "USB"}, False)),
+            patch.object(wireless, "usb_listing", return_value=({digest: "USB"}, None)),
             patch.object(wireless, "wifi_listing", radio),
             patch.object(wireless, "registered_phones", return_value={digest}),
             patch.object(wireless, "allowed_phones", return_value={digest}),
@@ -484,7 +484,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         early = Mock()
         for pins, devices in (({a, b}, {a: "A"}), ({a}, {b: "B"}), ({a}, {a: "A", b: "B"})):
             with (
-                patch.object(wireless, "usb_listing", return_value=(devices, False)),
+                patch.object(wireless, "usb_listing", return_value=(devices, None)),
                 patch.object(wireless, "wifi_listing", return_value=(pins, {}, {})),
                 patch.object(wireless, "registered_phones", return_value=pins),
                 patch.object(wireless, "allowed_phones", return_value=pins),
@@ -498,12 +498,12 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "registered_phones", return_value={a, b}),
             patch.object(wireless, "matching_records", return_value={a: "valid"}),
             patch.object(wireless, "record_key", return_value=b"key"),
-            patch.object(wireless, "usb_listing", return_value=({}, False)),
+            patch.object(wireless, "usb_listing", return_value=({}, None)),
             patch.object(wireless, "allowed_phones", return_value={a, b}),
             patch.object(wireless, "lan_interfaces", return_value={}),
             patch.object(wireless, "browse_remotepairing") as browse,
         ):
-            phones, _ = await wireless.discover()
+            phones, _, _ = await wireless.discover()
             browse.assert_not_called()
         self.assertEqual(
             {p.digest: p.wifi_issue for p in phones},
@@ -521,7 +521,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         async def stale(*, on_usb):
             e.change(True, "usb", "other")
             on_usb(wireless.Phone("old", usb=True, wifi=True))
-            return [], "old"
+            return [], "old", wireless.Scan()
 
         with patch.object(wireless, "discover", stale):
             await e.scan(e.generation)

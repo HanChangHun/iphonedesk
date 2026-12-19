@@ -7,6 +7,7 @@ from unittest.mock import ANY, AsyncMock, patch
 
 from iphonedesk.device import wireless
 from iphonedesk.device.link import NotReady, device_hash, find_phone
+from iphonedesk.diagnostics import Code, Scan
 from iphonedesk.engine import Engine
 
 
@@ -57,15 +58,15 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             ld = client.return_value.__aenter__.return_value
             ld.all_values = {"DeviceName": " \u202eMy\n iPhone  "}
             ld.udid, ld.product_type, ld.paired = "alpha", "iPhone17,1", True
-            self.assertEqual(await wireless.usb_listing(), ({"a": "My iPhone"}, False))
+            self.assertEqual(await wireless.usb_listing(), ({"a": "My iPhone"}, None))
             client.assert_awaited_once_with(serial="alpha", connection_type="USB", autopair=False)
             ld.paired = False
-            self.assertEqual(await wireless.usb_listing(), ({}, True))
+            self.assertEqual(await wireless.usb_listing(), ({}, Code.TRUST))
             ld.paired = True
             ld.udid = "different"
-            self.assertEqual(await wireless.usb_listing(), ({}, True))
+            self.assertEqual(await wireless.usb_listing(), ({}, Code.IDENTITY))
             ld.udid, ld.product_type = "alpha", "iPad17,1"
-            self.assertEqual(await wireless.usb_listing(), ({}, True))
+            self.assertEqual(await wireless.usb_listing(), ({}, Code.DEVICE_TYPE))
 
     async def test_add_trusted_usb_requires_live_check_and_keeps_old_pins(self):
         first = device_hash("one")
@@ -110,7 +111,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
                 "iphonedesk.device.wireless.iter_remote_paired_identifiers",
                 return_value=["one", "two", "three"],
             ),
-            patch("iphonedesk.device.wireless.usb_listing", return_value=({a: "Test", c: "Test"}, False)),
+            patch("iphonedesk.device.wireless.usb_listing", return_value=({a: "Test", c: "Test"}, None)),
             patch("iphonedesk.device.wireless.record_key", side_effect=lambda s: {"one": "A", "two": "B"}[s]),
             patch("iphonedesk.device.wireless.lan_interfaces", return_value={"local": True}),
             patch("iphonedesk.device.wireless.browse_remotepairing", return_value=replies) as browse,
@@ -118,7 +119,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             patch("iphonedesk.device.wireless.local_route", return_value=True) as route,
             patch("iphonedesk.device.wireless.UserspaceRsdTunnel") as tunnel,
         ):
-            phones, hint = await wireless.discover()
+            phones, hint, scan = await wireless.discover()
+            self.assertEqual(scan, Scan(Code.OK, Code.OK))
             self.assertFalse(hint)
             self.assertEqual(len(phones), 3)
             indexed = {p.digest: p for p in phones}
@@ -141,7 +143,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             patch("iphonedesk.device.wireless.allowed_phones", return_value=None),
             patch("iphonedesk.device.wireless.wifi_listing", return_value=({"a"}, {"a": "192.168.0.10"}, {})),
         ):
-            phones, hint = await wireless.discover()
+            phones, hint, scan = await wireless.discover()
+            self.assertEqual(scan, Scan(Code.USB_SERVICE, Code.OK))
             self.assertFalse(hint)
             self.assertTrue(phones[0].available)
             self.assertFalse(phones[0].usb)

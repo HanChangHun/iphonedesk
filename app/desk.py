@@ -27,7 +27,7 @@ def main():
         run_window()
 
 
-def run_window():
+def run_window(*, local_stats_port=None):
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(taskbar.APP_ID)
     user32 = ctypes.windll.user32
     kernel = ctypes.windll.kernel32
@@ -52,7 +52,7 @@ def run_window():
     app.setStyle("Fusion")
     app.setQuitOnLastWindowClosed(False)
     logging.disable(logging.CRITICAL)
-    engine = Engine()
+    engine = Engine(local_stats_port=local_stats_port)
     w = Window(engine)
     if updates.installed():
         w.updater = updates.Updates(w)
