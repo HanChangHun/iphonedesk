@@ -11,15 +11,15 @@ from iphonedesk.media.movie import Movie, ReportError, export_replay
 
 HISTORY_MS = 30_000
 MEMORY_LIMIT = 96 * 1024 * 1024
-SAVED = "영상을 저장했습니다. 메뉴에서 저장 폴더를 열 수 있습니다."
-REPORT_SAVED = "영상과 진단 ZIP을 저장했습니다. 공유하기 전에 영상을 확인하세요."
-REPORT_FAILED = "영상은 저장했지만 진단 ZIP을 만들지 못했습니다. 디스크 공간을 확인하세요."
-WRITE_FAILED = "영상을 저장하지 못했습니다. 저장 폴더와 디스크 공간을 확인하세요."
+SAVED = "영상을 저장했습니다."
+REPORT_SAVED = "영상과 진단 ZIP을 저장했습니다. 공유 전 영상을 확인하세요."
+REPORT_FAILED = "영상만 저장했습니다. 진단 ZIP을 저장할 공간이 있는지 확인하세요."
+WRITE_FAILED = "영상 저장에 실패했습니다. 폴더와 남은 공간을 확인하세요."
 BUFFER_FAILED = "최근 화면을 보관하지 못해 버퍼를 비웠습니다."
 NOT_READY = "아직 저장할 화면이 없습니다. 잠시 후 다시 시도하세요."
-BUSY = "이전 파일을 저장하고 있습니다. 잠시 후 다시 시도하세요."
-PNG_SAVED = "원본 크기 PNG를 저장했습니다. 메뉴에서 저장 폴더를 열 수 있습니다."
-PNG_FAILED = "스크린샷을 저장하지 못했습니다. iPhone 화면 상태와 저장 폴더를 확인하세요."
+BUSY = "이전 파일 저장이 끝나면 다시 시도하세요."
+PNG_SAVED = "원본 크기로 PNG를 저장했습니다."
+PNG_FAILED = "스크린샷 저장에 실패했습니다. 화면과 저장 폴더를 확인하세요."
 
 
 class ReplayRing:
@@ -197,7 +197,7 @@ class Capture:
             WRITE_FAILED,
         ):
             return BUSY
-        return "최근 화면을 저장하고 있습니다."
+        return "최근 화면 저장 중…"
 
     def stop(self, end):
         if self.closed:

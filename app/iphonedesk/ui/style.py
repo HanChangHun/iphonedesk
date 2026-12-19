@@ -37,6 +37,9 @@ def icon(symbol, color=FG):
         )
     elif symbol == "back":
         line((15, 4), (7, 12), (15, 20))
+    elif symbol in ("expand", "collapse"):
+        dy = 3 if symbol == "expand" else -3
+        line((5, 12 - dy), (12, 12 + dy), (19, 12 - dy))
     elif symbol == "apps":
         box(7, 3, 10, 18, 2.4)
         line((3, 6), (3, 18))
@@ -107,17 +110,20 @@ def icon(symbol, color=FG):
 
 WINDOW_STYLE = """
 QWidget#Desk, QWidget#bottom {background:#17151f;}
+SaveNotice {background:#201b2b;}
+SaveNotice QProgressBar {min-height:6px;max-height:6px;border:0;border-radius:3px;background:#493b61;}
+SaveNotice QProgressBar::chunk {background:#c6a2ff;width:16px;}
 QWidget#caption {
     background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2e2242,stop:0.6 #201b2d,stop:1 #1b1824);
     border-bottom:1px solid #393045;
 }
 QWidget#bottom {border-top:1px solid #302a3d;}
-QLabel, QLineEdit, QPushButton, QMenu {
+QLabel, QLineEdit, QPushButton, QComboBox, QMenu {
     font-family:'Segoe UI','Malgun Gothic'; font-size:13px; color:#eeeaf7;
 }
 QLabel#brand {font-family:'Segoe UI Variable Display','Segoe UI'; font-weight:620; font-size:14px; color:#f7f5ff;}
 QLabel#divider {background:#443b53;}
-QPushButton {border:0; background:transparent; border-radius:8px; padding:0;}
+QPushButton {border:1px solid transparent; background:transparent; border-radius:8px; padding:0;}
 QPushButton:hover, QPushButton:checked {background:#393049;}
 QPushButton:pressed {background:#483960;}
 QPushButton#close:hover {background:#c93757;}
@@ -149,17 +155,26 @@ QListWidget {background:transparent;border:0;outline:none;}
 QListWidget QScrollBar:vertical {background:transparent;width:6px;}
 QListWidget QScrollBar::handle:vertical {background:#5d4c7f;border-radius:3px;min-height:22px;}
 QListWidget QScrollBar::add-line:vertical, QListWidget QScrollBar::sub-line:vertical {height:0;}
-QCheckBox {font-family:'Segoe UI','Malgun Gothic';font-size:13px;color:#ded7ee;spacing:7px;}
+QCheckBox {
+    font-family:'Segoe UI','Malgun Gothic';font-size:13px;color:#ded7ee;spacing:7px;
+    padding:4px;border-radius:6px;border:1px solid transparent;
+}
 QCheckBox::indicator {width:13px;height:13px;background:#211c2d;border-radius:4px;border:1px solid #837497;}
 QCheckBox::indicator:checked {background:#cfacff;border:1px solid #cfacff;}
-QCheckBox:focus {color:#fefaff;}
+QCheckBox:focus {border-color:#d8baff;}
 QPushButton#inspect {color:#c4a2fa;padding:6px 8px;font-size:12px;}
-QPushButton:focus {border:1px solid #bd92fa;}
+QPushButton:focus {border-color:#d8baff;}
 QLabel#description {color:#ccc5da;font-size:13px;}
 QLabel#pairValue, QLineEdit#pairName {color:#f6eeff;background:#302145;border:1px solid #63458d;border-radius:12px;padding:12px;font-size:17px;font-weight:600;}
 QLabel#pairValue[code="true"] {font-family:Consolas;font-size:32px;letter-spacing:4px;}
-QWidget#sheet QComboBox {background:#2a233b;border:1px solid #675388;color:#faf7ff;padding:0 8px;border-radius:8px;}
-QWidget#sheet QComboBox QAbstractItemView {background:#2a233b;color:#faf7ff;selection-background-color:#7240bd;}
+QComboBox {background:#262131;border:1px solid #675388;color:#faf7ff;padding:0 10px;border-radius:8px;}
+QComboBox:focus, QLineEdit#pairName:focus {border-color:#d8baff;}
+QComboBox::drop-down {border:0;width:32px;}
+QComboBox::down-arrow {width:0;height:0;}
+QComboBox QAbstractItemView {
+    background:#2a233b;color:#faf7ff;border:1px solid #675388;
+    selection-background-color:#7240bd;selection-color:#ffffff;outline:none;
+}
 QWidget#intro {background:#251e34;border-radius:14px;}
 QLabel#step {color:#ded7ed;font-size:13px;}
 QLabel#number {color:#e0c3ff;font-weight:bold;font-size:12px;background:#47345f;border-radius:11px;}
@@ -171,10 +186,11 @@ QPushButton#connect {
 QPushButton#connect:hover {background:#403453;}
 QPushButton#connect:pressed {background:#513b6c;}
 QPushButton#connect[primary="true"] {
-    background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #9457ed,stop:1 #7135d6);border:0;
+    background:#783ad7;border-color:transparent;
 }
-QPushButton#connect[primary="true"]:hover {background:#9a67e6;}
-QPushButton#connect[primary="true"]:pressed {background:#6632c0;}
+QPushButton#connect[primary="true"]:hover {background:#8545df;}
+QPushButton#connect[primary="true"]:pressed {background:#632cb8;}
+QPushButton#connect:focus, QPushButton#connect[primary="true"]:focus {border-color:#f2e7ff;}
 QPushButton#connect:disabled, QPushButton#connect[primary="true"]:disabled {background:#322b42;color:#b7aaca;}
 QPushButton#connect[searching="true"]:disabled {background:#463467;color:#e3d5fa;}
 QWidget#sheet {background:#201b2b;border:1px solid #524267;border-radius:15px;}
@@ -187,16 +203,22 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
 QWidget#sheet QLabel#phoneName {font-size:15px;font-weight:600;color:#e4d5ff;}
 QWidget#sheet QLabel#binding {color:#d5baff;font-weight:600;}
+QPushButton#detailsToggle {color:#d5baff;text-align:left;height:28px;padding:0 6px 0 2px;}
+QPushButton#detailsToggle:checked {background:transparent;}
+QPushButton#detailsToggle:hover {background:#393049;}
 QLabel#connectionReport {
     background:#16121e;border-radius:8px;padding:10px;color:#e4d5ff;
     font-family:'Consolas',monospace;font-size:13px;
 }
-QPushButton#reportAction {height:34px;padding:0 10px;background:#393048;border-radius:8px;}
-QPushButton#reportAction:hover {background:#483a5d;}
-QWidget#sheet > QPushButton {min-width:92px;height:34px;background:#393048;border-radius:9px;}
-QWidget#sheet > QPushButton:hover {background:#483a5d;}
-QWidget#sheet > QPushButton#approve {background:#783ad7;font-weight:600;padding:0 12px;}
+QPushButton#reportAction, QWidget#sheet > QPushButton {height:34px;padding:0 12px;background:#393048;}
+QPushButton#reportAction:hover, QWidget#sheet > QPushButton:hover {background:#483a5d;}
+QWidget#sheet > QPushButton {min-width:70px;}
+QWidget#sheet > QPushButton#approve {background:#783ad7;font-weight:600;}
+QWidget#sheet > QPushButton#approve:hover {background:#8545df;}
+QWidget#sheet > QPushButton#approve:pressed {background:#632cb8;}
+QWidget#sheet > QPushButton#approve[destructive="true"] {background:#b42b49;}
+QWidget#sheet > QPushButton#approve[destructive="true"]:hover {background:#c33252;}
+QWidget#sheet > QPushButton#approve[destructive="true"]:pressed {background:#96243f;}
 QWidget#sheet > QPushButton#approve:disabled {background:#373045;color:#b8aec9;}
-QWidget#sheet > QPushButton#approve:hover {background:#945bec;}
 QLabel#toast {background:rgba(39,32,53,246);border-radius:10px;padding:10px 12px;color:#f2ebff;border:1px solid #54456c;}
 """

@@ -1,6 +1,11 @@
 """Review a local text snapshot or consent separately to daily activity counts."""
 
+import re
+import tempfile
 import time
+from pathlib import Path
+from stat import S_ISREG
+from uuid import uuid4
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
@@ -10,8 +15,31 @@ from iphonedesk.metrics import ActiveDays, Sharing, utc_day
 from iphonedesk.ui.widgets import DeskDialog
 from support import EDITION
 
-CONSENT = "activityResumeV2/" + EDITION
+CONSENT = "activityResumeV3/" + EDITION
 BUG_FORM = "https://github.com/HanChangHun/iphonedesk/issues/new?template=bug.yml"
+
+
+def _resume_file(token):
+    # An empty, single-use file independent of the INI. Losing the temp file turns sharing off.
+    return Path(tempfile.gettempdir()) / f"iPhoneDesk-activity-{token}.once"
+
+
+def _consume(grant):
+    """Consume once even when the profile is read-only. Never trust a path from the INI."""
+    if not isinstance(grant, list) or len(grant) != 2:
+        return None
+    scope, token = grant
+    if not isinstance(token, str) or not re.fullmatch("[0-9a-f]{32}", token):
+        return None
+    try:
+        marker = _resume_file(token)
+        info = marker.lstat()
+        if not S_ISREG(info.st_mode) or info.st_size:
+            return None
+        marker.unlink()
+    except OSError:
+        return None
+    return scope
 
 
 class Activity(QObject):
@@ -28,12 +56,12 @@ class Activity(QObject):
         self.timer.timeout.connect(self.tick)
         win.engine.video_changed.connect(self.interrupt)
         if self.sharing.scope and not local_port:
-            # Consume the previous clean exit's permission before counting. While sharing
-            # is active, a failed write during opt-out cannot leave a reusable grant.
-            resume = win.settings.value(CONSENT, "")
-            if resume:
+            grant = win.settings.value(CONSENT, "")
+            if grant:
+                # Consume both independently. A failed INI write must not re-arm a later launch.
+                scope = _consume(grant)
                 win.settings.remove(CONSENT)
-                if self.sync_settings() and resume == self.sharing.scope:
+                if self.sync_settings() and scope == self.sharing.scope:
                     self.start()
 
     def start(self):
@@ -51,10 +79,22 @@ class Activity(QObject):
         self.history = None
 
     def close(self):
-        if self.history is not None:
-            if not self.sharing.local_port and self.sharing.permission is not None:
-                self.win.settings.setValue(CONSENT, self.sharing.scope)
-            self.save_progress()
+        if self.history is None:
+            self.stop()
+            return
+        grant = None
+        if not self.sharing.local_port and self.sharing.permission is not None:
+            token = uuid4().hex
+            try:
+                _resume_file(token).touch(exist_ok=False)
+            except OSError:
+                # No one-use marker, no automatic sharing on restart.
+                self.win.settings.remove(CONSENT)
+            else:
+                grant = [self.sharing.scope, token]
+                self.win.settings.setValue(CONSENT, grant)
+        if not self.save_progress() and grant:
+            _consume(grant)
         self.stop()
 
     @Slot()
@@ -103,7 +143,7 @@ class Activity(QObject):
         self.stop()
         if not self.sharing.local_port:
             settings.remove(CONSENT)
-        self.win.toast("설정을 저장하지 못했습니다. 이번 실행에서는 통계를 보내지 않습니다.")
+        self.win.toast("설정을 저장하지 못했습니다. 통계 공유를 중지했습니다.")
         return False
 
     def toggle(self, enabled):
@@ -117,27 +157,40 @@ class Activity(QObject):
                 win.settings.remove(CONSENT)
             self.sync_settings()
             return
-        if sharing.permission is not None:
+        if sharing.permission is not None or not win.require_session_monitor():
             return
-        details = (
-            "이 PC에서만 시험합니다. 앱을 닫으면 수신기가 멈추고 동의도 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다."
-            if sharing.local_port
-            else "서버는 접속 IP를 볼 수 있으며 일별 합계만 30일간 보관합니다. 동의하지 않아도 모든 기능을 쓸 수 있습니다."
-        )
+        local = bool(sharing.local_port)
         session = win.session_change
         prompt = DeskDialog(
             win,
             "사용 통계 공유",
             [
-                "하루에 iPhone 화면을 5분 이상 표시하면 앱 버전과 최근 7일 중 3일 이상 이 기준을 채웠는지만 하루 한 번 보냅니다. 날짜는 UTC 기준입니다.",
-                sharing.scope,
-                "화면, 입력, 기기 식별자와 진단 요약은 보내지 않습니다. 오늘의 누적 시간과 최근 7일의 사용 여부는 이 PC에만 저장합니다. 연결 설정에서 공유를 끄면 지웁니다.",
-                details,
+                "이 PC에서만 사용 통계를 집계할까요?"
+                if local
+                else "iPhone Desk 개선을 위해 사용 통계를 공유하시겠어요?",
+                "화면, 입력 내용, 기기 식별자는 포함되지 않습니다.",
             ],
-            accept="동의하고 켜기",
+            details=[
+                "iPhone 화면이 5분 이상 표시된 날만 한 번 집계합니다(UTC 기준).",
+                "앱 버전과 최근 7일 중 3일 이상 이 기준을 채웠는지만 보냅니다. 클립보드와 진단 요약은 제외합니다.",
+                "이 PC의 시험용 수신기로만 보냅니다." if local else "전송 주소",
+                sharing.scope,
+                "앱을 닫으면 집계가 멈추고 동의가 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다."
+                if local
+                else "서버는 접속 IP를 볼 수 있습니다. 일별 합계만 30일간 보관합니다.",
+                "오늘의 누적 시간과 최근 7일의 사용 여부는 이 PC에만 저장합니다. 연결 설정에서 공유를 끄면 지워집니다.",
+                "동의하지 않아도 모든 기능을 쓸 수 있습니다.",
+            ],
+            decline="동의 안함",
+            accept="동의함",
         )
         try:
-            if prompt.exec() != QDialog.DialogCode.Accepted or win.closing or session != win.session_change:
+            if (
+                prompt.exec() != QDialog.DialogCode.Accepted
+                or win.closing
+                or not win.wts
+                or session != win.session_change
+            ):
                 return
         finally:
             prompt.deleteLater()
@@ -172,7 +225,7 @@ class ReportPanel(QWidget):
         self.copy = QPushButton(ui("요약 복사"))
         self.bug = QPushButton(ui("GitHub 공개 제보"))
         for button in (self.copy, self.bug):
-            button.setAutoDefault(False)
+            button.setAutoDefault(True)
             button.setObjectName("reportAction")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             row.addWidget(button)
@@ -193,11 +246,12 @@ def review(win):
     dialog = DeskDialog(
         win,
         "연결 진단 요약",
-        [
-            "이번 실행 중 기기 검색 결과와 직접 시도한 연결을 표시합니다. 첫 화면을 받으면 성공으로 셉니다.",
-            "요약은 자동으로 보내지 않습니다. 내용을 확인하고 필요한 부분만 제보 양식에 붙여넣으세요. 영상이나 진단 ZIP은 제외하세요.",
-        ],
+        ["자동으로 전송되지 않습니다. 공개 제보에는 영상이나 진단 ZIP을 첨부하지 마세요."],
         extra=ReportPanel(win),
+        details=[
+            "앱을 연 뒤 기기를 검색하고 직접 연결한 결과입니다. 첫 화면이 나오면 연결 성공으로 셉니다.",
+            "요약을 복사한 뒤 필요한 부분만 GitHub에 붙여넣으세요.",
+        ],
     )
     try:
         dialog.exec()
@@ -210,7 +264,7 @@ def add_actions(win, menu):
     menu.addSeparator()
     menu.addAction(win.ui("연결 진단 요약…"), lambda: review(win))
     if not sharing.scope:
-        menu.addAction(win.ui("통계 전송 꺼짐 (서버 미설정)")).setEnabled(False)
+        menu.addAction(win.ui("사용 통계 공유 꺼짐")).setEnabled(False)
         return
     entry = menu.addAction(win.ui("사용 통계 공유"))
     entry.setCheckable(True)

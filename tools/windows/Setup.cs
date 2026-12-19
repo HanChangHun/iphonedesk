@@ -165,8 +165,8 @@ internal sealed class Setup : Form
     {
         fill.Width=Math.Max(1,track.ClientSize.Width*value/100);
         detail.Text=(value<10 ? T("설치 준비 중","Preparing installation") :
-            value<69 ? T("필요한 파일을 확인하는 중","Checking and downloading dependencies") :
-            value<90 ? T("파일을 준비하는 중","Preparing files") :
+            value<69 ? T("필요한 파일 확인 중","Checking required files") :
+            value<90 ? T("파일 준비 중","Preparing files") :
             T("시작 검사 중","Running startup checks"))+"    "+value+"%";
     }
     Setup()
@@ -189,8 +189,8 @@ internal sealed class Setup : Form
         TextBlock(title,92,25,370,36,23,Ink,"iPhone Desk",true);
         TextBlock(new Label(),94,59,365,28,13,Soft,"Windows x64   /   "+Version,false);
         TextBlock(body,30,102,438,77,15,Ink,
-            T("현재 계정에 설치하며 PyPI에서 약 154 MiB를 받습니다.\r\niPhone 연결은 앱에서 직접 시작합니다.",
-            "Install for this Windows account. Setup downloads about 154 MiB from PyPI. You choose when to connect your iPhone."),false);
+            T("현재 계정에만 설치합니다. PyPI에서 약 154 MiB를 받습니다.\r\niPhone은 앱에서 직접 연결하세요.",
+            "Installs for this account only. Downloads about 154 MiB from PyPI.\r\nConnect your iPhone in the app."),false);
         track.SetBounds(32,193,430,5);
         track.BackColor=Color.FromArgb(61,53,80);
         fill.SetBounds(0,0,0,5);
@@ -226,15 +226,15 @@ internal sealed class Setup : Form
         {
             action.Enabled=true;
             if(e.Error!=null){
-                body.Text=T("설치를 완료하지 못했습니다. 인터넷 연결과 남은 공간을 확인한 뒤 다시 시도하세요.",
-                    "Setup could not finish. Check your internet connection and free space, then retry.");
-                detail.Text=T("기존 연결 정보는 그대로 유지됩니다.","Your connection settings are unchanged.");
+                body.Text=T("설치에 실패했습니다. 인터넷 연결과 남은 공간을 확인하세요.",
+                    "Setup failed. Check your internet connection and free space.");
+                detail.Text=T("연결 설정은 유지됩니다.","Your connection settings are unchanged.");
                 action.Text=T("다시 시도","Retry");
                 return;
             }
             complete=true;
-            body.Text=T("설치를 마쳤습니다. 시작 메뉴에서 iPhone Desk를 열 수 있습니다.",
-                "Setup is complete. Find iPhone Desk in the Windows Start menu.");
+            body.Text=T("설치가 끝났습니다. 시작 메뉴에서도 앱을 열 수 있습니다.",
+                "Setup complete. You can also open iPhone Desk from Start.");
             detail.Text=T("앱에서 무선 등록을 선택하거나 USB로 연결하세요.",
                 "Choose Wi-Fi setup in the app or connect by USB.");
             action.Text=T("앱 열기","Open app");
@@ -248,8 +248,8 @@ internal sealed class Setup : Form
             }
             action.Enabled=false;
             action.Text=T("설치 중…","Installing…");
-            body.Text=T("파일의 무결성을 검사하고 있습니다. 설치가 끝날 때까지 기다려 주세요.",
-                "Checking each file before use. Please keep this window open until setup finishes.");
+            body.Text=T("설치 파일을 검사하고 있습니다. 잠시만 기다려 주세요.",
+                "Checking files. Keep this window open until setup finishes.");
             worker.RunWorkerAsync();
         };
         FormClosing+=delegate(object sender,FormClosingEventArgs e){

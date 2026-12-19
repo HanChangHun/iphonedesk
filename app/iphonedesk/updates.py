@@ -511,13 +511,13 @@ class Updates(QObject):
                 result = lookup()
                 success = True
             except ExpiredProof:
-                result = "업데이트 서명이 만료됐습니다. 공식 배포 페이지에서 새 버전을 확인하세요."
+                result = "서명이 만료됐습니다. 공식 GitHub에서 새 버전을 확인하세요."
                 success = False
             except FutureProof:
-                result = "업데이트 서명이 아직 유효하지 않습니다. PC의 날짜와 시간을 확인하세요."
+                result = "서명이 아직 유효하지 않습니다. PC의 날짜와 시간을 확인하세요."
                 success = False
             except Exception:  # noqa: BLE001 - updates must not affect the phone session
-                result = "업데이트를 확인할 수 없습니다."
+                result = "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요."
                 success = False
             try:
                 self.finished.emit(result, success, manual, generation)
@@ -533,11 +533,11 @@ class Updates(QObject):
         if self.portable:
             self.offered = result if success else ""
             if not success:
-                self.window.toast("업데이트를 확인할 수 없습니다.")
+                self.window.toast("업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요.")
             elif result:
-                self.window.toast("새 버전이 있습니다. 업데이트 메뉴에서 GitHub를 여세요.")
+                self.window.toast("새 버전이 있습니다. ‘GitHub에서 보기’를 누르세요.")
             else:
-                self.window.toast("확인된 새 버전이 없습니다.")
+                self.window.toast("새 버전이 없습니다.")
             return
         if success:
             self.window.settings.setValue("updates/last", int(time.time()))
@@ -546,11 +546,7 @@ class Updates(QObject):
             self.requested = manual and bool(result)
         if manual:
             self.window.toast(
-                result
-                if not success
-                else "앱을 닫으면 업데이트합니다."
-                if result
-                else "확인된 새 버전이 없습니다."
+                result if not success else "앱을 닫으면 업데이트합니다." if result else "새 버전이 없습니다."
             )
 
     def open_release(self):
@@ -560,7 +556,7 @@ class Updates(QObject):
         tag = self.offered
         target = "tag/v" + tag if SEMVER.fullmatch(tag) else "latest"
         if not QDesktopServices.openUrl(QUrl(f"https://github.com/{PROJECT}/releases/{target}")):
-            self.window.toast("배포 페이지를 열 수 없습니다.")
+            self.window.toast("배포 페이지를 열 수 없습니다. 인터넷 연결을 확인하세요.")
 
     def add_menu(self, menu):
         ui = self.window.ui

@@ -458,10 +458,17 @@ class PickerTests(WindowTestCase):
 
         def clear(dialog):
             self.assertEqual(dialog.address.text(), HOST)
+            self.assertEqual(dialog.approve.text(), "저장")
+            self.assertFalse(dialog.approve.property("destructive"))
             dialog.address.clear()
             self.assertTrue(dialog.approve.isEnabled())
             self.assertFalse(dialog.approve.isDefault())
-            self.assertEqual(dialog.approve.text(), "저장 주소 지우기")
+            self.assertEqual(dialog.approve.text(), "주소 삭제")
+            self.assertTrue(dialog.approve.property("destructive"))
+            dialog.address.setText(HOST)
+            self.assertFalse(dialog.approve.property("destructive"))
+            self.assertEqual(dialog.approve.text(), "저장")
+            dialog.address.clear()
             return desk.QDialog.DialogCode.Accepted
 
         with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Rejected):

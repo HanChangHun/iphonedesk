@@ -27,7 +27,7 @@ from iphonedesk.recovery import RETRY_DELAYS, RETRYING, VideoRecovery, next_atte
 from iphonedesk.video import Playback, StreamInterrupted
 
 READY = "연결할 iPhone을 선택하세요."
-STOP_UNCONFIRMED = "iPhone의 공유 종료를 확인하지 못했습니다. 기기 허브에서 확인해 주세요."
+STOP_UNCONFIRMED = "공유가 끝났는지 iPhone의 기기 허브에서 확인하세요."
 
 
 def failure_code(error):
@@ -50,14 +50,14 @@ def status_for(e, transport="usb"):
     if transport == "pair":
         return pairing.FAILED
     if is_media_in_use_error(e):
-        return "카메라나 마이크를 사용 중입니다. 사용을 마치면 다시 연결해 주세요."
+        return "카메라나 마이크 사용이 끝나면 다시 연결하세요."
     if transport in ("wifi", "check_wifi"):
         return wireless.NO_ROUTE
     issue = pairing_issue(e)
     if issue:
         return wireless.USB_HINTS[issue]
     if isinstance(e, TimeoutError):
-        return "응답이 없습니다. iPhone 잠금과 USB 연결을 확인해 주세요."
+        return "응답이 없습니다. 잠금을 풀고 USB를 확인하세요."
     return "USB 연결을 확인해 주세요. (" + type(e).__name__ + ")"
 
 
@@ -415,7 +415,7 @@ class Engine(QObject):
         try:
             self.say(
                 "loading",
-                "보기 전용으로 연결하는 중입니다." if view_only else "화면과 터치 입력을 연결하는 중입니다.",
+                "보기 전용으로 연결 중…" if view_only else "화면과 터치 연결 중…",
                 gen,
             )
             await asyncio.wait_for(m.start(), 16)
@@ -449,20 +449,25 @@ class Engine(QObject):
         self.running = False
         self.paused = False
         self.preview = None
-        media, self.media = self.media, None
+        media = self.media
         if self.control is not None:
             self.control.close()
             self.control = None
         self.receive_token = self.receiver = None
         self.idle_frame = self.inputs = None
         self.frames.clear()
-        self.say("off", "연결을 종료하는 중입니다.", gen)
+        self.say("off", "연결 종료 중…", gen)
         for task in tasks:
             task.cancel()
 
         async def finish():
             if media is not None:
-                await media.close()
+                try:
+                    await media.close()
+                finally:
+                    # A pending recording is now tracked by Saves. No untracked gap at exit.
+                    if self.media is media:
+                        self.media = None
             await asyncio.gather(*tasks, return_exceptions=True)
             released = await mirror.close()
             if released is False and not self.closing:
@@ -502,6 +507,7 @@ class Engine(QObject):
             self.usb_ready.emit(gen, phone)
 
         try:
+            pairing.require_ready()
             phones, hint, scan = await asyncio.wait_for(wireless.discover(on_usb=report_usb), 6)
         except Exception as exc:  # noqa: BLE001 - no device data or network errors in the UI
             phones = []
@@ -515,6 +521,7 @@ class Engine(QObject):
         self.discovered.emit(gen, phones, hint)
 
     async def session(self, gen):
+        pairing.require_ready()
         with self._selection_lock:
             request = ConnectionAttempt(self, gen)
         if request.retry:
@@ -541,6 +548,18 @@ class Engine(QObject):
 
     async def _wait_at_picker(self, gen):
         self.last_status = None
+        try:
+            interrupted = pairing.recover_interrupted()
+        except NotReady:
+            interrupted = True
+            notice = pairing.RECOVERY_FAILED
+        else:
+            notice = pairing.INTERRUPTED
+        if interrupted:
+            with self._selection_lock:
+                if gen == self.generation:
+                    self._saved_pairing = None
+                    self.reason = notice
         self.say("pause", self.reason or READY, gen)
         try:
             await self._wait_for_change(gen)

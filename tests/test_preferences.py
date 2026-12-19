@@ -145,9 +145,14 @@ class PreferenceTests(WindowTestCase):
 
     def test_portable_handles_no_new_version_and_failure(self):
         u = self.controller(portable=True)
-        for ok, expected in [(True, "확인된 새 버전이 없습니다."), (False, "업데이트를 확인할 수 없습니다.")]:
-            u.complete("", ok, True, 0)
-            self.assertEqual(self.window.message.text(), expected)
+        for ok, expected in [
+            (True, "새 버전이 없습니다."),
+            (False, "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요."),
+        ]:
+            for language in ("ko", "en"):
+                self.window.set_language(language)
+                u.complete("", ok, True, 0)
+                self.assertEqual(self.window.message.text(), self.window.ui(expected))
         u.offered = "../../unexpected"
         u.open_release()
         self.assertEqual(

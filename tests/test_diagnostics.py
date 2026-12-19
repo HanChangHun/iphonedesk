@@ -14,7 +14,8 @@ from pymobiledevice3.exceptions import (
     PasswordRequiredError,
 )
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QDialog, QLabel
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog, QLabel, QPushButton, QScrollArea
 
 from iphonedesk import connection, metrics
 from iphonedesk.device import wireless
@@ -248,7 +249,7 @@ class DiagnosticMenuTests(WindowTestCase):
     def test_unconfigured_build_has_report_but_cannot_opt_in(self):
         self.open_window((322, 442))
         self.assertTrue(self.actions()["연결 진단 요약…"].isEnabled())
-        self.assertFalse(self.actions()["통계 전송 꺼짐 (서버 미설정)"].isEnabled())
+        self.assertFalse(self.actions()["사용 통계 공유 꺼짐"].isEnabled())
         self.window.activity.sharing.enable(True)
         self.assertIsNone(self.window.activity.sharing.permission)
 
@@ -310,9 +311,13 @@ class DiagnosticMenuTests(WindowTestCase):
         self.assertIsNotNone(first.sharing.permission)
         self.assertFalse(self.window.settings.contains(ui.CONSENT))
         first.close()
-        self.assertEqual(self.window.settings.value(ui.CONSENT), first.sharing.scope)
+        grant = self.window.settings.value(ui.CONSENT)
+        self.assertEqual(grant[0], first.sharing.scope)
+        marker = ui._resume_file(grant[1])
+        self.assertEqual(marker.read_bytes(), b"")
         resumed = reopen()
         self.assertIsNotNone(resumed.sharing.permission)
+        self.assertFalse(marker.exists())
         self.assertFalse(self.window.settings.contains(ui.CONSENT))
         self.assertNotIn(resumed.sharing.scope, profile.read_text(encoding="utf-8"))
         # Simulate a profile that becomes unwritable. Preserve its last on-disk state.
@@ -323,6 +328,45 @@ class DiagnosticMenuTests(WindowTestCase):
         self.assertFalse(resumed.timer.isActive())
         resumed.close()
         self.assertIsNone(reopen().sharing.permission)
+
+    def test_failed_startup_consumption_cannot_resume_from_an_unchanged_profile(self):
+        self.configure()
+        profile = Path(self.enterContext(TemporaryDirectory())) / "window.ini"
+        self.window.settings = QSettings(str(profile), QSettings.Format.IniFormat)
+        first = ui.Activity(self.window, None)
+        with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            first.toggle(True)
+        first.close()
+        grant = self.window.settings.value(ui.CONSENT)
+        self.assertTrue(grant)
+        before = profile.read_bytes()
+        # Simulate an INI that is readable but rejects replacement during startup.
+        self.window.settings = self.settings
+        self.settings.value.return_value = grant
+        self.settings.status.return_value = QSettings.Status.AccessError
+        failed = ui.Activity(self.window, None)
+        self.assertIsNone(failed.sharing.permission)
+        self.assertFalse(failed.timer.isActive())
+        failed.close()
+        self.assertEqual(profile.read_bytes(), before)
+        self.window.settings = QSettings(str(profile), QSettings.Format.IniFormat)
+        reopened = ui.Activity(self.window, None)
+        self.assertIsNone(reopened.sharing.permission)
+        self.assertFalse(reopened.timer.isActive())
+        self.assertFalse(self.window.settings.contains(ui.CONSENT))
+
+    def test_activity_cannot_be_enabled_without_lock_notifications_but_can_be_stopped(self):
+        self.configure()
+        self.window.wts = False
+        current = self.window.activity
+        with patch.object(self.window, "monitor_session"), patch.object(ui.DeskDialog, "exec") as prompt:
+            current.toggle(True)
+            prompt.assert_not_called()
+            self.assertIsNone(current.sharing.permission)
+            current.start()
+            current.toggle(False)
+            self.assertIsNone(current.sharing.permission)
+            self.assertFalse(current.timer.isActive())
 
     def test_abrupt_exit_and_old_consent_cannot_start_counting(self):
         self.configure()
@@ -365,11 +409,68 @@ class DiagnosticMenuTests(WindowTestCase):
             self.settings.value.reset_mock()
             self.settings.value.return_value = value
             activity = ui.Activity(self.window, None)
-            self.assertEqual(activity.sharing.permission is not None, value == scope)
-            self.assertEqual(activity.timer.isActive(), value == scope)
+            # A bare endpoint from an earlier release cannot grant access by itself.
+            self.assertIsNone(activity.sharing.permission)
+            self.assertFalse(activity.timer.isActive())
             self.assertEqual(self.settings.value.call_args_list[0].args[0], ui.CONSENT)
-            self.assertEqual(self.settings.value.call_count, 2 if value == scope else 1)
+            self.assertEqual(self.settings.value.call_count, 1)
             activity.stop()
+
+    def test_unavailable_marker_changed_destination_and_malformed_grants_keep_sharing_off(self):
+        self.configure()
+        scope = self.window.activity.sharing.scope
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        marker = folder / "once"
+        token = "a" * 32
+        for value in ([scope, "../other"], [scope, 123], [scope], True):
+            with patch.object(ui, "_resume_file") as lookup:
+                self.settings.value.return_value = value
+                self.assertIsNone(ui.Activity(self.window, None).sharing.permission)
+                lookup.assert_not_called()
+        with patch.object(ui, "_resume_file", return_value=marker):
+            self.settings.value.return_value = [scope, token]
+            self.assertIsNone(ui.Activity(self.window, None).sharing.permission)
+            marker.touch()
+            self.settings.value.return_value = ["https://other.invalid/v1/activity", token]
+            self.assertIsNone(ui.Activity(self.window, None).sharing.permission)
+            self.assertFalse(marker.exists())
+            self.settings.value.return_value = [scope, token]
+            marker.touch()
+            same = ui.Activity(self.window, None)
+            self.assertIsNotNone(same.sharing.permission)
+            self.assertTrue(same.timer.isActive())
+            self.assertFalse(marker.exists())
+            same.stop()
+
+    def test_only_an_empty_regular_file_can_resume_sharing(self):
+        self.configure()
+        scope = self.window.activity.sharing.scope
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        unexpected = folder / "once"
+        unexpected.write_bytes(b"unrelated content")
+        self.settings.value.return_value = [scope, "a" * 32]
+        for path in (folder, unexpected):
+            with patch.object(ui, "_resume_file", return_value=path):
+                self.assertIsNone(ui.Activity(self.window, None).sharing.permission)
+        self.assertEqual(unexpected.read_bytes(), b"unrelated content")
+
+    def test_failed_exit_write_disarms_the_resume_marker(self):
+        self.configure()
+        activity = self.window.activity
+        activity.start()
+        marker = Path(self.enterContext(TemporaryDirectory())) / "once"
+        with patch.object(ui, "_resume_file", return_value=marker):
+            self.settings.status.return_value = QSettings.Status.AccessError
+            activity.close()
+            self.assertIsNone(activity.sharing.permission)
+            self.assertFalse(marker.exists())
+        with patch.object(ui, "_resume_file", side_effect=PermissionError):
+            self.settings.status.return_value = QSettings.Status.NoError
+            self.settings.reset_mock()
+            activity.start()
+            activity.close()
+            self.settings.setValue.assert_not_called()
+            self.assertIsNone(activity.sharing.permission)
 
     def test_settings_errors_fail_closed(self):
         self.configure()
@@ -382,21 +483,74 @@ class DiagnosticMenuTests(WindowTestCase):
         self.assertIsNone(sharing.permission)
         self.assertIn("저장하지 못했습니다", self.window.message.text())
 
-    def test_local_consent_explains_both_thresholds_in_each_language(self):
-        self.open_window((322, 442), local_stats_port=12345)
-        for language, expected in [
-            ("ko", ("5분", "최근 7일 중 3일", "UTC", "기기 식별자", "이 PC에서만")),
-            ("en", ("5 minutes", "3 of the last 7", "UTC", "device IDs", "this PC")),
-        ]:
-            self.window.set_language(language)
-            dialogs = []
-            with patch.object(ui.DeskDialog, "exec", lambda dialog, seen=dialogs: seen.append(dialog)):
-                self.actions()[self.window.ui("사용 통계 공유")].trigger()
-            (dialog,) = dialogs
-            text = " ".join(label.text() for label in dialog.findChildren(QLabel))
-            for phrase in (*expected, "http://127.0.0.1:12345/v1/activity"):
+    def check_consent(self, *, local):
+        win = self.window
+        sharing = win.activity.sharing
+
+        def review(dialog):
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+            dialog.show()
+            self.app.processEvents()
+            area = dialog.findChild(QScrollArea)
+            toggle = dialog.findChild(QPushButton, "detailsToggle")
+            compact = dialog.size()
+            initial = area.widget().height()
+            labels = dialog.findChildren(QLabel, "description")
+            summary = [label.text() for label in labels if label.isVisible()]
+            self.assertEqual(len(summary), 2)
+            ko = win.ui.code == "ko"
+            self.assertIn(("이 PC에서만" if ko else "this PC") if local else "iPhone Desk", summary[0])
+            self.assertIn("기기 식별자" if ko else "device IDs", summary[1])
+            self.assertNotIn(sharing.scope, " ".join(summary))
+            self.assertEqual(toggle.text(), win.ui("자세히 보기"))
+            self.assertEqual(dialog.approve.text(), "동의함" if ko else "Agree")
+            decline = next(b for b in dialog.findChildren(QPushButton) if b.isDefault())
+            self.assertEqual(decline.text(), "동의 안함" if ko else "Decline")
+            self.assertEqual(decline.size(), dialog.approve.size())
+            self.assertLess(decline.geometry().right(), dialog.approve.geometry().left())
+
+            QTest.keyClick(toggle, Qt.Key.Key_Space)
+            self.app.processEvents()
+            self.assertTrue(dialog.isVisible())
+            self.assertEqual(toggle.text(), win.ui("접기"))
+            self.assertGreater(area.widget().height(), initial)
+            self.assertFalse(dialog.approve.isDefault())
+            self.assertIsNone(sharing.permission)
+            text = " ".join(label.text() for label in labels if label.isVisible())
+            thresholds = ("5분", "최근 7일 중 3일") if ko else ("5 minutes", "3 of the last 7")
+            for phrase in (*thresholds, "UTC", sharing.scope):
                 self.assertIn(phrase, text)
-            self.assertIsNone(self.window.activity.sharing.permission)
+            self.assertEqual("30일" in text if ko else "30 days" in text, not local)
+            self.assertEqual("IP" in text, not local)
+            for label in labels:
+                self.assertTrue(label.isVisible())
+                self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+
+            QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+            self.app.processEvents()
+            self.assertEqual(dialog.size(), compact)
+            self.assertEqual([label.text() for label in labels if label.isVisible()], summary)
+            self.assertTrue(dialog.isVisible())
+            QTest.keyClick(dialog, Qt.Key.Key_Escape)
+            return dialog.result()
+
+        for language in ("ko", "en"):
+            win.set_language(language)
+            with patch.object(ui.DeskDialog, "exec", review):
+                win.activity.toggle(True)
+            self.assertFalse(self.actions()[win.ui("사용 통계 공유")].isChecked())
+            self.assertIsNone(sharing.permission)
+            self.assertIsNone(win.activity.history)
+
+    def test_local_trial_keeps_destination_and_thresholds_available_before_consent(self):
+        self.open_window((322, 442), local_stats_port=12345)
+        self.assertEqual(self.window.activity.sharing.scope, "http://127.0.0.1:12345/v1/activity")
+        self.check_consent(local=True)
+
+    def test_server_consent_includes_retention_and_ip_disclosures_without_opt_in(self):
+        self.configure()
+        self.assertEqual(self.window.activity.sharing.scope, "https://test.invalid/v1/activity")
+        self.check_consent(local=False)
 
     def test_review_copies_the_visible_snapshot_only_and_opens_an_empty_form(self):
         self.open_window((322, 442))

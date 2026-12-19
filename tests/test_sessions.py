@@ -375,6 +375,110 @@ class WindowSessionTests(WindowTestCase):
         super().setUp()
         self.open_window()
 
+    def test_missing_lock_notifications_block_pairing_and_connections_until_retry(self):
+        win = self.window
+        picker = win.picker
+        picker.show_phones(0, [wireless.Phone(FIRST, "Example", usb=True, wifi=True, ip="192.168.1.2")], "")
+        win.wts = False
+        with (
+            patch.object(desk.ctypes.windll.wtsapi32, "WTSRegisterSessionNotification") as register,
+            patch("iphonedesk.ui.picker.pairing.sources", return_value=["192.168.1.20"]) as sources,
+            patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted) as prompt,
+        ):
+            register.return_value = 0
+            win.monitor_session()
+            picker.start_pairing()
+            sources.assert_not_called()
+            picker.register_wifi()
+            picker.edit_address()
+            prompt.assert_not_called()
+            win.toggle("wifi")
+            register.side_effect = OSError("Session service still starting")
+            win.toggle("usb")
+            self.assertIn("Windows 잠금", win.message.text())
+            self.assertFalse(self.engine.enabled or win.wts)
+            self.assertEqual(self.engine.generation, 0)
+            register.side_effect = None
+            register.return_value = 1
+            win.toggle("wifi")
+            self.assertTrue(self.engine.enabled and win.wts)
+            self.assertEqual(self.engine.transport, "wifi")
+            subscribed = register.call_count
+            win.monitor_session()
+            self.assertEqual(register.call_count, subscribed)
+            win.toggle()
+            self.assertFalse(self.engine.enabled)
+
+    def test_resume_without_suspend_revokes_the_session_and_a_pending_code(self):
+        win = self.window
+        for transport in ("usb", "pair"):
+            self.engine.change(True, transport, FIRST)
+            gen = self.engine.generation
+            win.status("loading", "Test")
+            if transport == "pair":
+                self.engine.pairing_step.emit(gen, "code", "001234")
+                self.assertTrue(win.picker.pair_value.text())
+            event = desk.wintypes.MSG()
+            event.message, event.wParam = 0x218, 0x12  # WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC
+            with patch.object(desk.QWidget, "nativeEvent", return_value=(False, 0)):
+                win.nativeEvent(b"windows_generic_MSG", desk.ctypes.addressof(event))
+            self.assertFalse(self.engine.current(gen))
+            self.assertFalse(self.engine.enabled)
+            self.assertFalse(win.picker.pair_value.text())
+            self.assertEqual(self.engine.retry, 0)
+
+    def test_close_revokes_before_preferences_and_finishes_when_session_service_is_gone(self):
+        win = self.window
+        self.engine.change(True, "pair")
+        win.status("loading", "Test")
+        self.engine.pairing_step.emit(self.engine.generation, "code", "001234")
+        self.assertTrue(win.picker.pair_value.text())
+
+        def check_revoked():
+            self.assertTrue(win.closing and self.engine.closing)
+            self.assertFalse(self.engine.enabled)
+            self.assertFalse(win.picker.pair_value.text())
+
+        event = Mock()
+        with (
+            patch.object(
+                desk.ctypes.windll.wtsapi32, "WTSUnRegisterSessionNotification", side_effect=OSError
+            ),
+            patch.object(desk.QTimer, "singleShot") as later,
+            patch.object(win.settings, "sync", side_effect=check_revoked) as sync,
+        ):
+            win.closeEvent(event)
+            sync.assert_called()
+            later.assert_any_call(12000, win.quit_when_saved)
+        self.assertFalse(win.isVisible() or win.wts)
+
+    def test_slow_shutdown_reports_progress_once_and_finishes_only_after_saves(self):
+        win = self.window
+        win.closing = True
+        win.hide()
+        with (
+            patch.object(desk.QTimer, "singleShot") as later,
+            patch.object(desk.QApplication, "instance") as app,
+            patch.object(self.engine.saves, "pending", return_value=True) as pending,
+        ):
+            win.quit_when_saved()
+            self.assertTrue(any(d.isVisible() for d in win.findChildren(desk.QDialog)))
+            dialog = win.save_notice
+            self.assertTrue(dialog.isVisible())
+            self.assertIn("저장", dialog.findChild(desk.QLabel).text())
+            dialog.reject()
+            self.assertTrue(dialog.isVisible())
+            later.call_args.args[1]()
+            self.assertIs(win.save_notice, dialog)
+            self.engine.media = object()
+            pending.return_value = False
+            later.call_args.args[1]()
+            app.return_value.quit.assert_not_called()
+            self.engine.media = None
+            later.call_args.args[1]()
+            self.assertFalse(dialog.isVisible())
+            app.return_value.quit.assert_called_once_with()
+
     def test_queued_status_from_previous_connection_cannot_replace_new_state(self):
         self.engine.change(True, "wifi", FIRST)
         old = self.engine.generation

@@ -9,9 +9,15 @@ from iphonedesk.device.link import SIDE_BUTTONS, TRANSPORT_ERRORS, LinkLost, Not
 MAX_PENDING = 64
 TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
 INPUT_TTL = 1.8
-STALE_FRAME = "화면 수신이 늦어 입력을 취소했습니다. 화면이 움직이면 다시 시도하세요."
+DRAG_INTERVAL = 1 / 60
+STALE_FRAME = "입력을 취소했습니다. 영상이 다시 움직이면 시도하세요."
 STALE_INPUT = "입력이 지연되어 취소했습니다. 다시 시도해 주세요."
 RESET_QUEUE = "입력 연결이 바뀌어 대기 중인 동작을 취소했습니다."
+
+
+def is_drag(start, end):
+    # 1/64 of either HID axis. Small motions still pass through unchanged.
+    return max(abs(start[0] - end[0]), abs(start[1] - end[1])) >= 1024
 
 
 class InputQueue:
@@ -23,6 +29,8 @@ class InputQueue:
         self.available = asyncio.Event()
         self.processing = False
         self.down_at = 0.0
+        self.queued_origin = self.contact_origin = None
+        self.move_after = 0.0
 
     def active(self):
         e = self.engine
@@ -53,8 +61,19 @@ class InputQueue:
             return
         if self.engine.control is not None:
             self.engine.control.changed()
+        if action == "down":
+            self.queued_origin = args[0]
         if action in ("move", "scroll") and self.pending and self.pending[-1][0] == action:
-            self.pending.pop()
+            # Keep at most one waypoint before coalescing subsequent moves. A
+            # drag back to the press location must not collapse into a click.
+            if (
+                action == "move"
+                and self.queued_origin is not None
+                and is_drag(self.queued_origin, self.pending[-1][1][0])
+            ):
+                self.queued_origin = None
+            else:
+                self.pending.pop()
         if len(self.pending) >= MAX_PENDING:
             # A reset releases any half-finished gesture. Never replay the backlog.
             self.discard()
@@ -66,6 +85,7 @@ class InputQueue:
         self.available.set()
 
     def discard(self, *, keep_commands=False):
+        self.queued_origin = None
         for _ in range(len(self.pending)):
             item = self.pending.popleft()
             action, args, _stamp = item
@@ -130,13 +150,38 @@ class InputQueue:
                 message += "  ·  붙여넣기 키 전송"
         self.result(action, True, message)
 
+    async def _move(self, point, stamp):
+        m = self.mirror
+        first = self.contact_origin is not None and is_drag(self.contact_origin, point)
+        if first and is_drag(m.point, point):
+            # Qt can deliver only a press and a release. Space the first
+            # samples on the same contact instead of jumping at lift-off.
+            midpoint = tuple((a + b) // 2 for a, b in zip(m.point, point, strict=True))
+            await self._sample(midpoint, stamp, self.down_at + DRAG_INTERVAL)
+            self.move_after = time.monotonic() + DRAG_INTERVAL
+        await self._sample(point, stamp, self.move_after)
+        if first:
+            self.contact_origin = None
+            self.move_after = time.monotonic() + DRAG_INTERVAL
+
+    async def _sample(self, point, stamp, earliest):
+        delay = earliest - time.monotonic()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        if time.monotonic() - stamp > INPUT_TTL:
+            raise NotReady(STALE_INPUT)
+        # Mirror.touch rechecks the session, frame and cover after each wait.
+        await self.mirror.touch(point)
+
     async def _touch(self, action, args, stamp, late):
         m = self.mirror
         if action == "down":
             await m.touch(*args)
             self.down_at = time.monotonic()
+            self.contact_origin = m.point
+            self.move_after = 0.0
         elif action == "move" and m.point is not None:
-            await m.touch(*args)
+            await self._move(args[0], stamp)
         elif action in ("up", "release") and m.point is not None:
             if (
                 action == "up"
@@ -144,8 +189,9 @@ class InputQueue:
                 and self.engine.can_control(self.generation, stamp)
                 and m.point != args[0]
             ):
-                await m.touch(*args)
-            await asyncio.sleep(max(0, 0.055 + self.down_at - time.monotonic()))
+                await self._move(args[0], stamp)
+            release_at = max(self.down_at + 0.055, self.move_after)
+            await asyncio.sleep(max(0, release_at - time.monotonic()))
             await m.touch(m.point, False)
 
     async def _send(self, action, args, stamp, late):
@@ -193,7 +239,7 @@ class InputQueue:
             raise LinkLost("iPhone 연결이 끊겼습니다.") from lost
         except Exception:  # noqa: BLE001 - the stream must close if reattachment fails
             raise NotReady("입력 연결이 중단되었습니다. 화면 공유를 다시 시작해 주세요.") from exc
-        self.result(action, False, "입력을 다시 연결했습니다. 방금 한 동작을 다시 시도해 주세요.")
+        self.result(action, False, "입력을 다시 연결했습니다. 동작을 한 번 더 해 주세요.")
 
     async def _manual(self, action, args, stamp):
         late = time.monotonic() - stamp > INPUT_TTL

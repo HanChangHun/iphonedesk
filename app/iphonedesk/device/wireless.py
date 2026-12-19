@@ -50,21 +50,21 @@ from iphonedesk.diagnostics import Code, Scan
 from support import STATE
 
 WIFI_TARGET = STATE / "wifi.sha256"
-SETUP_REQUIRED = "Wi-Fi 관리에서 무선 등록을 시작하거나 USB로 등록하세요."
-IMAGE_FAILED = "Wi-Fi로 개발자 이미지를 준비하지 못했습니다. 인터넷 연결을 확인하거나 USB로 한 번 연결하세요."
-NO_ROUTE = "같은 네트워크에서 iPhone의 Wi-Fi와 잠금 해제를 확인해 주세요."
-OFFLINE = "iPhone 잠금을 풀고 PC와 같은 네트워크에 연결하세요. 위쪽 메뉴의 Wi-Fi 관리에서 IP 주소로도 찾을 수 있습니다."
+SETUP_REQUIRED = "Wi-Fi 관리에서 등록하거나 USB를 연결하세요."
+IMAGE_FAILED = "개발자 이미지를 받으려면 인터넷을 확인하거나 USB로 연결하세요."
+NO_ROUTE = "iPhone 잠금을 풀고 같은 네트워크에 연결하세요."
+OFFLINE = "잠금을 풀고 PC와 같은 네트워크에 연결하세요. IP로 찾으려면 ⋯ → Wi-Fi 관리를 여세요."
 PAIRING_MISSING = "무선 등록을 확인할 수 없습니다. USB로 다시 등록하세요."
-LAN_REQUIRED = "PC를 iPhone과 같은 공유기의 Wi-Fi 또는 유선 LAN에 연결해 주세요."
+LAN_REQUIRED = "PC를 iPhone과 같은 공유기에 연결하세요."
 WIFI_SCAN_LIMIT = 5.25
 USB_HINTS = {
-    Code.TRUST: "iPhone에서 이 PC를 신뢰한 뒤 새로고침하세요.",
+    Code.TRUST: "본인 PC라면 iPhone에서 ‘신뢰’를 누르고 F5로 다시 찾으세요.",
     Code.LOCKED: "iPhone 잠금을 풀고 다시 시도하세요.",
-    Code.PAIRING: "USB 페어링 정보를 확인하지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.",
+    Code.PAIRING: "USB 페어링 오류입니다. Apple 기기 앱에서 연결을 확인하세요.",
     Code.IDENTITY: "USB 기기가 바뀌었습니다. 다시 연결하고 새로고침하세요.",
     Code.DEVICE_TYPE: "USB에 연결한 기기가 iPhone인지 확인해 주세요.",
-    Code.TIMEOUT: "USB 응답이 늦습니다. iPhone 잠금을 풀고 다시 찾아보세요.",
-    Code.USB_READ: "USB 기기 정보를 읽지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.",
+    Code.TIMEOUT: "USB 응답이 늦습니다. 잠금을 풀고 다시 찾으세요.",
+    Code.USB_READ: "USB 정보를 읽지 못했습니다. Apple 기기 앱을 확인하세요.",
     Code.USB_SERVICE: "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요.",
 }
 
@@ -130,13 +130,13 @@ async def verify_address(target, value, *, check=standalone):
         raise NotReady("iPhone의 사설 IPv4 주소를 입력해 주세요.")
     routes = lan_interfaces()
     if not wifi_address.local_source(value, routes):
-        raise NotReady("이 PC와 같은 네트워크에 있는 iPhone의 IP 주소를 입력하세요.")
+        raise NotReady("같은 네트워크에 있는 iPhone의 IP 주소를 입력하세요.")
     key = record_key(serial)
     for _ in range(2):
         check()
         if await wifi_address.resolve(target, value, key, routes):
             return
-    raise NotReady("이 주소에서 등록한 iPhone을 확인하지 못했습니다. 주소와 Wi-Fi를 확인하세요.")
+    raise NotReady("등록한 iPhone이 응답하지 않습니다. IP 주소와 Wi-Fi를 확인하세요.")
 
 
 def save_address(target, value, *, check=standalone):

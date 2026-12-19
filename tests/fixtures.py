@@ -73,6 +73,7 @@ class WindowTestCase(unittest.TestCase):
 
     def open_window(self, size=None, *, local_stats_port=None):
         self.window = Window(self.engine, local_stats_port=local_stats_port)
+        self.window.wts = True  # Simulate the session notification subscription made by run_window.
         self.addCleanup(self._close_window)
         self.window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         if size:

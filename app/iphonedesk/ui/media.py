@@ -13,7 +13,7 @@ from iphonedesk.media.diagnostics import Options
 from iphonedesk.media.session import State
 from iphonedesk.recovery import MEDIA_WAIT, STILL_VIEW
 
-PRIVACY = "영상에 개인 정보가 담길 수 있습니다. 공유하기 전에 직접 확인하세요."
+PRIVACY = "공유 전에 영상에 개인 정보가 있는지 확인하세요."
 
 
 def folder_for(action):
@@ -133,7 +133,7 @@ class MediaControls(QObject):
         w.update_brand()
         self.update()
         if not paused:
-            w.toast("새 영상이 도착해 화면 공유를 재개했습니다.")
+            w.toast("화면 공유를 재개했습니다.")
 
     def refresh_preview(self):
         e = self.engine
@@ -172,7 +172,7 @@ class MediaControls(QObject):
         if self.state.buffering and self.win.state == "live":
             self.request(self.engine.generation, "save")
         elif self.win.state == "live":
-            self.win.toast("먼저 녹화 메뉴에서 최근 30초 보관을 켜세요.")
+            self.win.toast("녹화 메뉴에서 ‘최근 30초 보관’을 켜세요.")
 
     def add_capture(self, menu):
         ui, gen, state = self.win.ui, self.engine.generation, self.state
@@ -224,7 +224,7 @@ class MediaControls(QObject):
             if not enabled:
                 self.engine.preview = None
             else:
-                self.win.toast("영상이 멈추면 임시 화면만 표시합니다. 입력과 저장은 중지됩니다.")
+                self.win.toast("영상이 멈추면 임시 화면만 보이고 입력과 저장은 중지됩니다.")
 
     def set_home_bar(self, enabled):
         self.win.view.home_timer.stop()
@@ -273,6 +273,8 @@ class MediaControls(QObject):
             files = menu.addMenu(ui("저장한 파일"))
             files.addAction(ui("마지막 파일 확인"), lambda: self.review())
             files.addAction(ui("저장 폴더 열기"), lambda: self.review(True))
+        if live or self.last:
+            menu.addSeparator()
         settings = menu.addMenu(ui("연결 설정"))
         check(settings, ui("같은 iPhone에 자동 재연결"), self.engine.auto_reconnect, self.reconnect)
         if live:

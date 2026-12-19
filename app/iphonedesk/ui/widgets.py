@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QStyle,
     QStyledItemDelegate,
+    QStyleOptionButton,
     QVBoxLayout,
     QWidget,
 )
@@ -87,6 +89,9 @@ class DeskDialog(QDialog):
         *,
         device="",
         accept="",
+        decline="취소",
+        destructive=False,
+        details=(),
         shortcuts=(),
         address=None,
         saved=False,
@@ -109,10 +114,12 @@ class DeskDialog(QDialog):
         stack.setContentsMargins(1, 1, 1, 1)
         stack.setSpacing(0)
         stack.addWidget(self._header(title, ui))
-        stack.addWidget(
-            self._body(sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program, extra)
-        )
-        stack.addLayout(self._footer(ui, accept, address, saved))
+        area = self._body(sheet, ui, paragraphs, device, shortcuts, address, saved, program, extra)
+        stack.addWidget(area)
+        if details:
+            self._add_details(area, ui, details)
+        stack.addLayout(self._footer(ui, accept, decline, address, saved, destructive))
+        self._fit_body(area, screen)
         self.adjustSize()
 
     def _header(self, title, ui):
@@ -129,11 +136,21 @@ class DeskDialog(QDialog):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         header.addWidget(heading, 1)
         close = button("close", ui("닫기"), self.reject)
+        close.setObjectName("close")
         close.setAutoDefault(False)
         header.addWidget(close)
         return bar
 
-    def _body(self, sheet, screen, ui, paragraphs, device, shortcuts, address, saved, program, extra):
+    @staticmethod
+    def _paragraph(text):
+        label = QLabel()
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setText(text)
+        label.setWordWrap(True)
+        label.setObjectName("description")
+        return label
+
+    def _body(self, sheet, ui, paragraphs, device, shortcuts, address, saved, program, extra):
         area = QScrollArea(sheet)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         area.setObjectName("sheetScroll")
@@ -170,12 +187,7 @@ class DeskDialog(QDialog):
             line.addWidget(key)
             body.addLayout(line)
         for text in paragraphs:
-            copy = QLabel()
-            copy.setTextFormat(Qt.TextFormat.PlainText)
-            copy.setText(ui(text))
-            copy.setWordWrap(True)
-            copy.setObjectName("description")
-            body.addWidget(copy)
+            body.addWidget(self._paragraph(ui(text)))
         if extra is not None:
             body.addWidget(extra)
         if address is not None:
@@ -186,24 +198,66 @@ class DeskDialog(QDialog):
             self.address.setMinimumHeight(38)
             body.addWidget(self.address)
         area.setWidget(contents)
+        return area
+
+    @staticmethod
+    def _fit_body(area, screen):
+        contents = area.widget()
+        body = contents.layout()
         contents.ensurePolished()
         body.activate()
         # Measure wrapped labels at the final width. Only the viewport has a screen-height limit.
         contents.setFixedHeight(max(body.minimumSize().height(), body.totalHeightForWidth(contents.width())))
         area.setFixedHeight(min(contents.height(), max(88, screen.height() - 150)))
-        return area
 
-    def _footer(self, ui, accept, address, saved):
+    def _add_details(self, area, ui, details):
+        body = area.widget().layout()
+        toggle = QPushButton(ui("자세히 보기"))
+        toggle.setObjectName("detailsToggle")
+        toggle.setCheckable(True)
+        # Enter should expand a focused disclosure, not activate the dialog's cancel button.
+        toggle.setAutoDefault(True)
+        toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        toggle.setIcon(icon("expand", "#d5baff"))
+        toggle.setIconSize(QSize(15, 15))
+        body.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        labels = [self._paragraph(ui(text)) for text in details]
+        for label in labels:
+            body.addWidget(label)
+            label.hide()
+
+        def show_details(expanded):
+            toggle.setText(ui("접기" if expanded else "자세히 보기"))
+            toggle.setIcon(icon("collapse" if expanded else "expand", "#d5baff"))
+            for label in labels:
+                label.setVisible(expanded)
+            screen = self.screen().availableGeometry()
+            self._fit_body(area, screen)
+            # Propagate the new scroll height through the sheet before resizing the dialog.
+            area.parentWidget().layout().activate()
+            self.layout().activate()
+            self.adjustSize()
+            # A dialog opened near the taskbar must keep both decisions on screen.
+            if self.geometry().bottom() > screen.bottom():
+                self.move(self.x(), max(screen.top(), screen.bottom() + 1 - self.height()))
+            area.ensureWidgetVisible(toggle)
+
+        toggle.toggled.connect(show_details)
+
+    def _footer(self, ui, accept, decline, address, saved, destructive):
         footer = QHBoxLayout()
-        footer.setContentsMargins(17, 8, 17, 16)
+        footer.setContentsMargins(19, 8, 19, 16)
         footer.setSpacing(8)
         footer.addStretch()
-        cancel = QPushButton(ui("취소" if accept else "확인"))
+        cancel = QPushButton(ui(decline if accept else "확인"))
+        cancel.setCursor(Qt.CursorShape.PointingHandCursor)
         cancel.clicked.connect(self.reject)
         footer.addWidget(cancel)
         if accept:
             self.approve = QPushButton(ui(accept))
             self.approve.setObjectName("approve")
+            self.approve.setProperty("destructive", destructive)
+            self.approve.setCursor(Qt.CursorShape.PointingHandCursor)
             self.approve.setAutoDefault(False)
             self.approve.clicked.connect(self.accept)
             footer.addWidget(self.approve)
@@ -215,7 +269,11 @@ class DeskDialog(QDialog):
             def update_action(value):
                 # Clearing requires an explicit click. Enter must never erase the preference.
                 removing = saved and not value.strip()
-                self.approve.setText(ui("저장 주소 지우기" if removing else accept))
+                self.approve.setText(ui("주소 삭제" if removing else accept))
+                if self.approve.property("destructive") != removing:
+                    self.approve.setProperty("destructive", removing)
+                    self.approve.style().unpolish(self.approve)
+                    self.approve.style().polish(self.approve)
                 self.approve.setEnabled(removing or bool(wifi_address.private_address(value.strip())))
 
             cancel.setAutoDefault(False)
@@ -276,16 +334,34 @@ class SetupSteps(QWidget):
         self.usb_help.setObjectName("step")
         first.addWidget(self.usb_help)
 
-    def update_labels(self, ui):
+    def update_labels(self, ui, *, usb):
         # Only the bundled Store URL is a link. All phone-provided text stays plain.
-        self.steps[0].setText(ui("PC와 iPhone을 같은 네트워크에 연결하세요."))
-        self.steps[1].setText(ui("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
-        self.steps[2].setText(ui("무선 등록을 누르고 iPhone에서 이 PC를 선택하세요."))
+        if usb:
+            self.steps[0].setText(ui("잠금을 풀고 USB로 연결하세요."))
+            self.steps[1].setText(ui("Apple 기기 앱을 확인하세요."))
+            self.steps[2].setText(ui("USB 찾기를 누르세요."))
+        else:
+            self.steps[0].setText(ui("PC와 iPhone을 같은 네트워크에 연결하세요."))
+            self.steps[1].setText(ui("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
+            self.steps[2].setText(ui("무선 등록을 누르세요."))
         self.usb_help.setText(
             '<a style="color:#d9bcff" href="https://apps.microsoft.com/detail/9np83lwlpz9k">'
-            + ui("USB로 시작할 때는 Apple 기기 설치")
+            + ui("USB 연결용 Apple 기기 설치")
             + "</a>"
         )
+
+
+class NetworkChoice(QComboBox):
+    """Keep the native combo box behavior with a chevron matching the other controls."""
+
+    def __init__(self):
+        super().__init__()
+        self.chevron = icon("expand", "#d5baff")
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        with QPainter(self) as painter:
+            self.chevron.paint(painter, self.width() - 25, (self.height() - 16) // 2, 16, 16)
 
 
 class ViewOnlyCheck(QCheckBox):
@@ -304,7 +380,11 @@ class ViewOnlyCheck(QCheckBox):
                 Qt.PenJoinStyle.RoundJoin,
             )
         )
-        y = self.height() / 2
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        indicator = self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, self)
+        p.translate(indicator.topLeft())
+        y = indicator.height() / 2
         p.drawLine(QPointF(3.5, y), QPointF(6.5, y + 3))
         p.drawLine(QPointF(6.5, y + 3), QPointF(11.6, y - 3))
         p.end()
@@ -380,11 +460,13 @@ class PhoneDelegate(QStyledItemDelegate):
     def paint(self, p, option, index):
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        focused = bool(option.state & QStyle.StateFlag.State_HasFocus)
         title, _, details = index.data().partition("\n")
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         box = QRectF(option.rect).adjusted(1, 3, -1, -3)
-        p.setPen(QPen(QColor("#ae83f5" if selected else "#4c405f" if hovered else "#393245"), 1.2))
+        border = "#ae83f5" if selected else "#4c405f" if hovered else "#393245"
+        p.setPen(QPen(QColor("#f2e7ff" if focused else border), 2 if focused else 1.2))
         p.setBrush(QColor("#302449" if selected else "#292237" if hovered else "#211d2c"))
         p.drawRoundedRect(box, 13, 13)
         x, y = int(box.x()), int(box.center().y())

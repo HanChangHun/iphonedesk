@@ -3,7 +3,6 @@
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -19,21 +18,22 @@ from iphonedesk.device.link import NotReady
 from iphonedesk.diagnostics import Code
 from iphonedesk.engine import READY, STOP_UNCONFIRMED
 from iphonedesk.ui.style import icon
-from iphonedesk.ui.widgets import DeskDialog, PhoneList, SetupSteps, ViewOnlyCheck, button
+from iphonedesk.ui.widgets import DeskDialog, NetworkChoice, PhoneList, SetupSteps, ViewOnlyCheck, button
 
 REDISCOVERY_MS = (2000, 5000, 10000, 20000)
+REVOKE_PAIRING = "페어링을 해제하려면 iPhone에서 설정 → 개인정보 보호 및 보안 → 안전 점검을 여세요."
 PAIR_STEPS = {
     "waiting": (
         "무선 등록",
-        "2분 안에 iPhone의 설정 → 개발자 → 페어링된 Mac(Paired Macs)에서 위 이름을 선택하고 페어링을 누르세요.",
+        "iPhone에서 설정 → 개발자 → 페어링된 Mac을 여세요.\n2분 안에 위 이름을 선택하고 페어링을 누르세요.",
     ),
     "code": (
         "iPhone에 인증번호 입력",
-        "방금 선택한 iPhone에만 이 번호를 입력하세요. 직접 시작하지 않았다면 취소하세요.",
+        "본인 iPhone에만 입력하세요. 직접 시작하지 않았다면 취소하세요.\n입력 후에는 iPhone에 페어링 기록이 남을 수 있습니다.",
     ),
     "review": (
         "iPhone 확인",
-        "번호를 입력한 iPhone이 맞으면 1분 안에 등록하세요. 이 PC에서 연결을 허용합니다. 화면 공유는 따로 시작합니다.",
+        "번호를 입력한 iPhone이 맞으면 1분 안에 등록하세요. 화면 공유는 따로 시작합니다.",
     ),
 }
 
@@ -198,15 +198,12 @@ class PhonePicker(QWidget):
         return options
 
     def update_labels(self, ui):
-        self.intro.update_labels(ui)
         self.pair_name.setAccessibleName(ui("iPhone 확인"))
         self.phones.setAccessibleName(ui("연결할 iPhone"))
         self.check_btn.setText(ui("화면 공유 상태 확인"))
-        self.check_btn.setToolTip(
-            ui("화면 전송을 시작하지 않고 선택한 iPhone의 활성 미디어 세션 수를 확인합니다.")
-        )
+        self.check_btn.setToolTip(ui("공유를 시작하지 않고 활성 미디어 세션 수를 확인합니다."))
         self.view_check.setText(ui("보기 전용"))
-        self.view_check.setToolTip(ui("화면만 봅니다. 터치, 키보드, 클립보드 입력 장치를 연결하지 않습니다."))
+        self.view_check.setToolTip(ui("터치, 키보드, 클립보드 없이 화면만 봅니다."))
         self.show_hint(self.hint_source, self.sharing_hint)
         self.update_last_session()
         self.phones.update_labels(ui)
@@ -343,7 +340,9 @@ class PhonePicker(QWidget):
     def picker_hint(self, hint=""):
         phone = self.selected_phone()
         pending = self.pending_notice()
-        if phone and phone.allowed and not phone.available:
+        if self.notice in (pairing.INTERRUPTED, pairing.RECOVERY_FAILED):
+            self.show_hint(self.notice, pending)
+        elif phone and phone.allowed and not phone.available:
             # A pending close is a separate, historical fact. Only current
             # reachability determines which connection buttons are available.
             notice = self.notice if self.engine.transport == "address" else ""
@@ -384,7 +383,7 @@ class PhonePicker(QWidget):
         if pick >= 0:
             self.chosen = phones[pick].digest
         if previous and pick < 0 and phones:
-            hint = "선택했던 iPhone이 없습니다. 연결할 기기를 다시 선택하세요."
+            hint = "선택한 iPhone이 없습니다. 다시 선택하세요."
         self.picker_hint(hint)
         self.connection_choices()
         if partial:
@@ -421,10 +420,17 @@ class PhonePicker(QWidget):
         registered = phone.wifi if phone else wireless.registered()
         ui = self.win.ui
         first = idle and not self.phones.count() and not registered and not self.unfinished
+        suggest_usb = first and (
+            self.hint_source == pairing.NO_LAN
+            or self.hint_source in wireless.USB_HINTS.values()
+            and self.hint_source != wireless.USB_HINTS[Code.USB_SERVICE]
+        )
         self.title.setText(ui("첫 연결 준비" if first else "iPhone 선택") if idle else "iPhone Desk")
         if self.pair_step:
             self.title.setText(ui(PAIR_STEPS[self.pair_step][0]))
         self.intro.setVisible(first)
+        if first:
+            self.intro.update_labels(ui, usb=suggest_usb)
         if first and self.hint_source in (
             READY,
             "iPhone을 찾고 있습니다…",
@@ -439,7 +445,7 @@ class PhonePicker(QWidget):
         self.pair_btn.setVisible(first)
         self.pair_btn.setText(ui("무선 등록"))
         self.approve_pair.setVisible(self.pair_step == "review")
-        self.approve_pair.setText(ui("이 기기 등록"))
+        self.approve_pair.setText(ui("등록"))
         self.scan_btn.setVisible(idle and not first)
         self.scan_btn.setEnabled(not self.scanning)
         self.phones.setVisible(idle and self.phones.count() > 0)
@@ -464,9 +470,7 @@ class PhonePicker(QWidget):
         if idle:
             action_text = "USB 연결" if allowed else "이 PC에 iPhone 추가"
         else:
-            action_text = (
-                "등록 취소" if self.pair_step else "연결 취소" if self.win.state == "loading" else "종료 중…"
-            )
+            action_text = "취소" if self.win.state == "loading" else "종료 중…"
         self.connect_btn.setText(ui(action_text))
         paired = registered and not repair
         self.wifi_btn.setText(ui("Wi-Fi 재등록" if repair else "Wi-Fi 연결" if paired else "Wi-Fi 등록"))
@@ -477,10 +481,10 @@ class PhonePicker(QWidget):
         self.wifi_btn.setEnabled(allowed and (can_wifi if paired else can_usb))
         use_wifi = bool(phone and allowed and can_wifi and self.preferred_mode(phone) == "wifi")
         for action, primary in (
-            (self.find_btn, False),
-            (self.pair_btn, True),
+            (self.find_btn, suggest_usb),
+            (self.pair_btn, not suggest_usb),
             (self.approve_pair, True),
-            (self.connect_btn, not use_wifi and not self.pair_step),
+            (self.connect_btn, idle and not use_wifi),
             (self.wifi_btn, use_wifi),
             (self.retry_btn, not can_usb),
         ):
@@ -490,12 +494,15 @@ class PhonePicker(QWidget):
 
     def _confirm(self, dialog):
         """A nested event loop may process a Windows lock or another selection."""
+        if not self.win.require_session_monitor():
+            return False
         session = self.win.session_change
         generation = self.engine.generation
         self.confirming = True
         try:
             return (
                 dialog.exec() == QDialog.DialogCode.Accepted
+                and self.win.wts
                 and session == self.win.session_change
                 and generation == self.engine.generation
                 and not self.win.closing
@@ -510,29 +517,42 @@ class PhonePicker(QWidget):
         win = self.win
         if win.state != "pause" or self.confirming or win.closing or win.isMinimized() or self.engine.enabled:
             return
+        if not win.require_session_monitor():
+            return
         try:
             sources = pairing.sources()
         except OSError:
             sources = []
         if not sources:
             self.show_hint(pairing.NO_LAN)
+            self.connection_choices()
             return
         steps = [
-            "iOS 27 이상에서 개발자 모드를 켜고 PC와 같은 네트워크에 연결하세요. 개발자 메뉴가 보이지 않으면 USB로 시작하세요.",
-            "신뢰하는 네트워크에서만 진행하세요. 이 PC가 최대 2분 동안 주변 기기에 표시되며 iPhone에서는 Mac으로 보일 수 있습니다.",
-            "번호를 입력하면 iPhone에 페어링 기록이 남을 수 있습니다. PC에서 승인하면 이 기기의 화면을 보고 조작할 수 있습니다.",
-            "처음 연결할 때 Apple 개발자 이미지를 내려받을 수 있습니다.",
+            "주변 기기에 이 PC가 최대 2분간 표시됩니다. 신뢰하는 네트워크에서만 시작하세요.",
+            "등록하면 이 PC에서 iPhone 화면을 보고 조작할 수 있습니다.",
         ]
         network = None
         if len(sources) > 1:
-            steps.append("iPhone과 같은 네트워크에 연결된 PC의 주소를 선택하세요.")
-            network = QComboBox()
+            steps.append("iPhone과 같은 네트워크의 PC 주소를 선택하세요.")
+            network = NetworkChoice()
             network.setAccessibleName(win.ui("PC의 네트워크 주소"))
             network.setPlaceholderText(win.ui("PC의 네트워크 주소"))
             network.addItems(sources)
             network.setCurrentIndex(-1)
             network.setMinimumHeight(36)
-        dialog = DeskDialog(win, "무선 등록", steps, extra=network, accept="등록 시작")
+        dialog = DeskDialog(
+            win,
+            "무선 등록",
+            steps,
+            extra=network,
+            accept="시작",
+            details=[
+                "iOS 27 이상과 개발자 모드가 필요합니다. 개발자 메뉴가 없으면 USB로 연결하세요.",
+                "iPhone에 이 PC가 Mac으로 표시될 수 있습니다.",
+                REVOKE_PAIRING,
+                "처음 연결할 때 Apple 개발자 이미지를 내려받을 수 있습니다.",
+            ],
+        )
         if network is not None:
             dialog.approve.setEnabled(False)
             network.currentIndexChanged.connect(lambda index: dialog.approve.setEnabled(index >= 0))
@@ -544,7 +564,7 @@ class PhonePicker(QWidget):
                 return
         finally:
             dialog.deleteLater()
-        win.status("loading", "무선 등록을 준비하고 있습니다.")
+        win.status("loading", "무선 등록 준비 중…")
         self.engine.change(True, "pair", address=source)
 
     def clear_pairing(self):
@@ -597,7 +617,7 @@ class PhonePicker(QWidget):
             self.chosen = digest
             self.cache_name(digest, name)
 
-    def confirm_device(self, title, message, mode):
+    def confirm_device(self, mode, title, paragraphs, *, details=()):
         phone = self.selected_phone()
         if self.win.state != "pause" or not phone or self.confirming or self.win.closing:
             return
@@ -607,9 +627,11 @@ class PhonePicker(QWidget):
         dialog = DeskDialog(
             self.win,
             title,
-            self.win.ui(message).split("\n\n"),
+            paragraphs,
             device=device,
-            accept={"register": "Wi-Fi 등록", "allow": "기기 추가", "forget": "목록에서 빼기"}[mode],
+            details=details,
+            accept={"register": "등록", "allow": "추가", "forget": "제거"}[mode],
+            destructive=mode == "forget",
         )
         approved = self._confirm(dialog)
         dialog.deleteLater()
@@ -626,7 +648,7 @@ class PhonePicker(QWidget):
         self.win.settings.remove("phones/" + phone.digest)
         self.win.settings.sync()
         self.phones.clear()
-        self.notice = "Wi-Fi 목록에서 뺐습니다. PC의 페어링 권한은 iPhone에 남아 있습니다."
+        self.notice = "목록에서 뺐습니다. 페어링은 유지됩니다."
         self.show_hint(self.notice)
         self.connection_choices()
         self.rescan_after_change()
@@ -646,8 +668,8 @@ class PhonePicker(QWidget):
             return
         saved = wifi_address.read(phone.digest)
         paragraphs = [
-            "iPhone의 설정 → Wi-Fi에서 연결된 네트워크 옆 ⓘ를 누르고 IPv4 주소를 확인하세요.",
-            "등록한 iPhone이 응답하면 이 PC에 주소를 저장합니다. 화면 공유는 시작하지 않습니다.",
+            "iPhone 설정 → Wi-Fi → ⓘ에서 IPv4 주소를 확인하세요.",
+            "등록한 iPhone이 응답하면 주소만 저장합니다.",
         ]
         if saved:
             paragraphs.append("저장한 주소를 지우려면 입력란을 비우세요.")
@@ -658,7 +680,7 @@ class PhonePicker(QWidget):
             device=self.phones.selected_name(),
             address=saved or (phone.ip if wifi_address.private_address(phone.ip) else ""),
             saved=bool(saved),
-            accept="확인 후 저장",
+            accept="저장",
         )
         approved = self._confirm(dialog)
         value = dialog.address.text().strip()
@@ -673,24 +695,30 @@ class PhonePicker(QWidget):
             or (not value and not saved)
         ):
             return
-        self.win.status("loading", "IP 주소를 확인하고 있습니다.")
+        self.win.status("loading", "IP 주소 확인 중…")
         self.engine.change(True, "address", phone.digest, address=value)
 
     def forget_wifi(self):
         self.confirm_device(
-            "Wi-Fi 목록에서 빼기",
-            "이 앱에서 선택한 iPhone을 무선으로 찾지 않게 할까요? USB 연결은 계속 사용할 수 있습니다.\n\n"
-            "이 PC의 페어링 권한은 남습니다. 권한까지 해제하려면 iPhone의 설정 → 개인정보 보호 및 보안 → 안전 점검을 여세요.",
             "forget",
+            "Wi-Fi 목록에서 빼기",
+            [
+                "이 iPhone을 Wi-Fi 목록에서 제거할까요?",
+                "저장한 이름과 주소가 삭제됩니다. 페어링과 USB 연결은 유지됩니다.",
+            ],
+            details=[REVOKE_PAIRING],
         )
 
     def usb_action(self):
         phone = self.selected_phone()
         if self.win.state == "pause" and phone and not phone.allowed:
             self.confirm_device(
-                "iPhone 추가",
-                "선택한 iPhone을 이 PC의 허용 목록에 추가할까요?\n\n기존 기기는 그대로 유지됩니다. Wi-Fi는 따로 등록해야 합니다.",
                 "allow",
+                "iPhone 추가",
+                [
+                    "이 PC에서 이 iPhone에 연결하도록 허용할까요?",
+                    "기존 기기는 유지됩니다. Wi-Fi는 따로 등록하세요.",
+                ],
             )
         else:
             self.win.toggle("usb")
@@ -704,12 +732,13 @@ class PhonePicker(QWidget):
 
     def register_wifi(self):
         self.confirm_device(
-            "Wi-Fi 등록",
-            "이 iPhone을 Wi-Fi로 연결할 수 있도록 등록할까요?\n\n"
-            "케이블을 빼도 이 PC에 무선 페어링 권한이 남습니다. 같은 네트워크에서 "
-            "Wi-Fi 연결을 누르면 화면을 보고 조작할 수 있습니다. 개발자 모드가 필요합니다.\n\n"
-            "페어링 해제는 iPhone의 설정 → 개인정보 보호 및 보안 → 안전 점검에서 할 수 있습니다.",
             "register",
+            "Wi-Fi 등록",
+            [
+                "USB를 빼도 이 PC의 페어링 권한은 유지됩니다.",
+                "같은 네트워크에서 연결하면 iPhone 화면을 보고 조작할 수 있습니다.",
+            ],
+            details=["Wi-Fi 연결에도 개발자 모드가 필요합니다.", REVOKE_PAIRING],
         )
 
     def inspect_sessions(self):

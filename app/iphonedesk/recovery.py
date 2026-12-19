@@ -10,9 +10,9 @@ from iphonedesk.device.link import TRANSPORT_ERRORS, LinkLost, NotReady, owned_s
 from iphonedesk.media.session import native_png
 
 RETRY_DELAYS = (1, 2, 4, 8, 12)
-RETRYING = "같은 iPhone에 다시 연결하고 있습니다. 취소하면 재시도를 멈춥니다."
+RETRYING = "같은 iPhone에 재연결 중…"
 DISCONNECTED = "iPhone 연결이 끊겼습니다."
-MEDIA_WAIT = "영상을 기다리고 있습니다. 입력을 일시 중지했습니다."
+MEDIA_WAIT = "영상 대기 중 · 입력 일시 중지"
 STILL_VIEW = "대체 화면 · 입력 일시 중지"
 
 

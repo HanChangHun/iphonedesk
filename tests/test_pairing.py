@@ -13,10 +13,11 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from pymobiledevice3 import bonjour, pair_records
 from pymobiledevice3.remote import tunnel_service
-from PySide6.QtWidgets import QComboBox, QDialog
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QDialog, QLabel, QPushButton
 
 from iphonedesk import connection
-from iphonedesk.device import link, pairing, wifi_address, wireless
+from iphonedesk.device import link, pairing, probe, wifi_address, wireless
 from iphonedesk.diagnostics import Scan
 from iphonedesk.engine import Engine, status_for
 from iphonedesk.ui.widgets import DeskDialog
@@ -212,6 +213,141 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(engine.retry, 0)
         self.assertFalse(list(self.directory.iterdir()))
 
+    async def test_interruption_restores_only_additions_and_never_deletes_an_existing_pairing(self):
+        link.remember(link.TARGET, OTHER)
+        link.remember(wireless.WIFI_TARGET, OTHER, wifi=True)
+        later = link.device_hash("another phone registered later")
+        # Simulate a process exit after both selectors were written, before commit.
+        original = self.host.pair_record_path
+        original.write_bytes(b"library-owned record")
+        pairing._begin_registration(DIGEST, {OTHER})
+        journal = wireless.WIFI_TARGET.with_suffix(".pending")
+        pending = journal.read_text(encoding="ascii")
+        self.assertIn(DIGEST, pending)
+        self.assertNotIn(SERIAL, pending)
+        self.assertNotIn("Example", pending)
+        link.write_hashes(wireless.WIFI_TARGET, {OTHER, DIGEST, later}, wifi=True)
+        link.write_hashes(link.TARGET, {OTHER, DIGEST, later})
+        self.assertTrue(pairing.recover_interrupted())
+        self.assertEqual(link.allowed_phones(), {OTHER, later})
+        self.assertEqual(wireless.registered_phones(), {OTHER, later})
+        self.assertEqual(original.read_bytes(), b"library-owned record")
+        self.assertFalse(journal.exists())
+        self.assertFalse(pairing.recover_interrupted())
+
+    async def test_partial_registration_preserves_prior_approval_and_recovery_is_repeatable(self):
+        link.remember(link.TARGET, DIGEST)
+        link.remember(wireless.WIFI_TARGET, OTHER, wifi=True)
+        pairing._begin_registration(DIGEST, {DIGEST})
+        link.remember(wireless.WIFI_TARGET, DIGEST, wifi=True)
+        with (
+            patch.object(link, "write_hashes", side_effect=PermissionError),
+            self.assertRaises(link.NotReady),
+        ):
+            pairing.recover_interrupted()
+        self.assertTrue(pairing.recover_interrupted())
+        self.assertEqual(link.allowed_phones(), {DIGEST})
+        self.assertEqual(link.read_hashes(wireless.WIFI_TARGET, wifi=True), {OTHER})
+        # An existing Wi-Fi selector must not be removed when only USB authorization was new.
+        pairing._begin_registration(OTHER, {DIGEST})
+        link.remember(link.TARGET, OTHER)
+        self.assertTrue(pairing.recover_interrupted())
+        self.assertEqual(link.allowed_phones(), {DIGEST})
+        self.assertEqual(link.read_hashes(wireless.WIFI_TARGET, wifi=True), {OTHER})
+
+    async def test_restart_recovers_before_discovery_and_reports_the_interruption(self):
+        link.remember(link.TARGET, OTHER)
+        pairing._begin_registration(DIGEST, {OTHER})
+        link.remember(wireless.WIFI_TARGET, DIGEST, wifi=True)
+        link.remember(link.TARGET, DIGEST)
+        engine = Engine()
+        statuses = []
+        engine.status.connect(lambda *args: statuses.append(args))
+        with patch.object(engine, "_wait_for_change") as wait:
+            await engine._wait_at_picker(engine.generation)
+        wait.assert_awaited_once_with(engine.generation)
+        self.assertEqual(statuses, [(engine.generation, "pause", pairing.INTERRUPTED)])
+        self.assertEqual(link.allowed_phones(), {OTHER})
+        self.assertFalse(wireless.registered_phones())
+        pairing.require_ready()
+
+    async def test_missing_required_usb_list_cannot_be_treated_as_an_open_profile_on_restart(self):
+        for allowed in ({OTHER}, {DIGEST}):
+            with self.subTest(already_allowed=DIGEST in allowed):
+                link.write_hashes(link.TARGET, allowed)
+                pairing._begin_registration(DIGEST, allowed)
+                link.TARGET.unlink()
+                engine = Engine()
+                with patch.object(engine, "_wait_for_change"):
+                    await engine._wait_at_picker(engine.generation)
+                self.assertEqual(engine.reason, pairing.RECOVERY_FAILED)
+                with self.assertRaises(link.NotReady):
+                    pairing.require_ready()
+                link.write_hashes(link.TARGET, allowed)
+                self.assertTrue(pairing.recover_interrupted())
+                self.assertEqual(link.allowed_phones(), allowed)
+
+    async def test_recovery_does_not_replace_a_newer_selection_or_require_a_new_usb_list(self):
+        pairing._begin_registration(DIGEST, None)
+        engine = Engine()
+        recover = pairing.recover_interrupted
+
+        def select_during_recovery():
+            engine.change(True, "usb", OTHER)
+            return recover()
+
+        with patch.object(pairing, "recover_interrupted", side_effect=select_during_recovery):
+            await engine._wait_at_picker(engine.generation)
+        self.assertEqual(engine.target, OTHER)
+        self.assertEqual(engine.reason, "")
+        self.assertIsNone(link.allowed_phones())
+        pairing.require_ready()
+
+    async def test_unreadable_or_active_registration_prevents_new_grants_and_discovery(self):
+        journal = wireless.WIFI_TARGET.with_suffix(".pending")
+        journal.write_bytes(b"invalid")
+        with self.assertRaises(link.NotReady):
+            pairing.recover_interrupted()
+        with self.assertRaises(link.NotReady):
+            await self.register()
+        self.receive.assert_not_called()
+        self.assertEqual(journal.read_bytes(), b"invalid")
+        self.assertFalse(self.host.pair_record_path.exists())
+        engine = Engine()
+        engine.change(True, "usb", OTHER)
+        with patch.object(wireless, "discover") as discover, patch.object(connection, "find_phone") as find:
+            await engine.scan(engine.generation)
+            with self.assertRaises(link.NotReady):
+                await engine.session(engine.generation)
+        discover.assert_not_called()
+        find.assert_not_called()
+
+    async def test_standalone_status_check_waits_for_the_app_to_recover_a_registration(self):
+        pairing._begin_registration(DIGEST, None)
+        with patch.object(probe, "find_phone") as usb, patch.object(wireless, "connect") as wifi:
+            for use_wifi in (False, True):
+                with self.assertRaises(link.NotReady):
+                    await probe.probe(use_wifi)
+            usb.assert_not_called()
+            wifi.assert_not_called()
+        self.assertTrue(pairing.recover_interrupted())
+
+    async def test_recovery_never_races_a_live_writer_or_leaves_a_marker_after_success(self):
+        seen = []
+
+        def check():
+            if wireless.WIFI_TARGET.exists():
+                with self.assertRaises(link.NotReady):
+                    pairing.recover_interrupted()
+                seen.append(True)
+
+        self.check.side_effect = check
+        await self.register()
+        self.assertTrue(seen)
+        self.assertFalse(pairing.recover_interrupted())
+        self.assertEqual(wireless.registered_phones(), {DIGEST})
+        self.assertFalse(list(self.directory.glob("*.pending*")))
+
     async def test_write_failure_restores_previous_records_and_does_not_expand_access(self):
         link.remember(link.TARGET, OTHER)
         link.remember(wireless.WIFI_TARGET, OTHER, wifi=True)
@@ -345,6 +481,49 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
         self.server.wait_closed.assert_awaited_once()
         self.notify.assert_called_once()
 
+    async def test_mdns_joins_one_adapter_and_drops_other_interfaces_responses_and_overflow(self):
+        queue = asyncio.Queue(maxsize=1)
+        loop = asyncio.get_running_loop()
+        sock, transport = Mock(), Mock()
+        self.routes[ipaddress.ip_address("10.0.0.1")] = ipaddress.ip_network("10.0.0.0/24")
+        with (
+            patch.object(pairing.socket, "socket", return_value=sock),
+            patch.object(loop, "create_datagram_endpoint", return_value=(transport, None)) as endpoint,
+        ):
+            self.assertEqual(await pairing._bind_queries(queue, SOURCE), (transport, sock))
+            protocol = endpoint.await_args.args[0]()
+        memberships = [
+            c.args[2] for c in sock.setsockopt.call_args_list if c.args[1] == socket.IP_ADD_MEMBERSHIP
+        ]
+        self.assertEqual(memberships, [socket.inet_aton(bonjour.MDNS_MCAST_V4) + socket.inet_aton(SOURCE)])
+        peer = ("192.168.1.20", bonjour.MDNS_PORT)
+        question = bytes(12)
+        with patch.object(wifi_address, "local_source", side_effect=["10.0.0.1", None, SOURCE]) as route:
+            protocol.datagram_received(question, ("10.0.0.2", peer[1]))
+            protocol.datagram_received(question, ("192.168.2.1", peer[1]))
+            protocol.datagram_received(b"short", peer)
+            protocol.datagram_received(bytes(9001), peer)
+            protocol.datagram_received(bytes([0, 0, 128]) + bytes(9), peer)
+            self.assertTrue(queue.empty())
+            protocol.datagram_received(question, peer)
+            protocol.datagram_received(question, peer)
+        self.assertEqual(route.call_count, 3)
+        self.assertEqual(queue.get_nowait(), (question, peer))
+        self.assertTrue(queue.empty())
+
+    async def test_multicast_binding_never_falls_back_to_the_default_network(self):
+        queue = asyncio.Queue(maxsize=1)
+        with patch.object(pairing.socket, "socket") as create:
+            with self.assertRaises(OSError):
+                await pairing._bind_queries(queue, "10.20.30.40")
+            create.assert_not_called()
+            sock = create.return_value
+            sock.setsockopt.side_effect = [None, OSError("membership unavailable")]
+            with self.assertRaises(OSError):
+                await pairing._bind_queries(queue, SOURCE)
+            sock.close.assert_called_once()
+            sock.sendto.assert_not_called()
+
     async def test_cancel_during_announcement_stops_multicast_and_uses_only_selected_address(self):
         protocol = Mock(send_errors=[])
         sock = Mock(family=socket.AF_INET)
@@ -360,12 +539,14 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
             info.mdns_txt_records(),
             addresses=[(socket.AF_INET, SOURCE)],
         )
-        with patch.object(bonjour, "_bind_ipv4", return_value=(transport, sock)):
+        with patch.object(pairing, "_bind_queries", return_value=(transport, sock)) as bind:
             task = asyncio.create_task(service.__aenter__())
             await asyncio.wait_for(sent.wait(), 2)
             task.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await task
+        self.assertEqual(bind.await_args.args[1], SOURCE)
+        self.assertGreater(bind.await_args.args[0].maxsize, 0)
         transport.close.assert_called_once()
         self.assertEqual(sock.sendto.call_count, 2)
         sock.setsockopt.assert_called_with(
@@ -639,7 +820,22 @@ class PairingWindowTests(WindowTestCase):
         self.sources.return_value = []
         self.picker.start_pairing()
         self.assertEqual(self.picker.description.text(), pairing.NO_LAN)
+        self.assertTrue(self.picker.find_btn.property("primary"))
+        self.assertFalse(self.picker.pair_btn.property("primary"))
+        self.assertTrue(self.picker.pair_btn.isEnabled() and self.picker.pair_btn.isVisible())
+        self.assertIn(self.picker.find_btn.text(), self.picker.intro.steps[-1].text())
+        self.picker.show_phones(0, [], "")
+        self.assertTrue(self.picker.pair_btn.property("primary"))
+        self.assertIn(self.picker.pair_btn.text(), self.picker.intro.steps[-1].text())
         self.assertFalse(self.engine.enabled)
+
+    def test_registration_recovery_notice_survives_an_offline_discovery_result(self):
+        phone = wireless.Phone(OTHER, "Office", wifi=True)
+        for notice in (pairing.INTERRUPTED, pairing.RECOVERY_FAILED):
+            self.picker.notice = notice
+            self.picker.show_phones(0, [phone], wireless.OFFLINE)
+            self.assertEqual(self.picker.description.text(), notice)
+            self.assertFalse(self.engine.enabled)
 
     def test_multiple_adapters_require_an_explicit_source(self):
         self.sources.return_value = [SOURCE, "10.1.2.3"]
@@ -656,6 +852,40 @@ class PairingWindowTests(WindowTestCase):
             self.picker.start_pairing()
         self.assertEqual(self.engine.address, "10.1.2.3")
         self.assertTrue(self.engine.enabled)
+
+    def test_details_do_not_hide_pairing_risks_or_choose_an_adapter(self):
+        self.sources.return_value = [SOURCE, "10.1.2.3"]
+
+        def review(dialog):
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+            dialog.show()
+            self.app.processEvents()
+            choices = dialog.findChild(QComboBox)
+            toggle = dialog.findChild(QPushButton, "detailsToggle")
+            labels = dialog.findChildren(QLabel, "description")
+            summary = " ".join(label.text() for label in labels if label.isVisible())
+            ko = self.window.ui.code == "ko"
+            for phrase in ("2분", "신뢰", "조작") if ko else ("2 minutes", "trusted", "control"):
+                self.assertIn(phrase, summary)
+            toggle.click()
+            self.app.processEvents()
+            self.assertIn("iOS 27", " ".join(label.text() for label in labels if label.isVisible()))
+            self.assertFalse(dialog.approve.isEnabled())
+            self.assertEqual(choices.currentIndex(), -1)
+            choices.setCurrentIndex(1)
+            toggle.click()
+            self.assertEqual(choices.currentIndex(), 1)
+            self.assertTrue(dialog.approve.isEnabled())
+            self.assertFalse(dialog.approve.isDefault())
+            dialog.reject()
+            return dialog.result()
+
+        with patch.object(DeskDialog, "exec", review):
+            for language in ("ko", "en"):
+                self.window.set_language(language)
+                self.picker.start_pairing()
+                self.assertFalse(self.engine.enabled)
+                self.assertEqual(self.engine.generation, 0)
 
     def test_lock_while_reviewing_network_consent_cancels_the_request(self):
         def revoke(dialog):

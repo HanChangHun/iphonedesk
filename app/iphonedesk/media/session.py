@@ -10,8 +10,8 @@ from iphonedesk.media.capture import BUSY, PNG_FAILED, PNG_SAVED, Capture
 from iphonedesk.media.diagnostics import Meter, clock_ms
 from iphonedesk.media.movie import Sample, save_png
 
-UNAVAILABLE = "잠금이 해제된 앱에서 새 화면을 받은 뒤 다시 시도하세요."
-STOPPED = "화면 상태가 바뀌어 녹화와 재생을 중지하고 미저장 버퍼를 비웠습니다."
+UNAVAILABLE = "잠금을 풀고 새 화면이 보이면 다시 시도하세요."
+STOPPED = "녹화와 오디오를 멈추고 미저장 기록을 지웠습니다."
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,9 +213,7 @@ class MediaSession:
             self.screenshot.cancel()
         if active and not self.closed:
             self.message(
-                "영상이 멈추기 전의 기록만 남았습니다. F9로 저장하세요."
-                if "replay" in self.captures
-                else STOPPED
+                "영상이 멈추기 전까지의 화면은 F9로 저장하세요." if "replay" in self.captures else STOPPED
             )
 
     async def close(self):

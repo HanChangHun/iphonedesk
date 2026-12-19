@@ -127,7 +127,7 @@ def write_hashes(path, pins, *, wifi=False):
         pending.write_text(payload, encoding="ascii")
         pending.replace(path)
     except OSError:
-        raise NotReady("기기 설정을 저장하지 못했습니다. 폴더의 쓰기 권한을 확인해 주세요.") from None
+        raise NotReady("설정을 저장할 수 없습니다. 폴더 쓰기 권한을 확인하세요.") from None
 
 
 def remember(path, digest, *, wifi=False):
@@ -184,7 +184,7 @@ def supported_version(value):
             "iOS 버전을 확인하지 못했습니다. iPhone을 다시 연결하세요.", code=Code.VERSION
         ) from None
     if major < 27:
-        raise NotReady("이 화면 공유 방식은 iOS 27 이상에서 사용할 수 있습니다.", code=Code.UNSUPPORTED)
+        raise NotReady("화면 공유에는 iOS 27 이상이 필요합니다.", code=Code.UNSUPPORTED)
     return str(value)
 
 
@@ -203,11 +203,13 @@ def pairing_issue(error):
 
 def verify_usb(ld, serial):
     if ld.paired is False:
+        # Lockdown can return False after the phone rejects a saved host record.
+        # In that case there may be no new trust dialog for the user to accept.
+        if getattr(ld, "pair_record", None) is not None:
+            raise NotReady("USB 페어링 오류입니다. Apple 기기 앱에서 연결을 확인하세요.", code=Code.PAIRING)
         raise NotReady("iPhone에서 이 컴퓨터를 신뢰해 주세요.", code=Code.TRUST)
     if not ld.paired or not ld.udid or not ld.product_type:
-        raise NotReady(
-            "USB 기기 정보를 읽지 못했습니다. Apple 기기 앱에서 연결을 확인하세요.", code=Code.USB_READ
-        )
+        raise NotReady("USB 정보를 읽지 못했습니다. Apple 기기 앱을 확인하세요.", code=Code.USB_READ)
     if ld.udid != serial:
         raise NotReady("USB 기기가 바뀌었습니다. 다시 연결하고 새로고침하세요.", code=Code.IDENTITY)
     if not str(ld.product_type or "").startswith("iPhone"):
@@ -511,7 +513,7 @@ class Mirror:
                 raise NotReady("기존 화면 공유 상태를 확인할 수 없습니다.")
             if sessions:
                 if self.previous_stream and owned_sessions(sessions, *self.previous_stream):
-                    raise LinkLost("이전 공유가 끝나기를 기다리고 있습니다.")
+                    raise LinkLost("이전 공유가 끝난 뒤 다시 연결하세요.")
                 raise NotReady("다른 화면 공유 세션을 종료해 주세요.")
         self.ensure_session()
         await s._resolve_display()
@@ -713,7 +715,7 @@ class Mirror:
         head = await pb.get(data_policy=POLICY_ALL_PROMISED)
         possible = head.get("pasteboard", {}).get("items", [])
         if any("public.rtf" in i.get("types", []) or len(i.get("types", [])) > 8 for i in possible):
-            raise NotReady("기존 서식은 복원하기 어렵습니다. PC에서 복사한 뒤 Ctrl+V로 붙여넣으세요.")
+            raise NotReady("서식을 복원할 수 없습니다. PC에서 복사한 뒤 Ctrl+V를 누르세요.")
         self.ensure_current()
         original = await pb.get()
         revision = clip_revision(head)
@@ -725,7 +727,7 @@ class Mirror:
             for item in previous
             for uti in item.get("types", [])
         ):
-            raise NotReady("기존 iPhone 클립보드를 보존할 수 없습니다. PC에서 복사한 뒤 Ctrl+V를 쓰세요.")
+            raise NotReady("클립보드를 보존할 수 없습니다. PC에서 복사한 뒤 Ctrl+V를 누르세요.")
         return previous
 
     async def transfer(self, payload, *, paste=True, restore=False, typing=False):

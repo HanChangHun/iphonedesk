@@ -61,12 +61,29 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await wireless.usb_listing(), ({"a": "My iPhone"}, None))
             client.assert_awaited_once_with(serial="alpha", connection_type="USB", autopair=False)
             ld.paired = False
+            ld.pair_record = None
             self.assertEqual(await wireless.usb_listing(), ({}, Code.TRUST))
             ld.paired = True
             ld.udid = "different"
             self.assertEqual(await wireless.usb_listing(), ({}, Code.IDENTITY))
             ld.udid, ld.product_type = "alpha", "iPad17,1"
             self.assertEqual(await wireless.usb_listing(), ({}, Code.DEVICE_TYPE))
+
+    async def test_rejected_usb_record_does_not_repeat_the_trust_prompt(self):
+        with (
+            patch.object(wireless, "usb_devices", return_value={"a": "alpha"}),
+            patch.object(wireless, "create_using_usbmux") as client,
+            patch.object(wireless, "remember") as save,
+        ):
+            ld = client.return_value.__aenter__.return_value
+            ld.paired, ld.pair_record = False, {"HostID": "test-host"}
+            self.assertEqual(await wireless.usb_listing(), ({}, Code.PAIRING))
+            client.assert_awaited_once_with(serial="alpha", connection_type="USB", autopair=False)
+            # A later refresh must validate again and recover without changing a saved selection.
+            ld.paired, ld.udid, ld.product_type = True, "alpha", "iPhone17,1"
+            ld.all_values = {"DeviceName": "Example phone"}
+            self.assertEqual(await wireless.usb_listing(), ({"a": "Example phone"}, None))
+            save.assert_not_called()
 
     async def test_add_trusted_usb_requires_live_check_and_keeps_old_pins(self):
         first = device_hash("one")

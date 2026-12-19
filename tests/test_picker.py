@@ -1,15 +1,18 @@
 """Offline checks for the device picker, connection choices and view-only mode."""
 
 import unittest
+import warnings
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QScrollArea
 
 from iphonedesk import engine
 from iphonedesk.device import link, wireless
 from iphonedesk.device.link import device_hash
+from iphonedesk.diagnostics import Code
 from iphonedesk.engine import Engine
 from iphonedesk.ui import picker as desk_picker
 from iphonedesk.ui import window as desk
@@ -17,6 +20,50 @@ from iphonedesk.ui.keyboard import CTRL, SHIFT, K
 from iphonedesk.ui.screen import LEFT, MIDDLE, RIGHT
 from iphonedesk.ui.window import Window
 from tests.fixtures import InputWindowTestCase, WindowTestCase, video_frame
+
+
+class FirstWindowTests(WindowTestCase):
+    def setUp(self):
+        super().setUp()
+        screen = Mock()
+        screen.availableGeometry.return_value = QRect(0, 0, 1920, 1032)
+        self.enterContext(patch.object(desk.QApplication, "primaryScreen", return_value=screen))
+        self.open_window()
+        self.enterContext(patch.object(self.window, "screen", return_value=screen))
+
+    def connect(self):
+        self.engine.running = self.engine.enabled = True
+        self.window.status("live", "USB")
+        self.app.processEvents()
+
+    def test_only_the_first_live_session_expands_an_untouched_picker(self):
+        win = self.window
+        self.assertEqual(win.size(), QSize(374, 496))
+        win.status("loading", "USB")
+        self.assertEqual(win.size(), QSize(374, 496))
+        self.connect()
+        self.assertEqual(win.size(), QSize(374, 897))
+        win.resize(342, 580)
+        win.status("pause", engine.READY)
+        self.connect()
+        self.assertEqual(win.size(), QSize(342, 580))
+
+    def test_saved_and_manually_placed_windows_keep_their_geometry(self):
+        win = self.window
+        win.resize(352, 542)
+        win.move(30, 30)
+        placed = win.geometry()
+        saved = win.saveGeometry()
+        self.connect()
+        self.assertEqual(win.geometry(), placed)
+        self.settings.contains.return_value = True
+        self.settings.value.return_value = saved
+        win.resize(420, 610)
+        win._restore_geometry()
+        self.assertEqual(win.size(), placed.size())
+        restored = win.geometry()
+        self.connect()
+        self.assertEqual(win.geometry(), restored)
 
 
 class PickerTests(InputWindowTestCase):
@@ -35,6 +82,42 @@ class PickerTests(InputWindowTestCase):
             self.assertEqual(self.window.picker.selected_phone(), phone)
         finally:
             phones.blockSignals(False)
+
+    def test_tab_visibly_focuses_the_selected_phone_without_connecting(self):
+        picker = self.window.picker
+        phone = wireless.Phone(device_hash("phone"), "Phone", True, False)
+        picker.show_phones(0, [phone], "")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            self.app.setActiveWindow(self.window)
+        picker.scan_btn.setFocus()
+        self.app.processEvents()
+        before = picker.phones.viewport().grab().toImage()
+        QTest.keyClick(picker.scan_btn, K.Key_Tab)
+        self.app.processEvents()
+        self.assertTrue(picker.phones.hasFocus())
+        self.assertNotEqual(before, picker.phones.viewport().grab().toImage())
+        self.assertEqual(picker.selected_phone(), phone)
+        self.assertFalse(self.engine.enabled)
+
+    def test_trust_prompt_highlights_usb_and_fits_the_smallest_window(self):
+        self.window.resize(322, 442)
+        picker = self.window.picker
+        for lang in ("ko", "en"):
+            self.window.set_language(lang)
+            picker.show_phones(0, [], wireless.USB_HINTS[Code.TRUST])
+            self.app.processEvents()
+            self.assertTrue(picker.find_btn.property("primary"))
+            self.assertIn(picker.find_btn.text(), picker.intro.steps[-1].text())
+            self.assertIn("F5", picker.description.text())
+            for label in (*picker.intro.steps, picker.intro.usb_help, picker.description):
+                self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+            self.assertTrue(
+                self.window.rect().contains(
+                    picker.find_btn.mapTo(self.window, picker.find_btn.rect().bottomRight())
+                )
+            )
+            self.assertFalse(self.engine.enabled)
 
     def test_first_use_offers_explicit_wireless_setup_and_a_separate_usb_refresh(self):
         with patch.object(wireless, "registered", return_value=False):
@@ -157,6 +240,76 @@ class PickerTests(InputWindowTestCase):
         QTest.mouseClick(dlg.approve, LEFT)
         self.assertEqual(dlg.result(), QDialog.DialogCode.Accepted)
         dlg.deleteLater()
+
+    def test_details_scroll_without_moving_decisions_off_a_short_screen(self):
+        screen = Mock()
+        bounds = QRect(0, 0, 342, 442)
+        screen.availableGeometry.return_value = bounds
+        with (
+            patch.object(self.window, "screen", return_value=screen),
+            patch.object(desk.DeskDialog, "screen", return_value=screen),
+        ):
+            for lang in ("ko", "en"):
+                self.window.set_language(lang)
+                dialog = desk.DeskDialog(
+                    self.window,
+                    "사용 통계 공유",
+                    ["Summary"],
+                    details=["More information"] * 15,
+                    accept="동의함",
+                    decline="동의 안함",
+                )
+                self.addCleanup(dialog.deleteLater)
+                dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dialog.move(10, bounds.height() - dialog.height())
+                dialog.show()
+                self.app.processEvents()
+                toggle = dialog.findChild(desk.QPushButton, "detailsToggle")
+                area = dialog.findChild(QScrollArea)
+                self.assertEqual(area.verticalScrollBar().maximum(), 0)
+                toggle.click()
+                self.app.processEvents()
+                self.assertGreater(area.verticalScrollBar().maximum(), 0)
+                self.assertTrue(bounds.contains(dialog.geometry()))
+                for button in (
+                    dialog.approve,
+                    next(b for b in dialog.findChildren(desk.QPushButton) if b.isDefault()),
+                ):
+                    self.assertTrue(dialog.rect().contains(button.mapTo(dialog, button.rect().bottomRight())))
+                    self.assertLessEqual(button.sizeHint().width(), button.width())
+                QTest.keyClick(dialog, K.Key_Return)
+                self.assertFalse(dialog.isVisible())
+                self.assertEqual(dialog.result(), desk.QDialog.DialogCode.Rejected)
+
+    def test_enter_on_the_disclosure_only_toggles_details(self):
+        dialog = desk.DeskDialog(
+            self.window,
+            "사용 통계 공유",
+            ["Summary"],
+            details=["Details"],
+            accept="동의함",
+            decline="동의 안함",
+        )
+        self.addCleanup(dialog.deleteLater)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            self.app.setActiveWindow(dialog)
+        toggle = dialog.findChild(desk.QPushButton, "detailsToggle")
+        decline = next(b for b in dialog.findChildren(desk.QPushButton) if b.isDefault())
+        self.assertEqual(decline.text(), "동의 안함")
+        toggle.setFocus(Qt.FocusReason.TabFocusReason)
+        for key, expanded in [(K.Key_Return, True), (K.Key_Enter, False)]:
+            QTest.keyClick(toggle, key)
+            self.app.processEvents()
+            self.assertTrue(dialog.isVisible())
+            self.assertEqual(toggle.isChecked(), expanded)
+            self.assertFalse(dialog.approve.isDefault())
+        decline.setFocus(Qt.FocusReason.TabFocusReason)
+        QTest.keyClick(decline, K.Key_Return)
+        self.assertFalse(dialog.isVisible())
+        self.assertEqual(dialog.result(), desk.QDialog.DialogCode.Rejected)
 
     def test_picker_shows_cached_name_and_only_current_ip(self):
         from unittest.mock import MagicMock

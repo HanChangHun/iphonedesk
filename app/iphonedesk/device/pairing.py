@@ -5,13 +5,16 @@ import contextlib
 import os
 import re
 import socket
+from collections import deque
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from pymobiledevice3 import bonjour
 from pymobiledevice3.exceptions import PyMobileDevice3Exception
 from pymobiledevice3.remote.tunnel_service import PairableHost, PairableHostInfo
+from PySide6.QtCore import QIODevice, QLockFile, QSaveFile
 
 from iphonedesk.device import link, wifi_address, wireless
 from iphonedesk.device.link import NotReady
@@ -19,13 +22,120 @@ from iphonedesk.diagnostics import Code
 
 PAIR_TIMEOUT = 120
 REVIEW_TIMEOUT = 60
-NO_LAN = "같은 공유기에 연결된 PC의 사설 IPv4 주소가 필요합니다. USB로도 등록할 수 있습니다."
-UNAVAILABLE = "무선 등록을 시작하지 못했습니다. PC 네트워크와 방화벽 설정을 확인하세요."
-TIMEOUT = "무선 등록 시간이 지났습니다. iPhone의 개발자 설정을 확인한 뒤 다시 시도하세요."
-FAILED = "무선 등록을 완료하지 못했습니다. iPhone에서 등록 상태를 확인하고 잠시 후 다시 시도하세요."
-NOT_IPHONE = "iPhone 기기 정보를 확인하지 못해 등록하지 않았습니다."
-EXISTS = "기존 페어링을 유지했습니다. iPhone에서 이번에 추가한 PC를 확인하고 기존 Wi-Fi 연결을 사용하거나 USB로 다시 등록하세요."
-SAVE_FAILED = "이 PC에 등록 정보를 저장하지 못했습니다. iPhone에서 페어링 상태를 확인하세요."
+NO_LAN = "무선 등록에 필요한 사설 IPv4 주소가 없습니다."
+UNAVAILABLE = "PC의 네트워크와 방화벽을 확인한 뒤 다시 등록하세요."
+TIMEOUT = "등록 시간이 지났습니다. 개발자 설정을 확인하고 다시 시도하세요."
+FAILED = "등록하지 못했습니다. iPhone에서 페어링 상태를 확인하세요."
+NOT_IPHONE = "기기 정보를 확인할 수 없어 등록하지 않았습니다."
+EXISTS = (
+    "기존 페어링을 유지했습니다. iPhone에서 새로 추가된 PC를 확인한 뒤 Wi-Fi로 연결하거나 USB로 재등록하세요."
+)
+SAVE_FAILED = "PC에 저장하지 못했습니다. iPhone에서 페어링을 확인하세요."
+INTERRUPTED = "무선 등록이 중단됐습니다. iPhone의 페어링을 확인한 뒤 USB로 다시 등록하세요."
+RECOVERY_FAILED = "무선 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요."
+
+
+def _pending():
+    return wireless.WIFI_TARGET.with_suffix(".pending")
+
+
+def require_ready():
+    """Never use a profile with an incomplete or unreadable registration."""
+    try:
+        _pending().lstat()
+    except FileNotFoundError:
+        return
+    except OSError:
+        pass
+    raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
+
+
+@contextlib.contextmanager
+def _registration_lock():
+    _pending().parent.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(_pending()) + ".lock")
+    lock.setStaleLockTime(0)  # Never take over a live writer just because disk I/O is slow.
+    if not lock.tryLock(0):
+        raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
+    try:
+        yield
+    finally:
+        lock.unlock()
+
+
+def _begin_registration(digest, allowed):
+    """Persist only the existing device hash and which app permissions would be new."""
+    require_ready()
+    path = wireless.WIFI_TARGET
+    wifi = link.read_hashes(path, wifi=True) if path.exists() else set()
+    add_wifi = digest not in wifi
+    # A missing USB list must never turn a previously restricted profile into an open one.
+    pin = "-" if allowed is None else str(int(digest not in allowed))
+    data = f"{digest} {int(add_wifi)}{pin}".encode("ascii")
+    marker = QSaveFile(str(_pending()))
+    if not marker.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise NotReady(SAVE_FAILED, code=Code.PAIRING)
+    if marker.write(data) != len(data) or not marker.commit():
+        raise NotReady(SAVE_FAILED, code=Code.PAIRING)
+
+
+def _restore_permissions():
+    # Only subtract this request's additions. Never delete library records, follow a stored
+    # path, restore an entire old list, or turn a required USB list into unrestricted mode.
+    marker = _pending()
+    if not S_ISREG(marker.lstat().st_mode):
+        raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
+    with marker.open("rb") as data:
+        match = re.fullmatch(rb"([0-9a-f]{64}) ([01])([01-])", data.read(68))
+    if not match:
+        raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
+    digest = match[1].decode("ascii")
+    for path, added, wifi in ((link.TARGET, match[3], False), (wireless.WIFI_TARGET, match[2], True)):
+        if added == b"-" or (wifi and added == b"0"):
+            continue
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            if wifi:  # Exited before the first Wi-Fi entry was written.
+                continue
+            raise
+        if not S_ISREG(mode):
+            raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
+        pins = link.read_hashes(path, wifi=wifi)
+        if added == b"1" and digest in pins:
+            link.write_hashes(path, pins - {digest}, wifi=wifi)
+    marker.unlink()
+
+
+def recover_interrupted():
+    """Run between requests, before discovery. A failed cleanup can safely be retried."""
+    try:
+        _pending().lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise NotReady(RECOVERY_FAILED, code=Code.PAIRING) from None
+    try:
+        with _registration_lock():
+            _restore_permissions()
+    except (OSError, NotReady):
+        raise NotReady(RECOVERY_FAILED, code=Code.PAIRING) from None
+    return True
+
+
+@contextlib.contextmanager
+def _registration(digest):
+    with _registration_lock():
+        allowed = link.allowed_phones()
+        _begin_registration(digest, allowed)
+        try:
+            yield allowed
+        except BaseException:
+            # The in-process rollback has already run. Keep the marker if cleanup failed.
+            _restore_permissions()
+            raise
+        else:
+            _pending().unlink()
 
 
 def sources():
@@ -33,12 +143,52 @@ def sources():
     return sorted(str(ip) for ip in wireless.lan_interfaces() if wifi_address.private_address(str(ip)))
 
 
+class _LocalQueries(asyncio.DatagramProtocol):
+    """Deliver only questions routed through the interface the user picked."""
+
+    def __init__(self, queue, source, routes):
+        self.queue = queue
+        self.source = source
+        self.routes = routes
+        self.send_errors = deque(maxlen=1)
+
+    def error_received(self, exc):
+        self.send_errors.append(exc)
+
+    def datagram_received(self, data, addr):
+        if self.queue.full() or not 12 <= len(data) <= 9000 or data[2] & 0x80:
+            return
+        if wifi_address.local_source(addr[0], self.routes) == self.source:
+            self.queue.put_nowait((data, addr))
+
+
+async def _bind_queries(queue, source):
+    # A wildcard port is needed for multicast. Join the group on this interface only.
+    routes = wireless.lan_interfaces()
+    if wifi_address.private_address(source) not in routes:
+        raise OSError("Selected interface is no longer available")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("", bonjour.MDNS_PORT))
+        membership = socket.inet_aton(bonjour.MDNS_MCAST_V4) + socket.inet_aton(source)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+        transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+            lambda: _LocalQueries(queue, source, routes), sock=sock
+        )
+        return transport, sock
+    except BaseException:
+        sock.close()
+        raise
+
+
 class _Advertisement(bonjour.MDNSResponder):
     """Use the pinned library's IPv4 transport only. Its default also sends on every IPv6 adapter."""
 
     async def __aenter__(self):
-        self._queue = asyncio.Queue()
-        self._transports = [await bonjour._bind_ipv4(self._queue)]
+        ((_, source),) = self.addresses
+        self._queue = asyncio.Queue(maxsize=16)
+        self._transports = [await _bind_queries(self._queue, source)]
         try:
             self._serve_task = asyncio.create_task(self._serve())
             self._announce()
@@ -86,9 +236,8 @@ class _Host(PairableHost):
     def publish(self, digest, check, commit):
         """Never replace another pairing. Publish the allowlist entry last if one is required."""
         path = self.unused_path()
-        allowed = link.allowed_phones()
         wifi = wireless.WIFI_TARGET
-        with contextlib.ExitStack() as rollback:
+        with _registration(digest) as allowed, contextlib.ExitStack() as rollback:
             # Windows drops the staging name even if this process exits abruptly.
             with NamedTemporaryFile(dir=path.parent, prefix=".pair-", suffix=".tmp") as output:
                 self.staging = _StagedPath(output)
@@ -203,6 +352,7 @@ async def _receive(source, info, notify, check):
 async def register(source, notify, confirm, *, check, commit):
     """Require both phone-side code entry and PC-side review. Never open a screen session."""
     check()
+    require_ready()
     if source not in sources():
         raise NotReady(NO_LAN, code=Code.NETWORK)
     link.allowed_phones()

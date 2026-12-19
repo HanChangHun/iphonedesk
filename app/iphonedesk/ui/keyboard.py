@@ -130,6 +130,7 @@ class PCKeyboard(QLineEdit):
         self.preedit = ""
         self.sent = deque()
         self.paused = False
+        self.waiting_release = False
         self.flushing = False
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -140,14 +141,13 @@ class PCKeyboard(QLineEdit):
         ui = self.win.ui
         self.setAccessibleName(ui("PC 키보드"))
         self.setPlaceholderText(ui("PC 한/영"))
-        hint = ui("Windows에서 조합 중입니다. 스페이스로 확정하거나 Esc로 취소하세요.")
+        hint = ui("조합 중인 글자는 스페이스로 확정하거나 Esc로 취소하세요.")
         self.setAccessibleDescription(hint if self.waiting_commit else "")
         self.setToolTip(
             hint
             if self.waiting_commit
             else ui(
-                "iPhone 입력란을 클릭한 뒤 PC 한/영 키로 입력하세요.\n"
-                "글자가 완성되면 자동으로 붙여넣습니다. 길게 작성하려면 Ctrl+K를 누르세요."
+                "iPhone 입력란을 클릭하고 PC로 입력하세요.\n잠시 멈추면 붙여넣습니다. 긴 글은 Ctrl+K로 작성하세요."
             )
         )
 
@@ -155,6 +155,7 @@ class PCKeyboard(QLineEdit):
         self.timer.stop()
         self.sent.clear()
         self.waiting_commit = False
+        self.waiting_release = False
         self.preedit = ""
         self.paused = False
         if self.hasFocus():
@@ -166,6 +167,7 @@ class PCKeyboard(QLineEdit):
         if self.flushing or not self.win.engine.running or self.win.isMinimized():
             return
         self.timer.stop()
+        self.waiting_release = False
         if not self.hasFocus() or self.paused:
             self.paused = bool(self.text() or self.preedit)
             return
@@ -176,8 +178,9 @@ class PCKeyboard(QLineEdit):
                 self.timer.start(420)
             elif not any(0x1100 <= ord(ch) <= 0x11FF or 0x3130 <= ord(ch) <= 0x318F for ch in self.preedit):
                 self.timer.start(850)
-        elif self.text():
-            self.timer.start(180)
+        elif text := self.text():
+            # Batch quick runs of plain keys without shortening IME composition.
+            self.timer.start(120 if text.isascii() else 180)
 
     def inputMethodEvent(self, ev):
         # A commit and the next pre-edit can be part of the same native event.
@@ -196,10 +199,21 @@ class PCKeyboard(QLineEdit):
     def auto_send(self):
         if self.paused or self.win.isMinimized() or not self.hasFocus() or not self.win.engine.running:
             return
-        # Keep new text editable while the phone is handling the last paste.
-        # Explicit navigation still flushes before the click or cursor key.
+        # A tap selects the phone's input field on release. Keep the first
+        # character local until that release is queued ahead of the paste.
+        view = self.win.view
+        if view.pressed and not view.edge_mode and not self.waiting_release:
+            self.waiting_release = True
+            self.timer.start(120)
+            return
+        if view.pressed or view.home_timer.isActive():
+            # A long press or navigation gesture may change the target.
+            self.timer.stop()
+            self.paused = True
+            self.win.toast("보류한 글이 있습니다. Enter로 입력하거나 Esc로 취소하세요.")
+            return
         if self.sent or self.win.transferring:
-            self.timer.start(100)
+            self.timer.start(40)
             return
         self.flush()
 

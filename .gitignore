@@ -91,9 +91,12 @@
 !/tests/test_capture.py
 !/tests/test_clipboard.py
 !/tests/test_commands.py
+!/tests/test_compose.py
 !/tests/test_desk.py
 !/tests/test_diagnostics.py
+!/tests/test_drag.py
 !/tests/test_inputs.py
+!/tests/test_keyboard.py
 !/tests/test_link.py
 !/tests/test_media_ui.py
 !/tests/test_metrics.py
@@ -200,6 +203,7 @@
 !/docs/site/site.js
 !/docs/site/controls.mp4
 !/docs/site/mark.png
+!/docs/site/mark.svg
 !/docs/site/symbols.svg
 !/docs/site/wanted-sans.woff2
 !/docs/site/wanted-sans-OFL.txt

@@ -1,6 +1,6 @@
 """Check Device Hub status without starting a stream or pairing a new phone."""
 
-from iphonedesk.device import wireless
+from iphonedesk.device import pairing, wireless
 from iphonedesk.device.link import DisplayService, NotReady, check_phone, find_phone, tunnel
 
 
@@ -20,6 +20,7 @@ async def read_status(rsd, version, *, check=wireless.standalone):
 
 async def probe(wifi=False, target=None, *, check=wireless.standalone):
     check()
+    pairing.require_ready()
     if wifi:
         async with wireless.connect(target, check=check) as rsd:
             return await read_status(rsd, rsd.product_version, check=check)

@@ -100,7 +100,8 @@ class Movie:
         self.origin = at
         self.path = destination(self.folder, ".mp4")
         self.partial = self.path.with_suffix(".partial.mp4")
-        file = self.stack.enter_context(self.partial.open("xb"))
+        # Leave completed fragments readable in the partial file even on a process exit.
+        file = self.stack.enter_context(self.partial.open("xb", buffering=0))
         self.out = self.stack.enter_context(
             av.open(
                 file,
@@ -109,6 +110,7 @@ class Movie:
                 options={
                     "movflags": "frag_keyframe+empty_moov+default_base_moof",
                     "frag_duration": "1000000",
+                    "flush_packets": "1",
                 },
             )
         )

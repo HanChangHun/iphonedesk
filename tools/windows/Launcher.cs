@@ -57,8 +57,8 @@ internal static class Launcher
         }
         MessageBox.Show(
             CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko"
-                ? "iPhone Desk를 시작할 수 없습니다. 설치 파일을 다시 실행하거나 포터블 폴더에서 Check.cmd를 실행하세요."
-                : "Could not start iPhone Desk. Run setup again or use Check.cmd in the portable folder.",
+                ? "앱을 열 수 없습니다. 설치판은 설치 파일을, 포터블판은 Check.cmd를 실행하세요."
+                : "Can’t open the app. Run setup again or run Check.cmd in the portable folder.",
             "iPhone Desk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return 1;
     }

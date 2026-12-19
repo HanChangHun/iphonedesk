@@ -10,7 +10,7 @@ from pymobiledevice3.remote.core_device.screen_stream import open_media_receiver
 
 from iphonedesk.device.link import finish_cleanup, stream_uuid
 
-AUDIO_FAILED = "재생 오디오를 사용할 수 없습니다. 화면 공유는 계속됩니다."
+AUDIO_FAILED = "오디오 없이 화면 공유를 계속합니다."
 CHUNK = 4096
 BUFFERS = 6
 

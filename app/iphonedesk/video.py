@@ -98,7 +98,7 @@ class Playback:
         if running and self.idle.quiet():
             self.last_healthy = now
         if running and now - self.last_healthy > 7:
-            raise StreamInterrupted("새 화면을 받지 못해 공유를 종료했습니다. 다시 연결해 주세요.")
+            raise StreamInterrupted("새 화면이 없어 공유가 끝났습니다. 다시 연결하세요.")
         if self.s._device_disconnected.is_set():
             raise LinkLost("iPhone 연결이 끊겼습니다.")
         if (

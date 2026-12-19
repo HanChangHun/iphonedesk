@@ -110,6 +110,52 @@ class FileTests(unittest.TestCase):
     def sample(self, at, angle=0):
         return Sample(at, self.source, angle, STATS)
 
+    def test_recording_publishes_complete_fragments_without_claiming_the_file_is_finished(self):
+        item = Movie(self.folder, Options(report=True))
+        self.addCleanup(item.close)
+        for index in range(45):
+            item.write(self.sample(1000 + index * 60), [])
+        self.assertFalse(item.path.exists())
+        self.assertFalse(list(self.folder.glob("*.zip")))
+        # Open only the bytes that have made it out of the process, with the muxer still open.
+        snapshot = item.partial.read_bytes()
+        self.assertGreater(len(snapshot), 0)
+        with av.open(io.BytesIO(snapshot)) as video:
+            frames = list(video.decode(video=0))
+        self.assertGreater(len(frames), 1)
+        self.assertLess(len(frames), 45)
+        finished = item.finish(4000, [])
+        self.assertFalse(item.partial.exists())
+        with av.open(finished) as video:
+            self.assertEqual(sum(1 for _ in video.decode(video=0)), 45)
+
+    def test_slow_encoder_does_not_publish_an_incomplete_movie_or_lose_the_final_write(self):
+        lane = Capture(self.folder, Options(), False, self.saves)
+        started, resume = threading.Event(), threading.Event()
+        write = lane.movie.write
+
+        def delayed(sample, events):
+            started.set()
+            if not resume.wait(5):
+                raise TimeoutError()
+            write(sample, events)
+
+        with patch.object(lane.movie, "write", side_effect=delayed):
+            lane.offer(self.sample(500))
+            try:
+                self.assertTrue(started.wait(3))
+                lane.stop(1200)
+                self.assertTrue(self.saves.pending("record"))
+                self.assertFalse(self.notices)
+                self.assertFalse(list(self.folder.glob("*.mp4")))
+            finally:
+                resume.set()
+                self.saves.close()
+        self.assertFalse(self.saves.pending())
+        self.assertEqual(len(self.notices), 1)
+        self.assertEqual(self.notices[0][0], capture.SAVED)
+        self.assertTrue(self.notices[0][1].is_file())
+
     def test_plain_movie_has_only_video_source_pixels_no_overlays_or_sidecars(self):
         item = Movie(self.folder, Options())
         self.addCleanup(item.close)
@@ -282,6 +328,32 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
             service.capture_screenshot.reset_mock()
             self.assertIsNone(await native_png(None, lambda: False))
             service.capture_screenshot.assert_not_awaited()
+
+    async def test_shutdown_keeps_media_pending_until_handoff_to_the_save_worker(self):
+        engine = self.engine
+        gen = engine.generation
+        engine.closing = True
+        engine.change(False)
+        entered, release = asyncio.Event(), asyncio.Event()
+        close = self.media.close
+
+        async def delayed():
+            entered.set()
+            await release.wait()
+            await close()
+
+        self.mirror.close = AsyncMock(return_value=None)
+        with patch.object(self.media, "close", side_effect=delayed):
+            drain = asyncio.create_task(engine._stop_stream(self.mirror, gen, "test", []))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                self.assertIs(engine.media, self.media)
+                self.assertFalse(self.media.ready())
+            finally:
+                release.set()
+                await asyncio.wait_for(drain, 2)
+        self.assertIsNone(engine.media)
+        self.mirror.close.assert_awaited_once()
 
     async def test_lock_discards_recent_and_finishes_regular_recording_once(self):
         self.start("record")
