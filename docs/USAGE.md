@@ -226,13 +226,13 @@ Use **Copy report** if you need help. **Public GitHub form** opens an empty issu
 
 ### Share usage statistics
 
-The current release and regular development builds send no usage statistics. All features work without sharing.
+Usage sharing is off by default. All features work without it. Releases through v2.0.0 send no usage statistics to an external service.
 
-For the [local trial](CONNECTION_STATS.md), open **⋯ → Connection settings → Share usage statistics**. Choose **Show details** to review the fields and destination. Counting starts only when you select **Agree**.
+Builds with a configured destination ask once after the first working iPhone video appears. Choose **Show details** to review the fields and destination. Counting starts only when you select **Agree**. If you decline or close the dialog, you can still opt in later under **⋯ → Connection settings → Share usage statistics**.
 
-After five minutes of visible iPhone video in a UTC day, the app sends the version and whether you met that threshold on at least three of the last seven days. It sends this once a day to this PC only. View only counts. Time spent locked, minimized or without valid video is excluded. Connection attempts, failure reasons, reports, screen contents, input, clipboard data and device IDs stay out of the statistics.
+After five minutes of visible iPhone video in a UTC day, the app sends the version and whether you met that threshold on at least three of the last seven days. It sends this once a day. View only counts. Time spent locked, minimized or without valid video is excluded. Connection attempts, failure reasons, reports, screen contents, input, clipboard data and device IDs stay out of the statistics.
 
-Consent stays in effect while the app is in the system tray and ends when you quit. Turning sharing off in the same menu clears your local progress and qualifying days. Previously received totals remain.
+Cloudflare processes requests and can see your IP address. The service stores only daily counts by version for 30 days. Recovery history on the Free plan can retain deleted counts for up to seven more days. Turning sharing off in the same menu clears local progress and qualifying days. It cannot recall requests in progress or remove past contributions to totals. See [how consent resumes and how to test locally](CONNECTION_STATS.md).
 
 ## Troubleshooting
 
@@ -298,7 +298,7 @@ The portable copy checks GitHub only on request. Choose **View on GitHub** in th
 
 - Handle unlock, passwords, verification codes, payments and approvals directly on your iPhone. Stop sharing before handling sensitive information.
 - The optional [recording tools](#recording-and-diagnostics) save files on this PC. The diagnostic log contains timing, performance measurements and action types only. It omits screen pixels, keystrokes and clipboard contents. [Local commands](COMMANDS.md) open a local Windows pipe for one share. In v1.0.0, other apps in the same sign-in session can use that access. Version 1.1.0 and later require approval for one tool and revoke it after five minutes without input. The CLI saves a PNG only with an explicit output path. MCP sends a requested image to the calling conversation. [Auto-copy from iPhone](#clipboard) requires a separate choice for each phone.
-- Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, View only, auto-reconnect, Home bar clicks, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name. If you opt into the usage trial, `window.ini` also holds today's progress and seven daily qualification bits.
+- Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, View only, auto-reconnect, Home bar clicks, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name. The app remembers whether it has asked about sharing usage statistics. If you opt in, `window.ini` also holds today's progress and seven daily qualification bits.
 - If you opt in, `wifi-addresses.ini` maps each selected phone’s identifier hash to its last verified private IPv4 address. It contains no service ports or pairing keys. Keep this file private.
 - `wifi.sha256` stores a hash for each registered device. When `device.sha256` exists, the app restricts both connection types to devices on that list. Keep these files private.
 - During wireless setup, `wifi.pending` temporarily stores a device identifier hash and which permissions the request would add. If cleanup fails, quit other copies of iPhoneDesk, check write access to the settings folder and verify the original allowlist before reopening. Keep this file private and in place until recovery finishes.

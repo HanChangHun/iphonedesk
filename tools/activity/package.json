@@ -1,0 +1,17 @@
+{
+  "name": "iphonedesk-activity",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "login": "wrangler login --device --scopes account:read user:read workers_scripts:write d1:write",
+    "test": "node --test *.test.mjs",
+    "deploy": "node admin.mjs deploy",
+    "dashboard": "node admin.mjs dashboard",
+    "demo": "node admin.mjs demo"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.176.2"
+  }
+}

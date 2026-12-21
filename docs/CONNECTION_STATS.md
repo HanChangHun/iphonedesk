@@ -2,7 +2,13 @@
 
 [한국어](CONNECTION_STATS.ko.md) · [Usage](USAGE.md#connection-report) · [Development](DEVELOPMENT.md#environment)
 
-The current release and regular development builds have no usage statistics destination. The trial runs on this Windows PC alone. It cannot show how many other people use iPhoneDesk.
+Releases through v2.0.0 send no usage statistics. Later builds can send reports only with a configured destination and your explicit consent. The trial commands below run on this PC alone.
+
+## Sharing statistics
+
+When the first working iPhone video appears, a configured build asks once whether to share statistics. Declining or closing the prompt prevents another automatic invitation for that profile. You can change your choice in **⋯ → Connection settings → Share usage statistics**. Reports go only to the destination shown under **Show details**. In v2.0.1 this is `https://iphonedesk-activity.ehwjs1915.workers.dev/v1/activity`. A new destination requires fresh consent.
+
+Cloudflare Workers processes HTTPS requests and can see your IP address. A short-lived rate limit restricts bursts of requests. D1 stores only aggregate counts by UTC day and version. A daily cleanup at midnight UTC removes counts outside the last 30 days. On the Free plan, [recovery history](https://developers.cloudflare.com/d1/platform/limits/) may retain deleted totals for up to seven more days. There is no individual report viewer. See the [operator and private dashboard guide](../tools/activity/README.md).
 
 ## Reading the counts
 
@@ -16,7 +22,7 @@ Days start at midnight UTC. Two minutes in the morning and three in the afternoo
 
 View only and valid still video count. Hidden or minimized windows, the Lock Screen, Notification Center, interrupted video and fallback screenshots are excluded. The app samples display state roughly once a second and skips gaps over 2.5 seconds and intervals across sessions. It cannot tell whether anyone is watching.
 
-The daily limit applies to one settings profile per edition. Installed and portable copies have separate counters. Using several PCs or accounts, or clearing settings, can count one person more than once. People who share a profile can count as one. Summing daily totals cannot give a unique user count. Only reports received from consenting profiles are included.
+The daily limit applies to one settings profile per edition. Installed and portable copies have separate counters. Using several PCs or accounts, or clearing settings, can count one person more than once. Turning sharing off clears local progress. Opting back in and qualifying again that day can produce another report. People who share a profile can count as one. Summing daily totals cannot give a unique user count. Only reports received from consenting profiles are included.
 
 ## Try the chart without an iPhone
 
@@ -55,8 +61,8 @@ Choose 1 to 30 days including today with `--days`. Add `--by-version` to split t
 ## Storage and delivery
 
 - The local usage entry in `window.ini` holds a reference day, today's progress capped at five minutes and seven daily qualification bits. The window advances on day changes while enabled and on the next opt-in. An unexpected exit can lose up to about 30 seconds of progress.
-- Once the profile qualifies, the app saves the daily marker first. It then sends the version and one regular-use flag to the [receiver](../tools/connection_stats.py) at `POST /v1/activity`. A sample body is `{"version":"1.4.3","regular":true}`. Failed deliveries are never retried.
-- SQLite stores the two counts by UTC receipt day and version. The receiver keeps no individual records, identifiers, precise timestamps, IP addresses or request bodies. There is no HTTP read endpoint. Startup and new writes remove rows outside the last 30 days. Files persist while the receiver is stopped. The report command opens the database read-only.
+- Once the profile qualifies, the app saves the daily marker first. It then sends the version and one regular-use flag to the [Worker](../tools/activity/worker.mjs) or [local receiver](../tools/connection_stats.py) at `POST /v1/activity`. A sample body is `{"version":"2.0.1","regular":true}`. Failed deliveries are never retried.
+- The local receiver stores two counts by UTC receipt day and version in SQLite. It keeps no individual records, identifiers, precise timestamps, IP addresses or request bodies. There is no HTTP read endpoint. Startup and new writes remove rows outside the last 30 days. Files persist while the receiver is stopped. The report command opens the database read-only.
 - Past consent to connection counts and earlier aggregates are excluded. Connection attempts and failure reasons remain in the manual **Connection report** below. No screen, input, clipboard, device details or diagnostic report enter usage statistics.
 
 ## Diagnostic codes
@@ -81,8 +87,6 @@ Paste only the relevant lines into a public issue. Leave out settings files and 
 
 Use `serve` to test just the receiver on this PC. Supply `--allow-version` once per accepted version. Starting the receiver does not configure an app. Other local programs can submit synthetic results.
 
-Before considering public operation, decide who runs the service, its destination, retention policy and user notice. Keep this development server off the internet. Review HTTPS, rate limits, proxy and hosting access logs, backup retention and shutdown procedures. Changing the destination requires fresh consent. Change the consent preference key when changing fields or purpose.
-
-The external destination is currently unset. The local trial requires approval on each run.
+Keep this development server off the internet. The local trial requires approval on each run. Change the consent preference key when changing fields or purpose.
 
 A build configured with an external receiver can remember consent after a clean exit with sharing enabled. It saves the destination in preferences and creates an empty file in the temporary folder. The app generates a fresh file name each time and never sends it to the receiver. On the next launch, counting resumes only if the destination matches and the app removes both the file and the saved permission. If the file is missing or preferences cannot be saved, sharing stays off.

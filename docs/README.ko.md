@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.0/iPhoneDesk-2.0.0-Setup-x64.exe">Windows용 v2.0.0 다운로드</a></strong>
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Setup-x64.exe">Windows용 v2.0.1 다운로드</a></strong>
   &ensp;<a href="../README.md">English</a>
 </p>
 
@@ -56,7 +56,7 @@ Windows 11 x64와 iOS 27 이상이 필요합니다. iPhone에서 개발자 모�
 
 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 실행 전 [파일 확인 방법](SECURITY.md#한국어)을 참고하세요.
 
-1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-2.0.0-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
+1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-2.0.1-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
 2. iPhone의 잠금을 풀고 USB 데이터 케이블로 연결하세요. [신뢰 요청](https://support.apple.com/ko-kr/109054)이 뜨면 본인 PC인지 확인하고 승인하세요.
 3. [화면 공유](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/)에는 보기 전용도 **개발자 모드**가 필요합니다. 일부 보안 보호 수준이 낮아지므로 [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 먼저 확인하세요. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**에서 켜고 재시동한 뒤 다시 승인합니다. [메뉴가 보이지 않을 때](USAGE.ko.md#개발자-모드)
 4. 시작 메뉴에서 **iPhoneDesk**를 엽니다. **USB 찾기** 또는 `F5`로 목록을 갱신하고, 본인 iPhone을 골라 **USB 연결**을 누르세요. 첫 연결에는 인터넷이 필요할 수 있습니다.
@@ -111,4 +111,4 @@ v1.2.0 이하에서 업데이트하려면 **⋯ → 업데이트 → 지금 확�
 
 ## 소스와 라이선스
 
-iPhoneDesk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v2.0.0)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)
+iPhoneDesk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v2.0.1)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)

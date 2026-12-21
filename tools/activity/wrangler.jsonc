@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "iphonedesk-activity",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false, "logs": { "enabled": false }, "traces": { "enabled": false } },
+  "logpush": false,
+  "vars": { "ALLOWED_VERSIONS": "2.0.1" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "iphonedesk-activity",
+      "database_id": "local-only"
+    }
+  ],
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "6122201", "simple": { "limit": 30, "period": 60 } }
+  ],
+  "triggers": { "crons": ["0 0 * * *"] }
+}

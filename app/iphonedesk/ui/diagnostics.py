@@ -9,13 +9,14 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from iphonedesk.metrics import ActiveDays, Sharing, utc_day
 from iphonedesk.ui.widgets import DeskDialog
 from support import EDITION
 
-CONSENT = "activityResumeV3/" + EDITION
+CONSENT = "activityResumeV4/" + EDITION
+PROMPTED = "activityPrompted/" + EDITION
 BUG_FORM = "https://github.com/HanChangHun/iphonedesk/issues/new?template=bug.yml"
 
 
@@ -51,6 +52,8 @@ class Activity(QObject):
         self.sharing = Sharing(local_port=local_port)
         self.key = ("trialActivityV1/" if local_port else "activityV1/") + EDITION
         self.history = None
+        self.prompt = None
+        self.offer_timer = None
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self.tick)
@@ -63,6 +66,49 @@ class Activity(QObject):
                 win.settings.remove(CONSENT)
                 if self.sync_settings() and scope == self.sharing.scope:
                     self.start()
+            if not win.settings.contains(PROMPTED):
+                self.offer_timer = QTimer(self)
+                self.offer_timer.setInterval(1000)
+                self.offer_timer.timeout.connect(self.offer)
+                win.engine.status.connect(self.connection_changed)
+
+    @Slot(int, str, str)
+    def connection_changed(self, generation, state, _message):
+        if self.offer_timer is None or generation != self.win.engine.generation:
+            return
+        if state == "live" and not self.win.closing and self.sharing.permission is None:
+            self.offer_timer.start()
+        else:
+            self.offer_timer.stop()
+
+    def offer(self):
+        win = self.win
+        if self.offer_timer is None or not self.offer_timer.isActive():
+            return
+        if win.closing or win.state != "live" or self.sharing.permission is not None:
+            self.offer_timer.stop()
+            return
+        # Wait for a displayed, unlocked frame and keep other dialogs and input uninterrupted.
+        if (
+            not win.wts
+            or not win.isActiveWindow()
+            or QApplication.activeModalWidget() is not None
+            or QApplication.activePopupWidget() is not None
+            or QApplication.mouseButtons()
+            or win.view.history is None
+        ):
+            return
+        view = self.view()
+        if view is not None:
+            self.toggle(True, live_view=view)
+
+    def mark_prompted(self):
+        # A manual decision also suppresses the invitation. This flag can never grant consent.
+        if self.offer_timer is not None:
+            self.offer_timer.stop()
+            self.offer_timer.deleteLater()
+            self.offer_timer = None
+            self.win.settings.setValue(PROMPTED, True)
 
     def start(self):
         settings = self.win.settings
@@ -77,8 +123,13 @@ class Activity(QObject):
         self.sharing.enable(False)
         self.timer.stop()
         self.history = None
+        if self.prompt is not None:
+            self.prompt.reject()
+            self.prompt = None
 
     def close(self):
+        if self.offer_timer is not None:
+            self.offer_timer.stop()
         if self.history is None:
             self.stop()
             return
@@ -146,29 +197,38 @@ class Activity(QObject):
         self.win.toast("설정을 저장하지 못했습니다. 통계 공유를 중지했습니다.")
         return False
 
-    def toggle(self, enabled):
+    def toggle(self, enabled, *, live_view=None):
         win, sharing = self.win, self.sharing
         if not sharing.scope or win.closing:
             return
         if not enabled:
             self.stop()
+            self.mark_prompted()
             win.settings.remove(self.key)
             if not sharing.local_port:
                 win.settings.remove(CONSENT)
             self.sync_settings()
             return
-        if sharing.permission is not None or not win.require_session_monitor():
+        if self.prompt is not None or sharing.permission is not None or not win.require_session_monitor():
             return
+        if self.offer_timer is not None:
+            self.mark_prompted()
+            if not self.sync_settings():
+                return
         local = bool(sharing.local_port)
         session = win.session_change
-        prompt = DeskDialog(
+        media = win.engine.media
+        self.prompt = prompt = DeskDialog(
             win,
             "사용 통계 공유",
             [
                 "이 PC에서만 사용 통계를 집계할까요?"
                 if local
                 else "iPhoneDesk 개선을 위해 사용 통계를 공유하시겠어요?",
-                "화면, 입력 내용, 기기 식별자는 포함되지 않습니다.",
+                "화면, 입력 내용, 기기 식별자는 포함되지 않습니다. 동의하지 않아도 모든 기능을 쓸 수 있습니다."
+                if local
+                else "앱 버전과 사용 빈도만 보냅니다. 화면, 입력 내용, 기기 식별자는 보내지 않습니다. "
+                "동의하지 않아도 모든 기능을 쓸 수 있습니다.",
             ],
             details=[
                 "iPhone 화면이 5분 이상 표시된 날만 한 번 집계합니다(UTC 기준).",
@@ -177,9 +237,9 @@ class Activity(QObject):
                 sharing.scope,
                 "앱을 종료하면 집계가 멈추고 동의가 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다."
                 if local
-                else "서버는 접속 IP를 볼 수 있습니다. 일별 합계만 30일간 보관합니다.",
+                else "Cloudflare가 요청을 처리하며 서버는 접속 IP 주소를 볼 수 있습니다. "
+                "일별 합계만 30일간 보관합니다. Cloudflare 무료 요금제에서는 삭제한 합계가 백업에 최대 7일간 남을 수 있습니다.",
                 "오늘의 누적 시간과 최근 7일의 사용 여부는 이 PC에만 저장합니다. 연결 설정에서 공유를 끄면 지워집니다.",
-                "동의하지 않아도 모든 기능을 쓸 수 있습니다.",
             ],
             decline="동의 안함",
             accept="동의함",
@@ -187,12 +247,15 @@ class Activity(QObject):
         try:
             if (
                 prompt.exec() != QDialog.DialogCode.Accepted
+                or self.prompt is not prompt
                 or win.closing
                 or not win.wts
                 or session != win.session_change
+                or (live_view is not None and (media is not win.engine.media or live_view != self.view()))
             ):
                 return
         finally:
+            self.prompt = None
             prompt.deleteLater()
         if not sharing.local_port:
             # A different receiver or consent version cannot inherit the previous history.

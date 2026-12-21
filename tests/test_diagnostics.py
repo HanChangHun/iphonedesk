@@ -25,7 +25,7 @@ from iphonedesk.engine import Engine, failure_code, status_for
 from iphonedesk.media.session import MediaSession
 from iphonedesk.ui import diagnostics as ui
 from iphonedesk.ui.language import Language
-from tests.fixtures import WindowTestCase
+from tests.fixtures import WindowTestCase, app_screen, video_frame
 
 PRIVATE = "private-phone 192.168.0.87 C:/Users/test 1234-ABCD typed-text clipboard"
 
@@ -247,7 +247,9 @@ class DiagnosticMenuTests(WindowTestCase):
         self.open_window((322, 442))
 
     def test_unconfigured_build_has_report_but_cannot_opt_in(self):
+        self.enterContext(patch.object(metrics, "COLLECTOR_HOST", ""))
         self.open_window((322, 442))
+        self.assertIsNone(self.window.activity.offer_timer)
         self.assertTrue(self.actions()["연결 진단 요약…"].isEnabled())
         self.assertFalse(self.actions()["사용 통계 공유 꺼짐"].isEnabled())
         self.window.activity.sharing.enable(True)
@@ -261,12 +263,13 @@ class DiagnosticMenuTests(WindowTestCase):
         with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Rejected):
             action.trigger()
         self.assertFalse(action.isChecked())
-        self.settings.setValue.assert_not_called()
+        self.settings.setValue.assert_called_once_with(ui.PROMPTED, True)
+        self.assertIsNone(self.window.activity.offer_timer)
         with patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
             action.trigger()
         self.assertTrue(action.isChecked())
         self.assertIsNotNone(self.window.activity.sharing.permission)
-        self.settings.setValue.assert_not_called()
+        self.settings.setValue.assert_called_once_with(ui.PROMPTED, True)
         observed = []
         self.settings.remove.side_effect = lambda key: observed.append(
             self.window.activity.sharing.permission
@@ -282,8 +285,10 @@ class DiagnosticMenuTests(WindowTestCase):
         self.assertFalse(action.isChecked())
 
     def test_local_trial_never_reads_or_persists_consent(self):
+        self.enterContext(patch.object(metrics, "COLLECTOR_HOST", "test.invalid"))
         self.settings.status.return_value = QSettings.Status.NoError
         self.open_window((322, 442), local_stats_port=12345)
+        self.assertIsNone(self.window.activity.offer_timer)
         self.assertNotIn(ui.CONSENT, [c.args[0] for c in self.settings.value.call_args_list])
         self.settings.reset_mock()
         action = self.actions()["사용 통계 공유"]
@@ -394,7 +399,7 @@ class DiagnosticMenuTests(WindowTestCase):
         with patch.object(ui.DeskDialog, "exec", side_effect=locked):
             self.window.activity.toggle(True)
         self.assertIsNone(self.window.activity.sharing.permission)
-        self.settings.setValue.assert_not_called()
+        self.settings.setValue.assert_called_once_with(ui.PROMPTED, True)
 
     def test_no_automatic_upgrade_from_connection_consent_and_no_history_without_permission(self):
         self.configure()
@@ -501,6 +506,7 @@ class DiagnosticMenuTests(WindowTestCase):
             ko = win.ui.code == "ko"
             self.assertIn(("이 PC에서만" if ko else "this PC") if local else "iPhoneDesk", summary[0])
             self.assertIn("기기 식별자" if ko else "device IDs", summary[1])
+            self.assertIn("동의하지 않아도" if ko else "without sharing", summary[1])
             self.assertNotIn(sharing.scope, " ".join(summary))
             self.assertEqual(toggle.text(), win.ui("자세히 보기"))
             self.assertEqual(dialog.approve.text(), "동의함" if ko else "Agree")
@@ -522,6 +528,8 @@ class DiagnosticMenuTests(WindowTestCase):
                 self.assertIn(phrase, text)
             self.assertEqual("30일" in text if ko else "30 days" in text, not local)
             self.assertEqual("IP" in text, not local)
+            self.assertEqual("Cloudflare" in text, not local)
+            self.assertEqual(("백업에 최대 7일" if ko else "backups for up to 7 days") in text, not local)
             for label in labels:
                 self.assertTrue(label.isVisible())
                 self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
@@ -579,6 +587,173 @@ class DiagnosticMenuTests(WindowTestCase):
             self.open_form.assert_not_called()
             panel.bug.click()
             self.assertEqual(self.open_form.call_args.args[0].toString(), ui.BUG_FORM)
+
+
+class ActivityOfferTests(WindowTestCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(metrics, "COLLECTOR_HOST", "test.invalid"))
+        self.submit = self.enterContext(patch.object(metrics.Sharing, "submit"))
+        self.open_window((322, 442))
+        self.activity = self.window.activity
+        path = Path(self.enterContext(TemporaryDirectory())) / "profile.ini"
+        self.window.settings = QSettings(str(path), QSettings.Format.IniFormat)
+        self.active = self.enterContext(patch.object(self.window, "isActiveWindow", return_value=True))
+        self.enterContext(patch.object(ui.QApplication, "mouseButtons", return_value=Qt.MouseButton.NoButton))
+        self.prompt = self.enterContext(
+            patch.object(ui.DeskDialog, "exec", return_value=QDialog.DialogCode.Rejected)
+        )
+
+    def connect(self):
+        engine = self.engine
+        engine.change(True, "wifi", PRIVATE, view_only=True)
+        engine.running = True
+        self.cover = app_screen()
+        engine.media = MediaSession(engine, SimpleNamespace(cover=self.cover), engine.generation)
+        engine.media.latest = video_frame()
+        engine.status.emit(engine.generation, "live", "Wi-Fi")
+        self.window.view.frame(engine.media.latest)
+
+    def test_offer_waits_for_displayed_unlocked_video_and_uninterrupted_foreground(self):
+        self.engine.status.emit(self.engine.generation + 1, "live", "stale")
+        self.assertFalse(self.activity.offer_timer.isActive())
+        self.connect()
+        self.assertTrue(self.activity.offer_timer.isActive())
+        self.window.view.lost()
+        self.activity.offer()
+        self.window.view.frame(self.engine.media.latest)
+        self.cover.update({"lockScreenVisible": True})
+        self.activity.offer()
+        self.cover.update({"lockScreenVisible": False})
+        self.engine.media.latest = video_frame()
+        self.engine.paused = True
+        self.activity.offer()
+        self.engine.paused = False
+        self.window.wts = False
+        self.activity.offer()
+        self.window.wts = True
+        self.active.return_value = False
+        self.activity.offer()
+        self.active.return_value = True
+        for blocked in ("activeModalWidget", "activePopupWidget", "mouseButtons"):
+            with patch.object(ui.QApplication, blocked, return_value=object()):
+                self.activity.offer()
+        self.prompt.assert_not_called()
+        self.assertFalse(self.window.settings.contains(ui.PROMPTED))
+        self.assertIsNone(self.activity.history)
+        self.activity.offer_timer.timeout.emit()
+        self.prompt.assert_called_once()
+        self.assertIsNone(self.activity.sharing.permission)
+        self.submit.assert_not_called()
+
+    def test_decline_survives_reconnect_and_restart_without_granting_consent(self):
+        self.connect()
+        self.activity.offer()
+        self.connect()
+        self.activity.offer()
+        self.prompt.assert_called_once()
+        self.assertEqual(self.window.settings.allKeys(), [ui.PROMPTED])
+        self.assertIsNone(self.activity.history)
+        self.assertFalse(self.activity.timer.isActive())
+        self.window.settings = QSettings(self.window.settings.fileName(), QSettings.Format.IniFormat)
+        reopened = ui.Activity(self.window, None)
+        self.connect()
+        self.assertIsNone(reopened.offer_timer)
+        self.assertIsNone(reopened.sharing.permission)
+        self.prompt.return_value = QDialog.DialogCode.Accepted
+        reopened.toggle(True)
+        self.assertIsNotNone(reopened.sharing.permission)
+        reopened.toggle(False)
+        self.assertEqual(self.window.settings.allKeys(), [ui.PROMPTED])
+        self.assertIsNone(ui.Activity(self.window, None).offer_timer)
+        self.submit.assert_not_called()
+
+    def test_explicit_acceptance_starts_counting_once_after_dialog_returns(self):
+        self.connect()
+
+        def accept():
+            self.assertIsNone(self.activity.history)
+            self.assertIsNone(self.activity.sharing.permission)
+            self.activity.offer()
+            self.activity.toggle(True)
+            return QDialog.DialogCode.Accepted
+
+        self.prompt.side_effect = accept
+        self.activity.offer()
+        self.prompt.assert_called_once()
+        self.assertIsNotNone(self.activity.sharing.permission)
+        self.assertTrue(self.activity.timer.isActive())
+        self.assertEqual(self.activity.history.elapsed, 0)
+        self.submit.assert_not_called()
+        self.activity.toggle(False)
+        self.connect()
+        self.activity.offer()
+        self.prompt.assert_called_once()
+
+    def test_close_button_declines_and_never_prompts_again(self):
+        self.connect()
+
+        def dismiss():
+            dialog = self.activity.prompt
+            dialog.show()
+            dialog.findChild(QPushButton, "close").click()
+            self.assertFalse(dialog.isVisible())
+            return dialog.result()
+
+        self.prompt.side_effect = dismiss
+        self.activity.offer()
+        self.connect()
+        self.activity.offer()
+        self.prompt.assert_called_once()
+        self.assertIsNone(self.activity.sharing.permission)
+        self.assertEqual(self.window.settings.allKeys(), [ui.PROMPTED])
+
+    def test_reconnecting_during_invitation_invalidates_acceptance(self):
+        self.connect()
+
+        def reconnect():
+            self.connect()
+            return QDialog.DialogCode.Accepted
+
+        self.prompt.side_effect = reconnect
+        self.activity.offer()
+        self.assertIsNone(self.activity.sharing.permission)
+        self.assertIsNone(self.activity.offer_timer)
+
+    def test_lock_during_invitation_invalidates_acceptance_even_after_unlock(self):
+        self.connect()
+
+        def lock():
+            self.cover.update({"lockScreenVisible": True})
+            self.cover.update({"lockScreenVisible": False})
+            self.engine.media.latest = video_frame()
+            return QDialog.DialogCode.Accepted
+
+        self.prompt.side_effect = lock
+        self.activity.offer()
+        self.assertIsNone(self.activity.sharing.permission)
+        self.assertIsNone(self.activity.offer_timer)
+
+    def test_disabling_sharing_during_invitation_cancels_positive_result(self):
+        self.connect()
+
+        def disable():
+            self.activity.toggle(False)
+            return QDialog.DialogCode.Accepted
+
+        self.prompt.side_effect = disable
+        self.activity.offer()
+        self.assertIsNone(self.activity.sharing.permission)
+        self.assertEqual(self.window.settings.allKeys(), [ui.PROMPTED])
+
+    def test_unwritable_preferences_never_open_an_automatic_prompt(self):
+        self.connect()
+        self.window.settings = self.settings
+        self.settings.status.return_value = QSettings.Status.AccessError
+        self.activity.offer()
+        self.prompt.assert_not_called()
+        self.assertIsNone(self.activity.sharing.permission)
+        self.assertIsNone(self.activity.offer_timer)
 
 
 class ActivityWindowTests(WindowTestCase):

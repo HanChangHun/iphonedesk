@@ -11,7 +11,7 @@ from support import VERSION
 
 # Change only in the reviewed source of a build with an approved receiver.
 # Never read a destination from the profile, a command line or an update response.
-COLLECTOR_HOST = ""
+COLLECTOR_HOST = "iphonedesk-activity.ehwjs1915.workers.dev"
 PATH = "/v1/activity"
 ACTIVE_MS = 5 * 60 * 1000
 REGULAR_DAYS = 3

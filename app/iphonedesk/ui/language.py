@@ -203,7 +203,14 @@ ENGLISH = {
     "접기": "Hide details",
     "이 PC에서만 사용 통계를 집계할까요?": "Test usage statistics on this PC only?",
     "iPhoneDesk 개선을 위해 사용 통계를 공유하시겠어요?": "Share usage statistics to help improve iPhoneDesk?",
-    "화면, 입력 내용, 기기 식별자는 포함되지 않습니다.": "This excludes your screen, input and device IDs.",
+    "화면, 입력 내용, 기기 식별자는 포함되지 않습니다. 동의하지 않아도 모든 기능을 쓸 수 있습니다.": (
+        "This excludes your screen, input and device IDs. All features work without sharing."
+    ),
+    "앱 버전과 사용 빈도만 보냅니다. 화면, 입력 내용, 기기 식별자는 보내지 않습니다. "
+    "동의하지 않아도 모든 기능을 쓸 수 있습니다.": (
+        "We send only the app version and how often you use the app. "
+        "We never send your screen, input or device IDs. All features work without sharing."
+    ),
     "iPhone 화면이 5분 이상 표시된 날만 한 번 집계합니다(UTC 기준).": (
         "Usage counts once per UTC day after 5 minutes of screen sharing."
     ),
@@ -216,14 +223,16 @@ ENGLISH = {
     "앱을 종료하면 집계가 멈추고 동의가 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다.": (
         "Quitting the app stops the trial and ends your consent. You can delete the totals file."
     ),
-    "서버는 접속 IP를 볼 수 있습니다. 일별 합계만 30일간 보관합니다.": (
-        "The server can see your IP address. It keeps only daily totals for 30 days."
+    "Cloudflare가 요청을 처리하며 서버는 접속 IP 주소를 볼 수 있습니다. "
+    "일별 합계만 30일간 보관합니다. Cloudflare 무료 요금제에서는 삭제한 합계가 백업에 최대 7일간 남을 수 있습니다.": (
+        "Cloudflare processes the request. The server can see your IP address. "
+        "We keep only daily totals for 30 days. On Cloudflare’s free plan, "
+        "deleted totals may remain in backups for up to 7 days."
     ),
     "오늘의 누적 시간과 최근 7일의 사용 여부는 이 PC에만 저장합니다. 연결 설정에서 공유를 끄면 지워집니다.": (
         "Today’s total and the last 7 days of activity stay on this PC. "
         "Turn sharing off in Connection settings to clear them."
     ),
-    "동의하지 않아도 모든 기능을 쓸 수 있습니다.": "All features work without sharing.",
     "동의 안함": "Decline",
     "동의함": "Agree",
     "설정을 저장하지 못했습니다. 통계 공유를 중지했습니다.": "Couldn’t save settings. Usage sharing stopped.",
