@@ -8,8 +8,7 @@
 <h1 align="center">iPhoneDesk</h1>
 
 <p align="center">
-  <strong>Control your iPhone over Wi-Fi.</strong><br>
-  Click, type or ask AI to control your iPhone from Windows.
+  <strong>iPhoneDesk lets you control your iPhone over Wi-Fi with your Windows PC’s mouse and keyboard.</strong>
 </p>
 
 <p align="center">
@@ -20,7 +19,6 @@
 
 <p align="center">
   <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.0/iPhoneDesk-2.0.0-Setup-x64.exe">Download v2.0.0 for Windows</a></strong>
-  &ensp;<a href="#ai-chat">AI chat</a>
   &ensp;<a href="docs/README.ko.md">한국어</a>
 </p>
 
@@ -41,7 +39,7 @@ The [full demo](https://hanchanghun.github.io/iphonedesk/#demo) also shows how t
 
 ## AI chat
 
-Click the sparkles in the sidebar to [chat with Codex or Claude Code](docs/USAGE.md#ai-chat) beside your iPhone or in a separate window. iPhoneDesk detects the tools installed on your PC and shows the options your model supports. For new chats, it remembers your **Effort** and **Fast** choices for each provider and model. Existing chats keep their own settings.
+An AI model can view your iPhone’s screen and control the device through [Codex or Claude Code](docs/USAGE.md#ai-chat) running on your PC.
 
 <p align="center">
   <a href="https://hanchanghun.github.io/iphonedesk/#ai">
@@ -51,16 +49,6 @@ Click the sparkles in the sidebar to [chat with Codex or Claude Code](docs/USAGE
     </picture>
   </a>
 </p>
-
-Choose a prompt to watch an example with fictional screens and scripted replies.
-
-- [Start a 10-minute timer in Clock.](https://hanchanghun.github.io/iphonedesk/#ai-timer) Watch the countdown start.
-- [Summarize the open meeting note as decisions and next steps.](https://hanchanghun.github.io/iphonedesk/#ai-notes) Screen access alone lets you get a summary in chat without editing the note.
-- [In Settings, find the app that used the most battery today.](https://hanchanghun.github.io/iphonedesk/#ai-battery) Compare the answer with the usage chart.
-
-iPhone access is off by default. Choose **Allow screen only** to let the AI read the screen or **Allow screen and control** for taps, swipes and typing. Your messages and any screens the AI requests with your permission go to the selected AI model.
-
-While you share your screen, the same provider keeps access when you switch chats. Access ends if you turn it off, switch providers, close the chat panel or stop sharing. It also expires after five minutes of inactivity.
 
 ## Get started
 
@@ -87,11 +75,11 @@ If the phone is listed without an address, select it and open **⋯ → Manage W
 
 See the [Wi-Fi guide](docs/USAGE.md#wi-fi) if the phone stays offline or you want to remove a pairing.
 
-## Try it
+## Controls
 
 - Drag up from the bottom center, pause, then release to switch apps. You can also press `Ctrl + ↑`.
 - Scroll with the wheel. Hold `Ctrl` while scrolling to zoom. Click the wheel to go Home.
-- Click a search field and type `서울숲` or `Seoul`. Switch languages in Windows and pause briefly to send the text.
+- You can switch input languages in Windows. When you pause typing, iPhoneDesk sends the text to your iPhone.
 - To bring a link over from your iPhone, turn on **⋯ → Input settings → [Auto-copy from iPhone](docs/USAGE.md#clipboard)**. Copy the link on the phone and paste it into a Windows app.
 - Click the bell at the bottom left or press `Ctrl + ↓` to open and close Notification Center.
 - While sharing, click the camera in the right sidebar to save a full-resolution PNG or the monitor with an **×** to end sharing.
@@ -99,11 +87,9 @@ See the [Wi-Fi guide](docs/USAGE.md#wi-fi) if the phone stays offline or you wan
 - Click **Hide sidebar** at the bottom of the sidebar. Click **Show sidebar** in the same corner of the bottom bar to bring it back.
 - Click or hold the **+** or **−** speaker button to adjust iPhone volume. Click the padlock below them to lock your iPhone.
 
-## Keep working on your PC
+## Local commands and MCP
 
-With Calculator open on your iPhone, leave iPhoneDesk open and ask local Codex to check a sum. [Local commands and MCP](docs/COMMANDS.md) use the phone’s video and input directly. Your Windows pointer and keyboard stay with the app you are using.
-
-Choose **⋯ → Input settings → Allow local commands · MCP**. Compare the six-digit codes in the app and your tool, then approve screen access or control for that tool. Any image you request goes to the tool. Access expires after five minutes without input or when sharing ends. [Revoke access](docs/USAGE.md#uninstall-and-revoke-access) at any time.
+[Local commands and MCP](docs/COMMANDS.md) let approved tools control your iPhone while you use your mouse and keyboard in other Windows apps.
 
 ## Before you use it
 

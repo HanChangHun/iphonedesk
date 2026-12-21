@@ -79,10 +79,12 @@ class Page(HTMLParser):
         preview = folder / f"preview.{lang}.gif"
         if not preview.is_file() or preview.relative_to((ROOT / readme).parent).as_posix() not in content:
             raise ValueError(f"Missing AI preview in {readme}")
+        if "ai" not in self.ids or f'href="{home}#ai"' not in content:
+            raise ValueError(f"Missing AI demo link or target for {readme}")
         for name in ("timer", "notes", "battery"):
             anchor = f"ai-{name}"
-            if anchor not in self.examples or f"{home}#{anchor}" not in content:
-                raise ValueError(f"Missing {name} example or link in {readme}")
+            if anchor not in self.examples:
+                raise ValueError(f"Missing {name} example on {lang} page")
             for path, extension in zip(self.examples[anchor], ("mp4", "png"), strict=True):
                 if (self.path.parent / path).resolve() != folder / f"{name}.{lang}.{extension}":
                     raise ValueError(f"Incorrect {name} resource on {lang} page: {path}")

@@ -8,8 +8,7 @@
 <h1 align="center">iPhoneDesk</h1>
 
 <p align="center">
-  <strong>PC에서 Wi-Fi로 iPhone을 조작하세요.</strong><br>
-  Windows에서 마우스와 키보드로 조작하거나 AI 대화로 작업을 맡기세요.
+  <strong>Windows에서 Wi-Fi로 연결한 iPhone을 마우스와 키보드로 조작할 수 있습니다.</strong>
 </p>
 
 <p align="center">
@@ -20,7 +19,6 @@
 
 <p align="center">
   <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.0/iPhoneDesk-2.0.0-Setup-x64.exe">Windows용 v2.0.0 다운로드</a></strong>
-  &ensp;<a href="#ai-대화">AI 대화</a>
   &ensp;<a href="../README.md">English</a>
 </p>
 
@@ -41,7 +39,7 @@
 
 ## AI 대화
 
-사이드바의 반짝이 버튼을 누르면 iPhone 옆이나 별도 창에서 [Codex 또는 Claude Code와 대화](USAGE.ko.md#ai와-대화하기)할 수 있습니다. iPhoneDesk가 이 PC에 설치된 도구를 찾고 선택한 모델이 지원하는 옵션을 표시합니다. 새 대화에는 제공자와 모델별로 마지막에 선택한 **Effort**(추론 강도)와 **Fast**(빠른 응답) 설정이 적용됩니다. 기존 대화는 각각의 설정을 유지합니다.
+PC에 설치한 [Codex나 Claude Code](USAGE.ko.md#ai와-대화하기)를 통해 AI 모델이 iPhone 화면을 보고 기기를 조작할 수 있습니다.
 
 <p align="center">
   <a href="https://hanchanghun.github.io/iphonedesk/ko/#ai">
@@ -51,16 +49,6 @@
     </picture>
   </a>
 </p>
-
-아래 요청을 누르면 가상 iPhone 화면과 미리 작성한 대화로 만든 예시를 볼 수 있습니다.
-
-- [시계에서 10분 타이머를 시작해 줘.](https://hanchanghun.github.io/iphonedesk/ko/#ai-timer) 타이머의 남은 시간이 줄어드는 모습을 확인하세요.
-- [열어 둔 회의 메모를 결정 사항과 할 일로 나눠 줘.](https://hanchanghun.github.io/iphonedesk/ko/#ai-notes) 화면만 허용하면 원문을 그대로 두고 채팅에서 요약을 받을 수 있습니다.
-- [설정에서 오늘 배터리를 가장 많이 쓴 앱을 찾아 줘.](https://hanchanghun.github.io/iphonedesk/ko/#ai-battery) AI가 찾은 앱과 사용량을 설정 화면에서 대조해 보세요.
-
-처음에는 AI가 iPhone에 접근할 수 없습니다. 화면을 읽게 하려면 **화면만 허용**을, 탭이나 쓸기, 글 입력까지 맡기려면 **화면과 조작 허용**을 선택하세요. 대화 내용은 선택한 AI 모델에 전송됩니다. 화면 접근을 허용하면 AI가 요청한 화면도 전송됩니다.
-
-화면을 공유하는 동안 같은 제공자의 다른 대화로 옮겨도 권한이 유지됩니다. 제공자를 바꾸거나 대화창을 닫거나 공유를 끝내면 권한이 해제됩니다. 5분간 조작이 없어도 해제되며, 언제든 직접 끌 수 있습니다.
 
 ## 시작하기
 
@@ -87,11 +75,11 @@ v1.2.0 이하에서 업데이트하려면 **⋯ → 업데이트 → 지금 확�
 
 기기가 계속 오프라인으로 표시되거나 무선 등록을 해제하려면 [Wi-Fi 사용법](USAGE.ko.md#wi-fi)을 참고하세요.
 
-## 이렇게 써 보세요
+## 주요 조작법
 
 - 화면 아래 중앙에서 위로 드래그하고 잠시 멈췄다가 놓으면 앱 전환기가 열립니다. `Ctrl + ↑`를 눌러도 됩니다.
 - 휠로 스크롤하고 `Ctrl + 휠`로 확대하거나 축소하세요. 휠을 클릭하면 홈 화면으로 돌아갑니다.
-- 검색란을 클릭하고 PC 한/영 키로 `서울숲`이나 `Seoul`을 입력해 보세요. 잠시 멈추면 글자가 iPhone에 들어갑니다.
+- PC의 한/영 키로 입력 언어를 바꿀 수 있습니다. 입력을 잠시 멈추면 iPhoneDesk가 작성한 글을 iPhone으로 보냅니다.
 - iPhone의 링크를 PC에서 쓰려면 **⋯ → 입력 설정**에서 [**iPhone → PC 자동 복사**](USAGE.ko.md#클립보드)를 켜고, iPhone에서 링크를 복사한 뒤 Windows 앱에 붙여넣으세요.
 - 왼쪽 아래 종 버튼이나 `Ctrl + ↓`로 알림 센터를 열고 닫을 수 있습니다.
 - 공유 중에 오른쪽 사이드바의 카메라를 누르면 원본 크기의 PNG가 저장됩니다. **×**가 표시된 모니터를 누르면 공유가 끝납니다.
@@ -99,11 +87,9 @@ v1.2.0 이하에서 업데이트하려면 **⋯ → 업데이트 → 지금 확�
 - 오른쪽 사이드바 맨 아래에서 **사이드바 숨기기**를 누르세요. 다시 열려면 하단 바 오른쪽 끝에서 **사이드바 열기**를 누르세요.
 - 스피커 **+** 또는 **−** 버튼을 누르거나 길게 눌러 iPhone 음량을 조절하세요. 그 아래 자물쇠를 누르면 iPhone이 잠깁니다.
 
-## PC에서 다른 일을 하면서 조작하기
+## 로컬 명령과 MCP
 
-iPhone에서 계산기를 열고 iPhoneDesk 창을 열어 둔 채 로컬 Codex에 계산을 맡겨 보세요. [로컬 명령과 MCP](COMMANDS.ko.md)는 iPhone에서 화면을 받아 기기로 직접 입력을 보냅니다. PC에서는 쓰던 앱에서 마우스와 키보드를 계속 사용할 수 있습니다.
-
-**⋯ → 입력 설정 → 로컬 명령 허용 · MCP**를 켜고 앱과 도구에 표시된 여섯 자리 번호를 대조하세요. 해당 도구에 화면만 허용하거나 조작까지 허용할 수 있습니다. 요청한 화면은 도구에 전달됩니다. 5분간 입력이 없거나 공유가 끝나면 권한이 꺼집니다. [직접 권한을 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제)할 수도 있습니다.
+[로컬 명령이나 MCP](COMMANDS.ko.md)를 통해 승인한 도구가 iPhone을 조작하는 동안에도 다른 Windows 앱에서 마우스와 키보드를 사용할 수 있습니다.
 
 ## 알아둘 점
 
