@@ -46,11 +46,19 @@ Windows x64에서 Python 3.13과 64비트 .NET Framework C# 컴파일러가 필�
 .\.venv\Scripts\python.exe -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
 ```
 
-[빌드 도구](../tools/build_release.py)는 CPython 내장용 배포본의 해시와 각 의존성 파일의 출처, 버전, SHA-256을 검사합니다. [설치 코드](../tools/bootstrap.py)는 새 버전을 별도 폴더에서 검사하고 성공하면 실행 경로를 바꿉니다. 이전 버전의 라이브러리 목록과 파일이 검증된 경우에만 재사용합니다. 의존성을 바꾸면 깨끗하게 설치한 뒤 `package_inventory`로 새 목록을 검토하고 `REUSE_HASH`를 갱신하세요. 값이 다르면 설치 파일이 원본 패키지를 다시 받습니다.
+[빌드 도구](../tools/build_release.py)는 CPython 내장용 배포본의 해시와 각 의존성 파일의 출처, 버전, SHA-256을 검사합니다. [설치 코드](../tools/bootstrap.py)는 이전 버전의 라이브러리 목록과 파일 내용을 검증한 뒤에만 해당 파일과 해시를 새 버전의 파일 목록에 재사용합니다. 실행 경로를 바꾸기 전에 새 폴더의 모든 파일을 다시 읽어 목록과 대조합니다.
+
+의존성을 바꾸면 깨끗하게 설치한 뒤 `package_inventory`로 새 목록을 검토하고 `REUSE_HASH`를 갱신하세요. 값이 다르면 설치 파일이 원본 패키지를 다시 받습니다.
 
 [업데이트 검증](../app/iphonedesk/updates.py)과 [서명 도구](../tools/sign_release.py)는 별개입니다. 설치 파일 빌드에는 서명 키가 필요 없습니다. 포크를 배포한다면 프로젝트 주소와 공개 키를 직접 관리하고, 독자적인 업데이트 체계를 마련하기 전까지 업데이트 기능을 끄세요. [설치 테스트](../tests/test_setup.py)와 [업데이트 테스트](../tests/test_updates.py)는 임시 폴더와 일회용 키를 씁니다.
 
 1.0.0 이후에도 `update.json`에는 버전, 주소, 크기, SHA-256만 기록하고 최초 키로 `update.sig`를 서명합니다. 별도 파일인 `update-proof.json`에 원본 목록의 해시, 발급·만료 시각과 배포 키 세대를 서명합니다. 최초 키가 위임한 배포 키를 쓰더라도 이전 설치판이 신뢰하는 서명은 유지합니다. [다운로드 검증 방법](SECURITY.md#한국어)을 참고하세요. 빌드와 테스트에는 게시자의 키 파일이나 오프라인 백업을 사용하지 마세요.
+
+### 게시자 서명 암호 저장
+
+배포용 PC에서만 선택적으로 `tools\sign_release.py --remember-passphrase pinned`를 실행하세요. 프로젝트 가상환경의 Python으로 실행하면 기존 키를 검증한 다음 이 PC의 현재 계정에 Windows 자격 증명으로 저장합니다. 이후 `--sign`은 저장한 암호를 사용합니다. 같은 계정으로 실행되는 다른 프로그램도 이 자격 증명을 읽을 수 있습니다. 암호와 오프라인 백업은 별도로 보관하세요.
+
+`--forget-passphrase pinned`는 저장한 암호만 지웁니다. 별도의 배포 키를 위임했다면 `pinned` 대신 `release`를 지정해 해당 암호를 관리하세요. 키를 교체한 뒤에는 새 암호를 등록하세요. 백업 복원과 키 교체는 계속 직접 암호를 입력해야 합니다.
 
 ## 포터블판 빌드
 

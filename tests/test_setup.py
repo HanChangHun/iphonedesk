@@ -6,8 +6,9 @@ import os
 import unittest
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import call, patch
 
+from selfcheck import check_manifest
 from tools import bootstrap as b
 from tools.runtime_files import include_file
 
@@ -277,3 +278,43 @@ class SetupTests(unittest.TestCase):
         for value in ("?", "a" * 64 + "  runtime/Lib/site-packages/../outside.py"):
             (old / "SHA256SUMS.txt").write_text(value, encoding="utf8")
             self.assertFalse(b.reuse(old, new))
+
+    def test_inventory_skips_only_verified_dependencies_before_full_self_check(self):
+        old, new = self.slot(1), self.slot(2)
+        rel = "runtime/Lib/site-packages/pkg/code.py"
+        (old / rel).parent.mkdir(parents=True)
+        (old / rel).write_bytes(b"library")
+        self.inventory(old)
+        with (
+            patch.object(b, "REUSE_HASH", b.package_inventory(old)[0]),
+            patch.object(b, "digest", wraps=b.digest) as digest,
+        ):
+            verified = b.reuse(old, new)
+            manifest = b.inventory(new, verified)
+        self.assertEqual(verified, {rel: hashlib.sha256(b"library").hexdigest()})
+        self.assertEqual(digest.call_args_list.count(call(old / rel)), 1)
+        self.assertNotIn(call(new / rel), digest.call_args_list)
+        self.assertIn(call(new / "app/bootstrap.py"), digest.call_args_list)
+        self.assertEqual(manifest, b.inventory(new))
+        (new / "SHA256SUMS.txt").write_text(manifest, encoding="utf8")
+        self.assertEqual(check_manifest(new), len(manifest.splitlines()))
+        (new / rel).unlink()
+        with self.assertRaisesRegex(ValueError, "Missing reused dependency"):
+            b.inventory(new, verified)
+
+    def test_final_self_check_catches_a_bad_copy_even_before_inventory(self):
+        old, new = self.slot(1), self.slot(2)
+        rel = "runtime/pythoncom313.dll"
+        (old / rel).parent.mkdir()
+        (old / rel).write_bytes(b"library")
+        self.inventory(old)
+        with (
+            patch.object(b, "REUSE_HASH", b.package_inventory(old)[0]),
+            patch.object(b.os, "link", side_effect=OSError),
+        ):
+            verified = b.reuse(old, new)
+        self.assertFalse(os.path.samefile(old / rel, new / rel))
+        (new / rel).write_bytes(b"corrupt copy")
+        (new / "SHA256SUMS.txt").write_text(b.inventory(new, verified), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "File mismatch"):
+            check_manifest(new)

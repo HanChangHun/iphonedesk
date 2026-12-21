@@ -130,27 +130,29 @@ def package_inventory(old):
 
 
 def reuse(old, slot):
+    """Return the verified hashes of dependencies placed in the new slot."""
     # These are immutable application files. Never hard-link user data, current
     # pointers, Python configuration or files outside this publisher's directory.
     if not old or old == slot:
-        return False
+        return {}
     try:
         for name in ("requirements.lock", "runtime_files.py"):
             if (old / "app" / name).read_bytes() != (slot / "app" / name).read_bytes():
-                return False
+                return {}
         signature, entries = package_inventory(old)
         if not entries or signature != REUSE_HASH:
-            return False
-        checks = []
+            return {}
+        verified = {}
         for entry in entries:
             value, rel = entry.split("  ", 1)
             src = old / rel
             if src.resolve() != src or not src.is_file() or digest(src) != value:
-                return False
-            checks.append((src, slot / rel))
+                return {}
+            verified[rel] = value
     except (OSError, ValueError):
-        return False
-    for src, dst in checks:
+        return {}
+    for rel in verified:
+        src, dst = old / rel, slot / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         try:
             os.link(src, dst)
@@ -158,7 +160,7 @@ def reuse(old, slot):
             if dst.exists():
                 raise
             shutil.copyfile(src, dst)
-    return True
+    return verified
 
 
 def provision(folder=None):
@@ -186,13 +188,20 @@ def provision(folder=None):
     (SLOT / "DEPENDENCIES.txt").write_text("\n".join(terms) + "\n", encoding="utf8")
 
 
-def inventory(folder):
+def inventory(folder, verified=None):
+    # Keep the expected hashes from reuse. The final self-check reads every
+    # destination file independently, including copies made instead of links.
+    remaining = dict(verified or {})
     sums = folder / "SHA256SUMS.txt"
-    return "".join(
-        f"{digest(p)}  {p.relative_to(folder).as_posix()}\n"
-        for p in sorted(folder.rglob("*"))
-        if p.is_file() and p != sums
-    )
+    lines = []
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and path != sums:
+            rel = path.relative_to(folder).as_posix()
+            value = remaining.pop(rel, None) or digest(path)
+            lines.append(f"{value}  {rel}\n")
+    if remaining:
+        raise ValueError("Missing reused dependency")
+    return "".join(lines)
 
 
 def replace(path, content):
@@ -266,10 +275,11 @@ def main():
         raise ValueError("Expected a new installation folder")
     old = previous(HOME)
     progress(10)
-    if not reuse(old, SLOT):
+    verified = reuse(old, SLOT)
+    if not verified:
         provision()
     progress(80)
-    (SLOT / "SHA256SUMS.txt").write_text(inventory(SLOT), encoding="utf8", newline="\n")
+    (SLOT / "SHA256SUMS.txt").write_text(inventory(SLOT, verified), encoding="utf8", newline="\n")
     progress(90)
     subprocess.run(
         [str(RUNTIME / "python.exe"), "-I", "-B", "-X", "utf8", str(ROOT / "selfcheck.py")],

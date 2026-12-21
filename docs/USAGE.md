@@ -242,11 +242,11 @@ Compare the app’s last connection time with [paired computers and recent sessi
 
 To open the device picker when you sign in, select **⋯ → Start with Windows** in the installed app. This option is off by default. It affects only your Windows account. The app waits for you to connect and never enables local commands on its own. Clear the option to remove the shortcut from `shell:startup`.
 
-The installed app checks for updates daily by default. Under **⋯ → Updates**, clear **Automatically check for updates** to turn off daily checks or select **Check now** to check immediately.
+By default, the installed app checks for updates about every six hours while running, including in the system tray. If an automatic check fails, it retries in about 15 minutes. Under **⋯ → Updates**, clear **Automatically check for updates** to turn off automatic checks or select **Check now** to check immediately.
 
 Starting with v1.3.0, the device picker shows a banner when an update is available. End any active screen sharing and wait for recordings to finish saving. Choose **Install & restart** in the banner or under **⋯ → Updates** to download and verify the installer. The app closes, setup shows its progress and iPhone Desk reopens when installation finishes.
 
-To update later, dismiss the banner. Quitting the app skips installation. If you’re upgrading from v1.2.0 or earlier, the old app still installs a prepared update on exit.
+To update later, dismiss the banner. Automatic checks keep that version hidden for the rest of the session. Select **Check now** to show it again. Quitting the app skips installation. If you’re upgrading from v1.2.0 or earlier, the old app still installs a prepared update on exit.
 
 The portable copy checks GitHub only on request. Choose **View on GitHub** in the same menu, download the latest ZIP and extract it into a new folder. Quit your old copy before opening the new one. The ZIP shares the installed app’s preferences and device list but never changes its update schedule or registers a startup shortcut.
 

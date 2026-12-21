@@ -272,10 +272,11 @@ class ReleaseTests(unittest.TestCase):
                 else:
                     obj.start.assert_not_called()
 
-    def test_manual_policy_pause_and_daily_check(self):
+    def test_six_hour_check_respects_manual_policy_and_independent_proof_lifetime(self):
         obj = Mock(portable=False, busy=False, enabled=True, offered="", installing=False, generation=0)
         obj.window.closing = False
-        with patch.object(u.time, "time", return_value=u.DAILY + 50):
+        self.assertEqual(u.PROOF_LIFETIME, 180 * 24 * 3600)
+        with patch.object(u.time, "time", return_value=6 * 3600 + 50):
             obj.window.settings.value.return_value = 51
             u.Updates.due(obj)
             obj.start.assert_not_called()
@@ -540,14 +541,66 @@ class PublisherTests(unittest.TestCase):
         self.temporary = Ed25519PrivateKey.generate()
         self.pin = u.encode(self.temporary.public_key().public_bytes_raw())
         self.enterContext(patch.object(u, "PUBLIC_KEY", self.pin))
-        self.secret = os.urandom(32)
+        self.secret = ("  테스트 " + os.urandom(32).hex() + " ").encode()
         self.enterContext(patch.object(publisher, "prompt", return_value=self.secret))
         self.enterContext(patch.object(publisher, "SCRYPT_N", 2**10))
         self.enterContext(patch("builtins.print"))
+        self.credentials = {}
+        self.enterContext(patch.object(publisher.win32cred, "CredRead", side_effect=self.cred_read))
+        self.enterContext(patch.object(publisher.win32cred, "CredWrite", side_effect=self.cred_write))
+        self.enterContext(patch.object(publisher.win32cred, "CredDelete", side_effect=self.cred_delete))
         self.original = publisher.win32crypt.CryptProtectData(
             self.temporary.private_bytes_raw(), publisher.LABEL, None, None, None, 1
         )
         self.local.write_bytes(self.original)
+
+    def cred_read(self, target, kind):
+        self.assertEqual(kind, publisher.win32cred.CRED_TYPE_GENERIC)
+        if target not in self.credentials:
+            raise publisher.pywintypes.error(publisher.winerror.ERROR_NOT_FOUND, "CredRead", "missing")
+        return self.credentials[target]
+
+    def cred_write(self, record):
+        self.assertEqual(record["Type"], publisher.win32cred.CRED_TYPE_GENERIC)
+        self.assertEqual(record["Persist"], publisher.win32cred.CRED_PERSIST_LOCAL_MACHINE)
+        self.credentials[record["TargetName"]] = {
+            **record,
+            "CredentialBlob": record["CredentialBlob"].encode("utf-16-le"),
+        }
+
+    def cred_delete(self, target, kind):
+        self.cred_read(target, kind)
+        del self.credentials[target]
+
+    def test_only_sign_uses_saved_passphrase_and_forget_preserves_the_key(self):
+        publisher.protect(self.backup)
+        protected = self.local.read_bytes()
+        publisher.remember_passphrase("pinned")
+        self.assertEqual(publisher.saved_passphrase("pinned"), self.secret)
+        self.assertIsNone(publisher.saved_passphrase("release"))
+        with patch.object(u, "PUBLIC_KEY", u.encode(os.urandom(32))):
+            self.assertIsNone(publisher.saved_passphrase("pinned"))
+        publisher.prompt.reset_mock()
+        (self.base / u.installer_name(publisher.VERSION)).write_bytes(b"MZ disposable")
+        publisher.sign(self.base)
+        publisher.prompt.assert_not_called()
+        publisher.recover(self.backup)
+        publisher.prompt.assert_called_once_with("Offline backup")
+        publisher.forget_passphrase("pinned")
+        publisher.forget_passphrase("pinned")
+        self.assertIsNone(publisher.saved_passphrase("pinned"))
+        self.assertEqual(self.local.read_bytes(), protected)
+
+    def test_wrong_passphrase_cannot_replace_a_saved_credential(self):
+        publisher.protect(self.backup)
+        publisher.remember_passphrase("pinned")
+        with self.assertRaises(ValueError):
+            publisher.remember_passphrase("pinned", b"invalid")
+        self.assertEqual(publisher.saved_passphrase("pinned"), self.secret)
+        publisher.win32cred.CredWrite.assert_called_once()
+        with patch.object(publisher.win32cred, "CredRead", side_effect=publisher.pywintypes.error(5, "", "")):
+            with self.assertRaises(publisher.pywintypes.error):
+                publisher.saved_passphrase("pinned")
 
     def test_checked_backup_and_recovery_leave_existing_identity_untouched(self):
         with self.assertRaises(ValueError):

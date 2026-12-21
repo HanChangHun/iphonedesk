@@ -55,7 +55,7 @@ Choose 1 to 30 days including today with `--days`. Add `--by-version` to split t
 ## Storage and delivery
 
 - The local usage entry in `window.ini` holds a reference day, today's progress capped at five minutes and seven daily qualification bits. The window advances on day changes while enabled and on the next opt-in. An unexpected exit can lose up to about 30 seconds of progress.
-- Once the profile qualifies, the app saves the daily marker first. It then sends the version and one regular-use flag to the [receiver](../tools/connection_stats.py) at `POST /v1/activity`. A sample body is `{"version":"1.4.1","regular":true}`. Failed deliveries are never retried.
+- Once the profile qualifies, the app saves the daily marker first. It then sends the version and one regular-use flag to the [receiver](../tools/connection_stats.py) at `POST /v1/activity`. A sample body is `{"version":"1.4.2","regular":true}`. Failed deliveries are never retried.
 - SQLite stores the two counts by UTC receipt day and version. The receiver keeps no individual records, identifiers, precise timestamps, IP addresses or request bodies. There is no HTTP read endpoint. Startup and new writes remove rows outside the last 30 days. Files persist while the receiver is stopped. The report command opens the database read-only.
 - Past consent to connection counts and earlier aggregates are excluded. Connection attempts and failure reasons remain in the manual **Connection report** below. No screen, input, clipboard, device details or diagnostic report enter usage statistics.
 

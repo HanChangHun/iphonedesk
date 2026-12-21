@@ -201,6 +201,44 @@ class PreferenceTests(WindowTestCase):
         self.download.assert_not_called()
         self.launch.assert_not_called()
 
+    def test_tray_checks_retry_after_failure_and_stop_on_opt_out(self):
+        u = self.controller()
+        self.window.engine.set_minimized(True)
+        self.window.hide()
+        self.assertTrue(u.timer.isActive())
+        self.assertEqual(u.timer.interval(), 15 * 60 * 1000)
+        self.auto.side_effect = [OSError("offline"), "1.4.2"]
+        with patch.object(updates.threading, "Thread") as thread:
+            u.timer.timeout.emit()
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.assertFalse(u.busy)
+            self.assertNotIn("updates/last", [c.args[0] for c in self.settings.setValue.call_args_list])
+            u.timer.timeout.emit()
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.assertEqual(u.offered, "1.4.2")
+            u.toggle(False)
+            self.assertFalse(u.timer.isActive())
+            u.due()
+            self.assertEqual(thread.call_count, 2)
+        self.assertTrue(self.window.isHidden())
+        self.download.assert_not_called()
+        self.launch.assert_not_called()
+
+    def test_periodic_check_does_not_redisplay_a_dismissed_version(self):
+        u = self.controller()
+        u.complete("1.4.2", True, False, 0)
+        u.dismiss()
+        u.complete("1.4.2", True, False, 0)
+        self.assertTrue(u.banner.isHidden())
+        u.complete("1.4.2", True, True, 0)
+        self.assertTrue(u.banner.isVisible())
+        u.dismiss()
+        u.complete("1.4.3", True, False, 0)
+        self.assertTrue(u.banner.isVisible())
+        self.download.assert_not_called()
+
     def test_setup_steps_fit_with_an_update_banner_and_the_empty_sidebar(self):
         from iphonedesk.device import wireless
         from iphonedesk.diagnostics import Code

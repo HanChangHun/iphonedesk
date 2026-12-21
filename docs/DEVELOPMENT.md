@@ -46,11 +46,19 @@ Use the project environment on Windows x64 with Python 3.13 and the 64-bit .NET 
 .\.venv\Scripts\python.exe -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
 ```
 
-The [builder](../tools/build_release.py) pins the embedded CPython archive and validates PyPI metadata against the lock. [Setup](../tools/bootstrap.py) verifies a fresh version directory before switching the launch pointer. Existing dependencies can be reused only after verifying both their inventory and their contents. When changing dependencies, review a clean install with `package_inventory` before replacing `REUSE_HASH`. A mismatch forces a fresh verified download.
+The [builder](../tools/build_release.py) pins the embedded CPython archive and validates PyPI metadata against the lock. [Setup](../tools/bootstrap.py) verifies the previous dependency inventory and file contents before reusing the files and their hashes in the new installation. Before switching the launch pointer, it reads every file in the new directory and checks it against the new inventory.
+
+When changing dependencies, review a clean install with `package_inventory` before replacing `REUSE_HASH`. A mismatch forces a fresh verified download.
 
 [Update verification](../app/iphonedesk/updates.py) and the [publisher tool](../tools/sign_release.py) are separate. Building the installer requires no private key. Before distributing a fork, use your own project URL and verification key or disable updates. The [setup](../tests/test_setup.py) and [update](../tests/test_updates.py) tests use disposable folders and test keys.
 
 After 1.0.0, keep the four fields in `update.json` and the original key for `update.sig`. The separate `update-proof.json` signs a digest of that exact manifest, issue and expiry times and the release-key generation. Delegation preserves the signature needed by installed clients. See [download verification](SECURITY.md#verify-the-first-download). Builds and tests must never use publisher key files or offline backups.
+
+### Saving a publisher passphrase
+
+On a trusted publishing PC, you can run `tools\sign_release.py --remember-passphrase pinned` with the project's Python interpreter. It verifies the local key before saving the passphrase in Windows Credential Manager for the current account on this PC. Subsequent `--sign` runs use that credential. Other processes running as the same user may also read it. Keep the passphrase and offline backup separately.
+
+`--forget-passphrase pinned` removes only the saved passphrase. For a delegated release key, use `release` in place of `pinned` and register the new passphrase after rotation. Restoring backups and rotating keys still require interactive entry.
 
 ## Portable review build
 

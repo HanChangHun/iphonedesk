@@ -1,8 +1,8 @@
-# iPhone Desk 1.4.1 review
+# iPhone Desk 1.4.2 review
 
 [한국어](REVIEW.ko.md)
 
-Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.1)
+Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.2)
 
 ## Start
 
@@ -12,13 +12,14 @@ Use these checks on Windows 11 x64. Finish any work in another copy of iPhone De
 - Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 
-All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.4.1/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.4.2/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
 
-## Startup and updates in v1.4.1
+## Startup and updates in v1.4.2
 
 - Launch the app with no phone attached. Check that the picker opens while the app searches. Try opening the menu and closing the window before the search finishes. Reopen the app and check that discovery completes.
 
 - In the installed app, **⋯ → Start with Windows** is off by default. Turning it on and back off adds and removes the iPhone Desk shortcut in your Startup folder. Signing in opens the picker. Choose a phone and connect to start sharing.
+- Leave the installed app running in the system tray with automatic checks enabled. It checks about every six hours and retries a failed check after about 15 minutes. Dismiss an update banner and confirm that the next automatic check for that version leaves it hidden. Choose **Check now** to see it again.
 - Choose **⋯ → Updates → Check now** in the installed app. If an update is available, check the version number in the banner. Dismiss the banner and choose **⋯ → Quit**. Verify that setup does not start.
 - Reopen the app and check again. Stop recording and end screen sharing, then choose **Install & restart**. After download and verification, the app closes and setup shows its progress. Press `F1` when the app reopens to confirm the new version.
 - In the portable app, **⋯ → Updates → Check now** reads the release list only. Choose **View on GitHub**, download the new ZIP and extract it into an empty folder. This edition never installs an update or registers itself for startup.

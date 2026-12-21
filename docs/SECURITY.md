@@ -6,10 +6,10 @@ For a security issue in the latest release, [report a vulnerability privately](h
 
 ## Verify the first download
 
-Use the [official release](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.1). The 1.4.1 installer has no Authenticode signature. Windows may show an unknown publisher warning. From the folder containing the download, run the following in PowerShell and compare the full SHA-256 with the value on the official release page.
+Use the [official release](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.2). The 1.4.2 installer has no Authenticode signature. Windows may show an unknown publisher warning. From the folder containing the download, run the following in PowerShell and compare the full SHA-256 with the value on the official release page.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\iPhoneDesk-1.4.1-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\iPhoneDesk-1.4.2-Setup-x64.exe
 ```
 
 A matching checksum checks the contents against that page. It cannot independently prove who published the file. If you are unsure of the source or the digest differs, stop. Keep system protections enabled. You can also [build from source](DEVELOPMENT.md).
@@ -17,14 +17,14 @@ A matching checksum checks the contents against that page. It cannot independent
 To verify the publisher signature offline, use a separately trusted copy of the release source and its [Python environment](DEVELOPMENT.md). Put the installer, `update.json`, `update.sig` and `SHA256SUMS.txt` together. For versions above 1.0.0 include `update-proof.json` too. Run this from the checkout, adjusting the path. It checks the files without running the installer or accessing a private key.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-1.4.1-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-1.4.2-Setup-x64.exe
 ```
 
 For the portable ZIP, compare its SHA-256 with the ZIP digest on GitHub. The signed installer manifest covers the installer only. **Updates → Check now** in the portable app reads the public release list on request. It never installs files or modifies the installed app’s update cache.
 
 ## Updates
 
-Installed copies check GitHub about once a day while running. The request contains no iPhone name, identifier or screen data. As with any web request, the host can see the connecting IP address. Choose **⋯ → Updates** to disable automatic checks or check manually. The first setup and dependency changes require access to PyPI.
+Installed copies check GitHub about every six hours while running. The request contains no iPhone name, identifier or screen data. As with any web request, the host can see the connecting IP address. Choose **⋯ → Updates** to disable automatic checks or check manually. The first setup and dependency changes require access to PyPI.
 
 Only **Install & restart** starts the download. The app uses its [Ed25519 public key](../app/iphonedesk/update_key.py) to verify the signature over the version, exact download URL, size and SHA-256 digest. It checks the installer again just before launching it. A release candidate can receive newer candidates and stable releases. Stable versions skip candidates. Setup checks the new files before switching versions and keeps the previous installation for recovery. A failed update leaves the current version selected.
 
@@ -50,11 +50,11 @@ In **v1.0.0**, other programs in your Windows sign-in session can use enabled lo
 
 보안 문제가 있으면 [비공개로 제보해 주세요](https://github.com/HanChangHun/iphonedesk/security/advisories/new). 사용한 버전과 재현 순서만 알려 주세요. 기기 식별자, IP 주소, 계정, 페어링 파일, 클립보드 내용이나 개인 화면은 보내지 마세요. 일반 오류는 [이슈](https://github.com/HanChangHun/iphonedesk/issues)에 남겨 주세요.
 
-[공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.1)에서 설치 파일을 받으세요. 1.4.1 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 다운로드 폴더에서 위의 PowerShell 명령을 실행하고 SHA-256 전체를 배포 페이지와 비교하세요. 해시는 파일 대조용이며 게시자의 신원을 보증하지 않습니다. 출처가 불분명하거나 값이 다르면 실행하지 마세요. [소스에서 직접 빌드](DEVELOPMENT.ko.md)할 수도 있습니다.
+[공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.2)에서 설치 파일을 받으세요. 1.4.2 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 다운로드 폴더에서 위의 PowerShell 명령을 실행하고 SHA-256 전체를 배포 페이지와 비교하세요. 해시는 파일 대조용이며 게시자의 신원을 보증하지 않습니다. 출처가 불분명하거나 값이 다르면 실행하지 마세요. [소스에서 직접 빌드](DEVELOPMENT.ko.md)할 수도 있습니다.
 
 포터블 ZIP은 GitHub에 표시된 ZIP의 SHA-256과 대조하세요. 업데이트 서명은 설치 파일에만 적용됩니다. 포터블판에서는 **업데이트 → 지금 확인**을 눌러 공개 버전 목록을 확인할 수 있습니다. 설치 파일을 실행하거나 설치판의 업데이트 캐시를 변경하지 않습니다.
 
-설치판은 실행 중 하루에 한 번 GitHub에서 새 버전을 확인합니다. iPhone 이름이나 식별자, 화면은 전송하지 않습니다. 접속한 서버에는 PC의 공인 IP가 보일 수 있습니다. **⋯ → 업데이트**에서 자동 확인을 끄거나 직접 확인할 수 있습니다. 처음 설치하거나 의존성이 바뀌면 PyPI에서 필요한 파일을 받습니다.
+설치판은 실행 중 약 6시간마다 GitHub에서 새 버전을 확인합니다. iPhone 이름이나 식별자, 화면은 전송하지 않습니다. 접속한 서버에는 PC의 공인 IP가 보일 수 있습니다. **⋯ → 업데이트**에서 자동 확인을 끄거나 직접 확인할 수 있습니다. 처음 설치하거나 의존성이 바뀌면 PyPI에서 필요한 파일을 받습니다.
 
 **설치 및 다시 시작**을 눌러야 다운로드가 시작됩니다. 앱은 버전, 다운로드 주소, 크기, SHA-256을 담은 파일의 Ed25519 서명을 검증하고 설치 파일을 실행하기 직전에 다시 확인합니다. 설치 프로그램은 새 버전이 시작 검사를 통과하면 실행 경로를 바꾸고 직전 버전을 보관합니다. 시험판은 더 최근 시험판과 정식판을 받으며, 정식판은 정식 업데이트만 받습니다.
 

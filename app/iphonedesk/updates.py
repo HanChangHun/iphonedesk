@@ -40,6 +40,8 @@ HOSTS = {
 CACHE = STATE / "updates"
 STAGED_FILE = "iPhoneDesk-Update.exe"
 MAX_SIZE = 64 * 1024 * 1024
+CHECK_INTERVAL = 6 * 3600
+RETRY_INTERVAL = 15 * 60
 DAILY = 24 * 3600
 PROOF_FILE = "update-proof.json"
 PROOF_LIFETIME = 180 * DAILY
@@ -517,10 +519,12 @@ class Updates(QObject):
         if self.portable:
             return
         self.timer = QTimer(self)
-        self.timer.setInterval(60 * 60 * 1000)
+        # A local time check also catches up after sleep. Only successful queries advance the clock.
+        self.timer.setInterval(RETRY_INTERVAL * 1000)
         self.timer.timeout.connect(self.due)
-        self.timer.start()
-        QTimer.singleShot(12000, self.due)
+        if self.enabled:
+            self.timer.start()
+            QTimer.singleShot(12000, self.due)
 
     def due(self):
         if not self.enabled or self.busy or self.window.closing:
@@ -529,7 +533,7 @@ class Updates(QObject):
             previous = int(self.window.settings.value("updates/last", 0))
         except (ValueError, TypeError):
             previous = 0
-        if not 0 <= time.time() - previous < DAILY:
+        if not 0 <= time.time() - previous < CHECK_INTERVAL:
             self.start()
 
     def toggle(self, value):
@@ -542,7 +546,10 @@ class Updates(QObject):
         self.offered = ""
         self.refresh()
         if self.enabled:
+            self.timer.start()
             self.due()
+        else:
+            self.timer.stop()
 
     def refresh(self):
         if self.portable:
@@ -649,8 +656,9 @@ class Updates(QObject):
         if success:
             self.window.settings.setValue("updates/last", int(time.time()))
             self.window.settings.sync()
+            if manual or self.offered != result:
+                self.dismissed = False
             self.offered = result
-            self.dismissed = False
         self.refresh()
         if manual:
             if not success:

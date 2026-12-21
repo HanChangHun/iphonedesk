@@ -1,4 +1,4 @@
-"""Manage encrypted publisher backups and sign Windows releases. Use a trusted, interactive console."""
+"""Manage encrypted publisher backups and sign Windows releases on a trusted PC."""
 
 import argparse
 import base64
@@ -15,8 +15,10 @@ from pathlib import Path
 from uuid import uuid4
 
 import pywintypes
+import win32cred
 import win32crypt
 import win32file
+import winerror
 from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -223,14 +225,66 @@ def recover(path, *, restore=False):
     return identity
 
 
-def read_local(path, protected=None):
+def read_local(path, protected=None, *, secret=None):
     raw = unwrap(path.read_bytes() if protected is None else protected)
     if not raw.startswith(MAGIC):
         raise ValueError("Run --protect with an offline backup destination before signing.")
-    identity = unseal(raw, prompt("Pinned key" if path == KEY_FILE else "Release key"))
+    if secret is None:
+        secret = prompt("Pinned key" if path == KEY_FILE else "Release key")
+    identity = unseal(raw, secret)
     if identity.path != path:
         raise ValueError("Wrong signing key for this slot")
     return identity
+
+
+def credential_target(slot):
+    from iphonedesk.updates import PUBLIC_KEY
+
+    pin = hashlib.sha256(PUBLIC_KEY.encode("ascii")).hexdigest()[:16]
+    return f"iPhone Desk Publisher:{pin}:{slot}"
+
+
+def saved_passphrase(slot):
+    try:
+        record = win32cred.CredRead(credential_target(slot), win32cred.CRED_TYPE_GENERIC)
+    except pywintypes.error as exc:
+        if exc.winerror == winerror.ERROR_NOT_FOUND:
+            return None
+        raise
+    if record["Persist"] != win32cred.CRED_PERSIST_LOCAL_MACHINE or not record["CredentialBlob"]:
+        raise ValueError("Unexpected saved credential. Register the signing passphrase again.")
+    # pywin32 writes a Unicode string and returns its UTF-16LE bytes.
+    try:
+        return record["CredentialBlob"].decode("utf-16-le").encode("utf-8")
+    except UnicodeError:
+        raise ValueError("Invalid saved credential. Register the signing passphrase again.") from None
+
+
+def remember_passphrase(slot, secret=None):
+    path = KEY_FILE if slot == "pinned" else KEY_FILE.with_name("release-key.dpapi")
+    if secret is None:
+        secret = prompt("Pinned key" if slot == "pinned" else "Release key")
+    # Verify the passphrase and the pinned identity before replacing a saved credential.
+    read_local(path, secret=secret)
+    win32cred.CredWrite(
+        {
+            "Type": win32cred.CRED_TYPE_GENERIC,
+            "TargetName": credential_target(slot),
+            "UserName": f"iPhone Desk {slot} key",
+            "CredentialBlob": secret.decode("utf-8"),
+            "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
+        }
+    )
+    if not hmac.compare_digest(saved_passphrase(slot) or b"", secret):
+        raise RuntimeError("Could not verify the saved signing credential.")
+
+
+def forget_passphrase(slot):
+    try:
+        win32cred.CredDelete(credential_target(slot), win32cred.CRED_TYPE_GENERIC)
+    except pywintypes.error as exc:
+        if exc.winerror != winerror.ERROR_NOT_FOUND:
+            raise
 
 
 def rotate(path):
@@ -333,13 +387,14 @@ def sign(folder):
         record = Download(VERSION, asset(VERSION, name), len(executable), digest)
         check_binary(executable, record)
         data = canonical(vars(record))
-        root = read_local(KEY_FILE)
+        root = read_local(KEY_FILE, secret=saved_passphrase("pinned"))
         # All shipped clients pin the original key and can skip intermediate releases.
         signature = root.private.sign(data)
         if verify(data, signature, VERSION) != record:
             raise RuntimeError("Manifest does not match the embedded public key")
         active = KEY_FILE.with_name("release-key.dpapi")
-        proof = release_proof(data, read_local(active) if active.exists() else root)
+        signer = read_local(active, secret=saved_passphrase("release")) if active.exists() else root
+        proof = release_proof(data, signer)
         hashes = f"{digest}  {name}\n".encode("ascii")
         for filename, content in zip(outputs, (data, signature, proof, hashes), strict=True):
             write_new(folder / filename, content)
@@ -367,6 +422,16 @@ def main():
     )
     action.add_argument("--sign", type=Path, help="Directory containing the approved installer")
     action.add_argument(
+        "--remember-passphrase",
+        choices=("pinned", "release"),
+        help="Save a verified signing passphrase in Windows Credential Manager on this PC",
+    )
+    action.add_argument(
+        "--forget-passphrase",
+        choices=("pinned", "release"),
+        help="Remove the saved signing passphrase without changing the key or backup",
+    )
+    action.add_argument(
         "--verify", type=Path, metavar="EXE", help="Check an installer and its release files offline"
     )
     args = parser.parse_args()
@@ -374,6 +439,12 @@ def main():
         parser.error("--backup-copy requires --protect")
     if args.verify:
         verify_installer(args.verify.absolute())
+    elif args.remember_passphrase:
+        remember_passphrase(args.remember_passphrase)
+        print("Saved and verified the signing passphrase for this Windows account on this PC.")
+    elif args.forget_passphrase:
+        forget_passphrase(args.forget_passphrase)
+        print("The signing passphrase is no longer saved for this Windows account.")
     elif args.sign:
         sign(args.sign.resolve())
     elif args.check_backup or args.restore:
