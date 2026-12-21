@@ -1,4 +1,4 @@
-# iPhone Desk 개발 안내
+# iPhoneDesk 개발 안내
 
 [README](README.ko.md) · [English](DEVELOPMENT.md) · [사용법](USAGE.ko.md) · [기여 안내](CONTRIBUTING.ko.md) · [로드맵](ROADMAP.ko.md)
 
@@ -25,6 +25,7 @@ Windows x64와 Python 3.13을 사용합니다. 쓰기 권한이 있는 저장소
 | 검사 대상 | 테스트 |
 | --- | --- |
 | Windows 화면 | [창과 입력](../tests/test_desk.py), [기기 선택과 보기 전용](../tests/test_picker.py), [작업 표시줄](../tests/test_taskbar.py) |
+| AI 대화 | [대화창과 권한](../tests/test_chat_ui.py), [기록](../tests/test_chat_history.py), [CLI 실행](../tests/test_chat_process.py), [Codex](../tests/test_chat.py), [Claude Code](../tests/test_claude.py), [iPhone 도구](../tests/test_chat_access.py) |
 | 기기 연결 | [USB와 CoreDevice](../tests/test_link.py), [무선 등록과 이미지 준비](../tests/test_pairing.py), [Wi-Fi 탐색](../tests/test_wireless.py), [저장 주소](../tests/test_wifi_address.py), [늦은 응답과 연결 변경](../tests/test_sessions.py) |
 | [사용 통계와 연결 진단](CONNECTION_STATS.ko.md) | [연결 진단 요약과 동의 화면](../tests/test_diagnostics.py), [이 PC 안에서 전송·철회·집계 검사](../tests/test_metrics.py) |
 | 화면 공유 | [입력 대기열](../tests/test_inputs.py), [영상 복구](../tests/test_stability.py), [화질](../tests/test_picture.py), [클립보드 전송](../tests/test_clipboard.py), [로컬 명령](../tests/test_commands.py) |
@@ -60,14 +61,18 @@ Windows x64에서 Python 3.13과 64비트 .NET Framework C# 컴파일러가 필�
 
 `--forget-passphrase pinned`는 저장한 암호만 지웁니다. 별도의 배포 키를 위임했다면 `pinned` 대신 `release`를 지정해 해당 암호를 관리하세요. 키를 교체한 뒤에는 새 암호를 등록하세요. 백업 복원과 키 교체는 계속 직접 암호를 입력해야 합니다.
 
+새로 설치하면 실행 파일 이름은 `iPhoneDesk.exe`입니다. 1.x에서 업데이트하면 기존 설치 경로와 이전 실행 파일을 유지하므로 고정한 바로가기와 `deskctl` 등록이 계속 작동합니다. 업데이트 서명, Windows 자격 증명, 로컬 명령에 쓰는 기존 식별자는 바꾸지 마세요.
+
 ## 포터블판 빌드
+
+2.0.0부터 설치 파일은 `iPhoneDesk-2.0.0-Setup-x64.exe`, 포터블판은 `iPhoneDesk-2.0.0-Portable-x64.zip`처럼 구분합니다. 릴리스 안내에 설치판을 먼저 소개하고 포터블 ZIP 옆에 수동 업데이트가 필요하다고 표시하세요. ZIP의 확인 파일은 같은 이름 뒤에 `.sha256`을 붙입니다. 기존 1.x 다운로드 링크는 `-windows-x64.zip`을 유지합니다.
 
 Windows x64용 CPython 3.13과 .NET Framework의 64비트 C# 컴파일러가 필요합니다. 새 출력 폴더를 사용하세요. 첫 명령은 패키지 휠을 다운로드하며 이후 빌드와 검사는 오프라인으로 실행할 수 있습니다.
 
 ```powershell
 py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest ..\desk-wheels
 py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
-& '..\desk-review\iPhone Desk\runtime\python.exe' -I -B tools\verify.py --soak
+& '..\desk-review\iPhoneDesk\runtime\python.exe' -I -B tools\verify.py --soak
 ```
 
 [빌드 도구](../tools/build_portable.py)는 지정된 앱 파일, Python 런타임과 표준 라이브러리, 해시를 대조한 휠로 폴더를 구성합니다. [실행 파일](../tools/windows/Launcher.cs)과 Python으로 각각 자체 검사를 실행한 뒤 ZIP과 SHA-256 파일을 만듭니다. 설정, 페어링 기록, Apple 개발자 이미지와 소스 폴더의 가상 환경은 복사하지 않습니다.
@@ -90,7 +95,7 @@ README의 [짧은 Wi-Fi 시연](wifi.gif)만 다시 만들려면 `--readme`를 �
 
 [영어 페이지](index.html)와 [한국어 페이지](ko/index.html)는 HTML로 작성하고, [스타일](site/style.css)과 [시연 영상 조작부](site/site.js)를 함께 씁니다. GitHub Pages가 `main`의 `docs/`를 배포합니다. 프로젝트 주소 아래에서도 두 페이지가 열리도록 파일 경로는 상대 경로로 적습니다. 별도 빌드나 실기기는 필요하지 않습니다.
 
-정식 버전의 저장소 루트에서 다운로드 링크를 검사하고 로컬 서버를 실행합니다.
+저장소 루트에서 다운로드 링크를 검사하고 로컬 서버를 실행합니다. 새 버전을 준비하면서 기존 공개 링크를 확인하려면 검사 명령에 `--published-version 1.4.3`처럼 현재 공개 버전을 지정하세요. 배포 전에는 이 옵션을 빼고 앱 버전과 링크가 일치하는지 확인하세요.
 
 ```powershell
 py -3.13 -B tools\verify_site.py
@@ -106,6 +111,8 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 ```
 
 시연 내용이 달라진 경우에만 영상을 다시 만듭니다. FFmpeg에서 libx264 인코더를 쓸 수 있으면 `.\.venv\Scripts\python.exe tools\demo.py --site-video`를 실행하세요. GIF와 같은 예시 화면을 쓰고, 두 페이지의 기기 윤곽을 영상에 맞춥니다. 개인 화면을 녹화한 파일은 사용하지 않습니다.
+
+AI 대화 예시를 다시 만들려면 FFmpeg를 설치한 Windows에서 `.\.venv\Scripts\python.exe tools\demo_ai.py`를 실행하세요. 결과는 `docs/site/ai/`에 저장됩니다. `--posters-only`로 정지 화면만 확인하거나 `--language ko`로 한국어만 만들 수 있습니다. 임시 대화 기록과 시연용으로 만든 화면과 답변을 실제 앱의 대화창에 넣어 그립니다. iPhone에 연결하거나 AI 도구를 실행하지 않습니다. 시연 코드와 두 언어의 README, 사이트에서 요청 문장을 일치시키고, 좁은 화면에서도 세 예시의 링크와 언어 전환, 재생을 확인하세요.
 
 ## 실제 기기에서 확인하기
 
@@ -141,6 +148,7 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 
 - [language.py](../app/iphonedesk/ui/language.py)는 Windows 표시 언어와 메뉴에서 선택한 언어를 적용합니다.
 - [window.py](../app/iphonedesk/ui/window.py)는 기본 창에서 연결 상태, 메뉴와 Windows 이벤트를 관리합니다.
+- [대화창](../app/iphonedesk/ui/chat.py)은 대화별로 본문과 모델 설정을 저장합니다. [설정 메뉴](../app/iphonedesk/ui/chat_settings.py)는 별도 CLI 프로세스에서 대화 내용을 보내지 않고 모델 목록을 확인합니다. [Codex](../app/iphonedesk/chat.py)는 격리된 동적 도구를, [Claude Code](../app/iphonedesk/claude.py)는 앱 내부 MCP 서버를 사용합니다. 두 제공자 모두 현재 대화에 발급한 권한으로만 [PhoneAccess](../app/iphonedesk/commands/chat.py)를 호출합니다. 오프라인 테스트는 모의 메시지를 사용하므로 계정이 필요 없습니다.
 - [picker.py](../app/iphonedesk/ui/picker.py)는 기기 선택 화면, Wi-Fi 재탐색과 등록 확인을 담당합니다.
 - [widgets.py](../app/iphonedesk/ui/widgets.py)는 기기 목록, 첫 연결 안내, 제목 표시줄과 대화 상자를 구성합니다. [style.py](../app/iphonedesk/ui/style.py)는 아이콘, 색상과 Qt 스타일을 정의합니다.
 - [keyboard.py](../app/iphonedesk/ui/keyboard.py)는 Windows 키 입력과 한글 조합을 처리합니다. [screen.py](../app/iphonedesk/ui/screen.py)는 화면을 그리고 마우스와 휠 입력을 iPhone 제스처로 변환합니다.
@@ -160,4 +168,4 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 
 [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1)의 내부 API를 사용하므로 버전을 바꿀 때는 실제 기기에서 확인하세요. 주요 의존성은 [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/), [Pillow](https://python-pillow.org/)입니다.
 
-초기 실험에서 [agent-iphone](https://github.com/minpeter/agent-iphone)을 참고했습니다. 앱 실행에 해당 실행 파일은 필요하지 않습니다. iPhone Desk에는 [GPL-3.0-or-later](../LICENSE)가 적용됩니다.
+초기 실험에서 [agent-iphone](https://github.com/minpeter/agent-iphone)을 참고했습니다. 앱 실행에 해당 실행 파일은 필요하지 않습니다. iPhoneDesk에는 [GPL-3.0-or-later](../LICENSE)가 적용됩니다.

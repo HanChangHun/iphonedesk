@@ -140,7 +140,7 @@ class PickerTests(InputWindowTestCase):
                     self.assertEqual(sidebar.right(), width - 1)
                     self.assertEqual(sidebar.width(), 52)
                     self.assertTrue(w.sidebar.isVisible())
-                    for item in (w.capture_btn, *w.phone_buttons, w.stop_divider, w.stop_btn):
+                    for item in (w.capture_btn, w.record_btn, *w.phone_buttons, w.stop_divider, w.stop_btn):
                         self.assertFalse(item.isVisible())
                     e.change(True, "usb", "phone", view_only=preview)
                     w.status("loading", "USB")
@@ -154,6 +154,7 @@ class PickerTests(InputWindowTestCase):
                     self.assertEqual(w.view.geometry(), area)
                     self.assertEqual(w.sidebar.geometry(), sidebar)
                     self.assertTrue(w.capture_btn.isVisible() and w.stop_btn.isVisible())
+                    self.assertTrue(w.record_btn.isVisible())
                     self.assertEqual(w.lock_btn.isVisible(), not preview)
                     w.stop_btn.click()
                     w.status("pause", engine.READY)
@@ -856,7 +857,7 @@ class PreviewTests(WindowTestCase):
         self.assertFalse(self.engine.view_only)
         self.assertTrue(self.window.pc.isVisible() and self.window.bottom.isVisible())
         self.assertIs(self.window.view.focusProxy(), self.window.pc)
-        self.assertEqual(self.window.brand.text(), "iPhone Desk")
+        self.assertEqual(self.window.brand.text(), "iPhoneDesk")
 
 
 if __name__ == "__main__":

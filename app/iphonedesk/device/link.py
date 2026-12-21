@@ -125,7 +125,7 @@ def choose(devices, target, missing):
     if not devices:
         raise NotReady(missing)
     if len(devices) != 1:
-        raise NotReady("iPhone Desk에서 연결할 iPhone을 선택해 주세요.")
+        raise NotReady("iPhoneDesk에서 연결할 iPhone을 선택해 주세요.")
     return next(iter(devices.values()))
 
 

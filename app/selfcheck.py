@@ -8,7 +8,7 @@ import struct
 import sys
 from pathlib import Path
 
-from support import PORTABLE, ROOT, VERSION, dependencies
+from support import APP_NAME, PORTABLE, ROOT, VERSION, dependencies
 
 # One solid 128 x 96 YUV image (92,164,72) encoded with x265, without SEI.
 # Each HEVC unit has the same big-endian length prefix as a phone packet.
@@ -88,7 +88,7 @@ def check_ui():
     from iphonedesk.engine import Engine
     from iphonedesk.ui import window as desk
 
-    app = QApplication.instance() or QApplication(["iPhone Desk"])
+    app = QApplication.instance() or QApplication([APP_NAME])
     app.setStyle("Fusion")
     with patch.object(desk, "QSettings") as config, patch.object(profile, "registered", return_value=False):
         config.return_value.contains.return_value = False

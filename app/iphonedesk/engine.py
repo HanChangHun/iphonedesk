@@ -116,7 +116,7 @@ class Engine(QObject):
         self.scan_task = None
         self._pairing_review = None
         self._saved_pairing = None
-        self.thread = threading.Thread(target=self.run, name="iPhone Desk", daemon=True)
+        self.thread = threading.Thread(target=self.run, name="iPhoneDesk", daemon=True)
         self.wakeup = None
         self.last_status = None
         self.reason = ""
@@ -392,7 +392,7 @@ class Engine(QObject):
                 if not self.current(gen):
                     return False
                 assertion = service.create_power_assertion(
-                    "PreventUserIdleSystemSleep", "iPhone Desk", 35, "Screen mirroring"
+                    "PreventUserIdleSystemSleep", "iPhoneDesk", 35, "Screen mirroring"
                 )
                 await stack.enter_async_context(assertion)
                 return self.current(gen)

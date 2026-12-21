@@ -20,10 +20,10 @@ class PreferenceTests(WindowTestCase):
         self.tmp = Path(self.enterContext(TemporaryDirectory()))
         self.startup = self.tmp / "시작 프로그램"
         self.startup.mkdir()
-        self.link = self.startup / "iPhone Desk.lnk"
-        self.home = self.tmp / "iPhone Desk"
+        self.link = self.startup / "iPhoneDesk.lnk"
+        self.home = self.tmp / "iPhoneDesk"
         self.home.mkdir()
-        self.exe = self.home / "iPhone Desk.exe"
+        self.exe = self.home / "iPhoneDesk.exe"
         self.exe.touch()
         self.folder = self.enterContext(patch.object(startup, "startup_folder", return_value=self.startup))
         self.enterContext(patch.object(startup, "INSTALL", self.home))
@@ -77,7 +77,7 @@ class PreferenceTests(WindowTestCase):
         self.assertFalse(self.engine.thread.is_alive())
 
     def test_startup_refuses_existing_foreign_links_and_inactive_versions(self):
-        other = self.tmp / "iPhone Desk.exe"
+        other = self.tmp / "iPhoneDesk.exe"
         other.touch()
         taskbar.shortcut(self.link, other)
         original = self.link.read_bytes()
@@ -102,6 +102,21 @@ class PreferenceTests(WindowTestCase):
         self.assertFalse(item.isChecked())
         self.assertEqual(list(self.startup.iterdir()), [])
         self.assertIn("변경할 수 없습니다", self.window.message.text())
+
+    def test_existing_startup_choice_survives_the_launcher_rename(self):
+        legacy = self.home / taskbar.LEGACY_LAUNCHER
+        legacy.touch()
+        old = self.startup / legacy.with_suffix(".lnk").name
+        with patch.object(taskbar, "LAUNCHER", legacy.name), patch.object(taskbar, "LINK", old.name):
+            taskbar.shortcut(old, legacy)
+        self.assertTrue(startup.setting())
+        self.assertTrue(startup.setting(True))
+        self.assertFalse(self.link.exists())
+        self.assertFalse(startup.setting(False))
+        self.assertFalse(old.exists())
+        self.assertTrue(startup.setting(True))
+        self.assertTrue(taskbar.registered(self.link, self.exe))
+        self.assertEqual(list(self.startup.iterdir()), [self.link])
 
     def test_portable_is_manual_and_never_changes_installed_preferences(self):
         self.active.return_value = False

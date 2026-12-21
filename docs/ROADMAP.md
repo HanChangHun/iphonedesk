@@ -1,4 +1,4 @@
-# iPhone Desk roadmap
+# iPhoneDesk roadmap
 
 [한국어](ROADMAP.ko.md) · [Contributing](CONTRIBUTING.md) · [Open issues](https://github.com/HanChangHun/iphonedesk/issues)
 

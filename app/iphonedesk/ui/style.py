@@ -1,4 +1,4 @@
-"""iPhone Desk palette, vector icons and Qt style sheet."""
+"""iPhoneDesk palette, vector icons and Qt style sheet."""
 
 from itertools import pairwise
 
@@ -31,7 +31,40 @@ def icon(symbol, color=FG):
     def box(x, y, w, h, r=2):
         p.drawRoundedRect(QRectF(x, y, w, h), r, r)
 
-    if symbol == "home":
+    if symbol == "sparkles":
+        for x, y, radius, tint in ((9, 14, 8, color), (18, 5.5, 4.5, "#f8ddff"), (20, 17, 2.8, "#a77cff")):
+            star = QPainterPath(QPointF(x, y - radius))
+            for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                star.quadTo(
+                    x + (dx + dy) * radius * 0.12,
+                    y + (dy - dx) * radius * 0.12,
+                    x + dx * radius,
+                    y + dy * radius,
+                )
+            p.fillPath(star, QColor(tint))
+    elif symbol == "bolt":
+        line((14, 2.5), (4.5, 13), (11, 13), (10, 21.5), (19.5, 11), (13, 11), (14, 2.5))
+    elif symbol == "plus":
+        line((5, 12), (19, 12))
+        line((12, 5), (12, 19))
+    elif symbol == "send":
+        line((5, 11), (12, 4), (19, 11))
+        line((12, 4), (12, 20))
+    elif symbol == "history":
+        p.drawArc(QRectF(3, 3, 18, 18), -152 * 16, 296 * 16)
+        line((2, 4), (2, 9), (7, 9))
+        line((12, 7), (12, 12), (15.5, 14))
+    elif symbol == "detach":
+        line((10, 5), (4, 5), (4, 20), (19, 20), (19, 14))
+        line((13, 4), (20, 4), (20, 11))
+        line((20, 4), (10, 14))
+    elif symbol == "pause":
+        for x in (8.5, 15.5):
+            p.fillRect(QRectF(x - 1.6, 5, 3.2, 14), QColor(color))
+    elif symbol == "stop":
+        p.setBrush(QColor(color))
+        box(6, 6, 12, 12, 2.2)
+    elif symbol == "home":
         line(
             (3, 10.5), (12, 3), (21, 10.5), (21, 20), (15, 20), (15, 14), (9, 14), (9, 20), (3, 20), (3, 10.5)
         )
@@ -75,6 +108,14 @@ def icon(symbol, color=FG):
         body.quadTo(2, 6.5, 5, 6.5)
         p.drawPath(body)
         p.drawEllipse(QPointF(12, 13), 4, 4)
+    elif symbol in ("record", "recordStop"):
+        p.drawEllipse(QPointF(12, 12), 9.5, 9.5)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(color))
+        if symbol == "record":
+            p.drawEllipse(QPointF(12, 12), 4.8, 4.8)
+        else:
+            box(7.5, 7.5, 9, 9, 1.6)
     elif symbol == "stopSharing":
         box(2, 3.5, 20, 14, 2.5)
         line((12, 17.5), (12, 21))
@@ -136,6 +177,12 @@ def icon(symbol, color=FG):
     elif symbol == "pin":
         line((8, 4), (20, 4), (17.5, 7), (17.5, 11), (21, 15), (7, 15), (10.5, 11), (10.5, 7), (8, 4))
         line((14, 15), (14, 21))
+    elif symbol in ("archive", "unarchive"):
+        box(2, 3, 20, 4.5, 1.4)
+        line((4, 7.5), (4, 19), (5.5, 20.5), (18.5, 20.5), (20, 19), (20, 7.5))
+        start, end = (10.5, 17) if symbol == "archive" else (17, 10.5)
+        line((12, start), (12, end))
+        line((8.8, 13.75), (12, end), (15.2, 13.75))
     elif symbol == "more":
         for x in [5, 12, 19]:
             p.drawEllipse(QPointF(x, 12), 0.65, 0.65)
@@ -144,7 +191,7 @@ def icon(symbol, color=FG):
         line((9, 9), (4, 14), (9, 19))
     p.end()
     result = QIcon(canvas)
-    if symbol in ("camera", "volume_up", "volume_down", "lock"):
+    if symbol in ("camera", "record", "recordStop", "volume_up", "volume_down", "lock"):
         p = QPainter(canvas)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
         p.fillRect(canvas.rect(), QColor("#797188"))
@@ -179,6 +226,9 @@ QPushButton#close:pressed {background:#ac2541;}
 QPushButton#pin:checked {background:#51387a;}
 QWidget#sidebar {background:#1c1827;border-left:1px solid #393045;}
 QWidget#sidebar QPushButton {border-radius:11px;}
+QWidget#sidebar QPushButton#chatToggle {background:#34254b;border:1px solid #594175;}
+QWidget#sidebar QPushButton#chatToggle:hover {background:#463265;}
+QWidget#sidebar QPushButton#chatToggle:checked {background:#6039a0;border-color:#b584ff;}
 QPushButton#showSidebar {margin:7px;border-radius:11px;}
 QPushButton#stopSharing {background:#40212f;}
 QPushButton#stopSharing:hover {background:#61283f;}

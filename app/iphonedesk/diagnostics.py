@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 
-from support import EDITION, VERSION
+from support import APP_NAME, EDITION, VERSION
 
 
 class Code(StrEnum):
@@ -104,7 +104,7 @@ class ConnectionLog:
 
     def report(self):
         lines = [
-            f"iPhone Desk {VERSION} ({EDITION})",
+            f"{APP_NAME} {VERSION} ({EDITION})",
             f"USB scan: {self.scan.usb if isinstance(self.scan.usb, Code) else Code.UNKNOWN}",
             f"Wi-Fi scan: {self.scan.wifi if isinstance(self.scan.wifi, Code) else Code.UNKNOWN}",
         ]

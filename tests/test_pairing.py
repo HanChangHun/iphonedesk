@@ -898,8 +898,8 @@ class PairingWindowTests(WindowTestCase):
 
     def test_code_only_in_transient_label_and_no_automatic_share_after_approval(self):
         gen = self.start()
-        self.engine.pairing_step.emit(gen, "waiting", "iPhone Desk 123A")
-        self.assertEqual(self.picker.pair_value.text(), "iPhone Desk 123A")
+        self.engine.pairing_step.emit(gen, "waiting", "iPhoneDesk 123A")
+        self.assertEqual(self.picker.pair_value.text(), "iPhoneDesk 123A")
         self.engine.pairing_step.emit(gen, "code", CODE)
         for lang in ("ko", "en"):
             self.window.set_language(lang)
@@ -1026,7 +1026,7 @@ class PairingWindowTests(WindowTestCase):
             self.assertEqual(wireless.selected_phone(DIGEST), SERIAL)
             first_id, paired_id = (item.identifier for item in attempts)
             self.assertNotEqual(first_id, paired_id)
-            self.assertEqual(attempts[1].name, "iPhone Desk " + paired_id[:4])
+            self.assertEqual(attempts[1].name, "iPhoneDesk " + paired_id[:4])
             record = plistlib.loads(mock_phone().pair_record_path.read_bytes())
             self.assertEqual(record["host_identifier"], paired_id)
             self.assertTrue(picker.wifi_btn.isEnabled())

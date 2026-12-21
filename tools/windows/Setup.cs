@@ -13,8 +13,8 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("iPhone Desk Setup")]
-[assembly: AssemblyProduct("iPhone Desk")]
+[assembly: AssemblyTitle("iPhoneDesk Setup")]
+[assembly: AssemblyProduct("iPhoneDesk")]
 [assembly: AssemblyVersion("VERSION_NUMBER")]
 [assembly: AssemblyInformationalVersion("VERSION_STRING")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -23,9 +23,27 @@ internal sealed class Setup : Form
 {
     const string Version = "VERSION_STRING";
     const string Digest = "ARCHIVE_SHA256";
-    static readonly string Home = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "iPhone Desk");
-    static readonly string Launcher = Path.Combine(Home, "iPhone Desk.exe");
+    static readonly string Home = InstallFolder(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"));
+    static string Launcher { get { return InstalledLauncher(Home); } }
+
+    // Keep existing version pointers and deskctl registrations in their original folder.
+    static string InstallFolder(string programs)
+    {
+        string current = Path.Combine(programs, "iPhoneDesk");
+        string legacy = Path.Combine(programs, "iPhone Desk");
+        return !File.Exists(Path.Combine(current, "current.txt")) &&
+            File.Exists(Path.Combine(legacy, "current.txt")) ? legacy : current;
+    }
+
+    static string InstalledLauncher(string home)
+    {
+        string current = Path.Combine(home, "iPhoneDesk.exe");
+        // An update started by 1.x still has the original launcher until activation.
+        return !File.Exists(current) && Path.GetFileName(home) == "iPhone Desk"
+            ? Path.Combine(home, "iPhone Desk.exe") : current;
+    }
+
     static readonly bool Korean = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko";
     static string T(string ko, string en) {return Korean ? ko : en;}
 
@@ -199,8 +217,8 @@ internal sealed class Setup : Form
             }
         } catch (Win32Exception) {}
           catch (InvalidOperationException) {}
-        body.Text=T("iPhone Desk를 열 수 없습니다. 시작 메뉴에서 다시 열어 보세요.",
-            "Could not open iPhone Desk. Try opening it from the Start menu.");
+        body.Text=T("iPhoneDesk를 열 수 없습니다. 시작 메뉴에서 다시 열어 보세요.",
+            "Could not open iPhoneDesk. Try opening it from the Start menu.");
         detail.Text=T("문제가 계속되면 설치 파일을 다시 실행하세요.",
             "If this continues, run the installer again.");
     }
@@ -212,7 +230,7 @@ internal sealed class Setup : Form
         MaximizeBox=false;
         BackColor=Color.FromArgb(26,22,36);
         StartPosition=FormStartPosition.CenterScreen;
-        Text="iPhone Desk";
+        Text="iPhoneDesk";
         var resources=Assembly.GetExecutingAssembly();
         Icon=new Icon(resources.GetManifestResourceStream("iPhoneDesk.ico"));
         var logo = new PictureBox();
@@ -221,7 +239,7 @@ internal sealed class Setup : Form
         using (var icon=new Icon(resources.GetManifestResourceStream("iPhoneDesk.ico"),128,128))
             logo.Image=icon.ToBitmap();
         Controls.Add(logo);
-        TextBlock(title,92,25,370,36,23,Ink,"iPhone Desk",true);
+        TextBlock(title,92,25,370,36,23,Ink,"iPhoneDesk",true);
         TextBlock(new Label(),94,59,365,28,13,Soft,"Windows x64   /   "+Version,false);
         TextBlock(body,30,102,438,77,15,Ink,
             T("현재 계정에만 설치합니다. PyPI에서 약 154 MiB를 받습니다.\r\niPhone은 앱에서 직접 연결하세요.",
@@ -273,8 +291,8 @@ internal sealed class Setup : Form
             action.Enabled=true;
             if(e.Error!=null){
                 body.Text=e.Error.Message=="busy"
-                    ? T("iPhone Desk 또는 다른 설치 프로그램이 실행 중입니다. 종료한 뒤 다시 시도하세요.",
-                        "Close iPhone Desk or wait for the other installation to finish, then retry.")
+                    ? T("iPhoneDesk 또는 다른 설치 프로그램이 실행 중입니다. 종료한 뒤 다시 시도하세요.",
+                        "Close iPhoneDesk or wait for the other installation to finish, then retry.")
                     : T("설치에 실패했습니다. 인터넷 연결과 남은 공간을 확인하세요.",
                         "Setup failed. Check your internet connection and free space.");
                 detail.Text=T("연결 설정은 유지됩니다.","Your connection settings are unchanged.");
@@ -284,7 +302,7 @@ internal sealed class Setup : Form
             }
             complete=true;
             body.Text=T("설치가 끝났습니다. 시작 메뉴에서도 앱을 열 수 있습니다.",
-                "Setup complete. You can also open iPhone Desk from Start.");
+                "Setup complete. You can also open iPhoneDesk from Start.");
             detail.Text=T("앱에서 무선 등록을 선택하거나 USB로 연결하세요.",
                 "Choose Wi-Fi setup in the app or connect by USB.");
             action.Text=T("앱 열기","Open app");
@@ -300,10 +318,10 @@ internal sealed class Setup : Form
             action.Enabled=false;
             action.Text=T("설치 중…","Installing…");
             fill.Width=0;
-            detail.Text=restart ? T("앱이 종료되기를 기다리는 중","Waiting for iPhone Desk to close…") : "";
+            detail.Text=restart ? T("앱이 종료되기를 기다리는 중","Waiting for iPhoneDesk to close…") : "";
             body.Text=restart
-                ? T("iPhone Desk를 업데이트하고 있습니다. 설치가 끝나면 앱이 다시 열립니다.",
-                    "Updating iPhone Desk. The app will reopen when the update is complete.")
+                ? T("iPhoneDesk를 업데이트하고 있습니다. 설치가 끝나면 앱이 다시 열립니다.",
+                    "Updating iPhoneDesk. The app will reopen when the update is complete.")
                 : T("설치 파일을 검사하고 있습니다. 잠시만 기다려 주세요.",
                     "Checking files. Keep this window open until setup finishes.");
             worker.RunWorkerAsync();
@@ -334,9 +352,9 @@ internal sealed class Setup : Form
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if(restart && !Installed()){
-                MessageBox.Show(T("설치된 iPhone Desk를 찾을 수 없습니다. 설치 파일을 다시 실행하세요.",
-                    "Could not find an installed copy of iPhone Desk. Please run setup again."),
-                    "iPhone Desk",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                MessageBox.Show(T("설치된 iPhoneDesk를 찾을 수 없습니다. 설치 파일을 다시 실행하세요.",
+                    "Could not find an installed copy of iPhoneDesk. Please run setup again."),
+                    "iPhoneDesk",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 return 1;
             }
             Application.Run(new Setup(restart));

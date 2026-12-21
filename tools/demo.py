@@ -1,4 +1,4 @@
-"""Render an illustrated README loop using the actual offline iPhone Desk window.
+"""Render an illustrated README loop using the actual offline iPhoneDesk window.
 
 Run with the project environment on Windows. No USB, clipboard, network or
 desktop capture. The note, map, phone, pointer and keystrokes are fixtures.
@@ -730,12 +730,18 @@ class Demo:
 
 def make_video(demo):
     """Render the same synthetic timeline for the website with no screen or audio capture."""
-    import subprocess
-
     path = DOCS / "site" / "controls.mp4"
     path.parent.mkdir(exist_ok=True)
     size = WIDTH * 3 // 2, HEIGHT * 3 // 2
     rate = 25
+    frames = (demo.frame(i / rate, size).tobytes() for i in range(round(LENGTH * rate)))
+    encode_video(path, size, rate, frames)
+
+
+def encode_video(path, size, rate, frames):
+    """Write a silent MP4 from an iterator of packed RGB frames."""
+    import subprocess
+
     command = [
         "ffmpeg",
         "-nostdin",
@@ -773,8 +779,8 @@ def make_video(demo):
     ]
     with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
         with encoder.stdin as pipe:
-            for i in range(round(LENGTH * rate)):
-                pipe.write(demo.frame(i / rate, size).tobytes())
+            for frame in frames:
+                pipe.write(frame)
         if encoder.wait():
             raise RuntimeError("Could not encode the demo")
     print("Video bytes", path.stat().st_size)
@@ -862,13 +868,8 @@ def make_gif(demo):
     print("GIF bytes", path.stat().st_size)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    output = parser.add_mutually_exclusive_group()
-    output.add_argument("--readme", action="store_true", help="Render only the short Wi-Fi demonstration")
-    output.add_argument("--poster-only", action="store_true")
-    output.add_argument("--site-video", action="store_true", help="Render the website MP4 with FFmpeg")
-    args = parser.parse_args()
+def start_app():
+    global APP, FAMILIES
     APP = desk.QApplication([])
     APP.setStyle("Fusion")
     fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
@@ -888,6 +889,17 @@ if __name__ == "__main__":
     if not {"Segoe UI", "Malgun Gothic"} <= FAMILIES:
         raise SystemExit("Install the Windows Segoe UI and Malgun Gothic fonts before rendering.")
     APP.setFont(QFont("Segoe UI", 10))
+    return APP
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--readme", action="store_true", help="Render only the short Wi-Fi demonstration")
+    output.add_argument("--poster-only", action="store_true")
+    output.add_argument("--site-video", action="store_true", help="Render the website MP4 with FFmpeg")
+    args = parser.parse_args()
+    start_app()
     if args.readme:
         make_gif(Demo(wifi=True))
         raise SystemExit(0)

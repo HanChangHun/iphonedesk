@@ -1,4 +1,4 @@
-"""Run the iPhone Desk CLI or its stdio MCP adapter."""
+"""Run the iPhoneDesk CLI or its stdio MCP adapter."""
 
 from iphonedesk.commands.cli import main
 

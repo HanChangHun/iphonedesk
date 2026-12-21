@@ -13,7 +13,7 @@ from iphonedesk.ui import taskbar
 from iphonedesk.ui.media import title
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.window import Window
-from support import INSTALL, PORTABLE, VERSION
+from support import APP_NAME, INSTALL, PORTABLE, VERSION
 
 
 def main():
@@ -54,7 +54,7 @@ def run_window(*, local_stats_port=None):
             user32.SetForegroundWindow(hwnd)
         return
     app = QApplication(sys.argv)
-    app.setApplicationName("iPhone Desk")
+    app.setApplicationName(APP_NAME)
     app.setApplicationVersion(VERSION)
     app.setWindowIcon(icon("logo"))
     app.setStyle("Fusion")

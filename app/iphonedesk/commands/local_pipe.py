@@ -159,7 +159,7 @@ def check_server(pipe):
                 runtimes.add(runtime)
                 scripts.add(runtime.parent / "app" / "desk.py")
     if exe.parent not in runtimes or exe.name.casefold() not in ("python.exe", "pythonw.exe"):
-        raise PipeError("Unexpected local server. Check the running iPhone Desk version.")
+        raise PipeError("Unexpected local server. Check the running iPhoneDesk version.")
     handle = win32api.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     try:
         if logon_sid(handle) != logon_sid():
@@ -173,7 +173,7 @@ def check_server(pipe):
                 break
             args = args[2:] if args[0] == "-X" else args[1:]
         if len(args) != 1 or (Path(process.cwd()) / args[0]).resolve() not in scripts:
-            raise PipeError("Unexpected command server. Start iPhone Desk from the same installation.")
+            raise PipeError("Unexpected command server. Start iPhoneDesk from the same installation.")
 
 
 def check_time(stop, deadline):
@@ -228,7 +228,7 @@ class Listener:
     def __init__(self, dispatch):
         self.dispatch = dispatch
         self.stop = threading.Event()
-        self.thread = threading.Thread(target=self.run, name="iPhone Desk commands", daemon=True)
+        self.thread = threading.Thread(target=self.run, name="iPhoneDesk commands", daemon=True)
         self.pipe = create_pipe(endpoint())
 
     def start(self):

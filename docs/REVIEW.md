@@ -1,28 +1,37 @@
-# iPhone Desk 1.4.3 review
+# iPhoneDesk 2.0.0 review
 
 [한국어](REVIEW.ko.md)
 
-Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.3)
+Use these checks on Windows 11 x64. Finish any work in another copy of iPhoneDesk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.0)
 
 ## Start
 
-- **Installer**. Run setup and select **Install**. You need internet access the first time. Open iPhone Desk from Start. Under **⋯ → Updates**, you can turn **Automatically check for updates** on or off.
-- **Portable ZIP**. Extract the entire archive into a new folder. Open `iPhone Desk.exe` and keep `app` and `runtime` beside it. Python is included.
+- **Installer**. Run setup and select **Install**. You need internet access the first time. Open iPhoneDesk from Start. Under **⋯ → Updates**, you can turn **Automatically check for updates** on or off.
+- **Portable ZIP**. Extract the entire archive into a new folder. Open `iPhoneDesk.exe` and keep `app` and `runtime` beside it. Python is included.
 - **Source checkout**. Use 64-bit Python 3.13 for Windows. Run `app\Setup.cmd` once, then `app\iPhoneDesk.cmd`.
 - Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 
-All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.4.3/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v2.0.0/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
 
-## Startup and updates in v1.4.3
+## Startup and updates in v2.0.0
 
 - Launch the app with no phone attached. Check that the picker opens while the app searches. Try opening the menu and closing the window before the search finishes. Reopen the app and check that discovery completes.
 
-- In the installed app, **⋯ → Start with Windows** is off by default. Turning it on and back off adds and removes the iPhone Desk shortcut in your Startup folder. Signing in opens the picker. Choose a phone and connect to start sharing.
+- In the installed app, **⋯ → Start with Windows** is off by default. Turning it on and back off adds and removes the iPhoneDesk shortcut in your Startup folder. Signing in opens the picker. Choose a phone and connect to start sharing.
 - Leave the installed app running in the system tray with automatic checks enabled. It checks about every six hours and retries a failed check after about 15 minutes. Dismiss an update banner and confirm that the next automatic check for that version leaves it hidden. Choose **Check now** to see it again.
 - Choose **⋯ → Updates → Check now** in the installed app. If an update is available, check the version number in the banner. Dismiss the banner and choose **⋯ → Quit**. Verify that setup does not start.
 - Reopen the app and check again. Stop recording and end screen sharing, then choose **Install & restart**. After download and verification, the app closes and setup shows its progress. Press `F1` when the app reopens to confirm the new version.
 - In the portable app, **⋯ → Updates → Check now** reads the release list only. Choose **View on GitHub**, download the new ZIP and extract it into an empty folder. This edition never installs an update or registers itself for startup.
+
+## AI chat
+
+Use a test account and a screen without personal data. Messages and requested screenshots go to the selected AI provider.
+
+- Open the sparkles button without connecting a phone. Select an installed provider and model. Change Effort and, if available, Fast. Quit before sending a message. Reopen chat and check both settings. Fast can cost extra.
+- Switch models and switch back. Start a new chat, then reopen an older chat. New chats use the last choices for the provider. Existing chats keep their own options.
+- During a share, allow screen access only. Open another chat with the same provider. Check that the access button still shows screen only. Change providers and check that access turns off. Returning to the previous provider must leave it off.
+- Allow control on a test screen. Start a new chat, then stop sharing and reconnect. The chat must have no access until you allow it again.
 
 ## Review steps
 
@@ -52,7 +61,7 @@ Use a screen without private information. None of these checks need a password, 
 | Revoke | Turn the switch off, check status and reconnect without enabling it. | Both checks report `access: false`. An earlier view cannot send input. |
 | Minimize | Enable auto-reconnect and approve a local tool. Minimize for 15 seconds, then restore from the taskbar. | Sharing ends, the tool loses access and the device picker returns. There is no reconnect or delayed input. |
 | Close to tray | Start a new share. Click **×**, then click the tray icon. Repeat with `Alt + F4` and **Open** in the tray menu. | Sharing stops each time. The tray icon stays available and the picker returns without sharing. If the tray is unavailable, closing quits the app. |
-| Relaunch and quit | Close to the tray and launch iPhone Desk again. Choose **Quit** in the tray menu. Repeat using **⋯ → Quit**. | Relaunch restores the existing window. Quitting finishes pending saves and removes the tray icon. |
+| Relaunch and quit | Close to the tray and launch iPhoneDesk again. Choose **Quit** in the tray menu. Repeat using **⋯ → Quit**. | Relaunch restores the existing window. Quitting finishes pending saves and removes the tray icon. |
 | Stop | Click the monitor with an **×** in the sidebar. Repeat with **⋯ → Stop sharing**. Select the same phone and click **Check sharing**. | The picker returns. If no one else is sharing, there should be no active sessions. |
 
 To test both paths, connect over USB and then stop sharing. For a registered Wi-Fi device, unplug the cable, refresh with `F5` and choose the same phone. Registration is optional for USB users.
@@ -64,7 +73,8 @@ Use a test screen without personal data. Keep recording and buffering off when c
 | Try this | Check |
 | --- | --- |
 | Open the menu with `F6`. Try `F7` and `F8` at normal window size. | Window size changes. Right-click inside the phone still goes back. **iPhone buttons** is hidden in View only. |
-| Resize the window to its minimum size, then rotate. Click the camera in the right sidebar. | Buttons keep their spacing without covering the phone. A full-resolution PNG appears in Pictures under `iPhone Desk`. |
+| Resize the window to its minimum size, then rotate. Click the camera in the right sidebar. | Buttons keep their spacing without covering the phone. A full-resolution PNG appears in Pictures under `iPhoneDesk`. |
+| Click the circle below the camera, then click the square to stop. | The saved MP4 contains only the iPhone screen, with no audio or desktop chat panel. |
 | Set a low volume. Click **+** and **−** once, then briefly hold each speaker button. | Each click changes iPhone volume by one step. Holding repeats until release. |
 | Briefly hold the padlock below the volume buttons, then release. | The iPhone locks once. Unlock it on the device itself. |
 | On a Face ID phone, wake the screen while sharing. Press `Ctrl + H` before authenticating, then again after the padlock opens. | The first press leaves the Lock Screen in place. Only the second press dismisses it. If the app cannot confirm the phone is unlocked, it shows a message and sends no input. |

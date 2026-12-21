@@ -6,15 +6,15 @@ If you find a vulnerability in the latest release, send the version and steps to
 
 ## Verify the first download
 
-The v1.4.3 installer has no Windows code signature, so Windows may show **Unknown publisher**. Keep Windows protections on.
+The v2.0.0 installer has no Windows code signature, so Windows may show **Unknown publisher**. Keep Windows protections on.
 
 1. Run this command in PowerShell from the folder containing the installer.
 
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\iPhoneDesk-1.4.3-Setup-x64.exe).Hash
+   (Get-FileHash -Algorithm SHA256 .\iPhoneDesk-2.0.0-Setup-x64.exe).Hash
    ```
 
-2. Compare all 64 characters with the installer's SHA-256 on the [official release page](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.3). Letter case doesn't matter.
+2. Compare all 64 characters with the installer's SHA-256 on the [official release page](https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.0). Letter case doesn't matter.
 
 **Don't run the file if the values differ or the source is unclear.** A matching hash alone can't identify the publisher.
 
@@ -31,7 +31,7 @@ Replace the installer name in the command with the ZIP filename. Compare the res
 Use a copy of the release source you trust independently of the download. [Set up Python](DEVELOPMENT.md#environment), then save the installer, `update.json`, `update.sig`, `update-proof.json` and `SHA256SUMS.txt` in one folder. Run this from the project folder with the path to your installer.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-1.4.3-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.0-Setup-x64.exe
 ```
 
 The tool checks the files without running the installer. Look for `verified` and the expiry time in UTC.
@@ -65,15 +65,15 @@ The installed app checks GitHub about every six hours while running. GitHub can 
 
 ### 설치 파일 확인하기
 
-v1.4.3 설치 파일에는 Windows 코드 서명이 없어 **알 수 없는 게시자** 경고가 뜰 수 있습니다. Windows 보안 기능은 켜 두세요.
+v2.0.0 설치 파일에는 Windows 코드 서명이 없어 **알 수 없는 게시자** 경고가 뜰 수 있습니다. Windows 보안 기능은 켜 두세요.
 
 1. 설치 파일을 저장한 폴더에서 PowerShell을 열고 아래 명령을 실행하세요.
 
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\iPhoneDesk-1.4.3-Setup-x64.exe).Hash
+   (Get-FileHash -Algorithm SHA256 .\iPhoneDesk-2.0.0-Setup-x64.exe).Hash
    ```
 
-2. [공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.3)에서 설치 파일의 SHA-256을 찾으세요. 대소문자 구분 없이 64자리가 모두 일치하는지 확인하세요.
+2. [공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.0)에서 설치 파일의 SHA-256을 찾으세요. 대소문자 구분 없이 64자리가 모두 일치하는지 확인하세요.
 
 **값이 다르거나 출처가 불분명하면 실행하지 마세요.** 값이 같아도 누가 배포했는지는 알 수 없습니다.
 
@@ -90,7 +90,7 @@ v1.4.3 설치 파일에는 Windows 코드 서명이 없어 **알 수 없는 게�
 신뢰할 수 있는 경로로 따로 받은 배포판 소스에서 [Python 환경](DEVELOPMENT.ko.md#개발-환경)을 준비하세요. 설치 파일과 `update.json`, `update.sig`, `update-proof.json`, `SHA256SUMS.txt`를 한 폴더에 저장하세요. 아래 명령의 경로를 설치 파일 위치에 맞게 바꾼 뒤 프로젝트 폴더에서 실행하세요.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-1.4.3-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.0-Setup-x64.exe
 ```
 
 이 도구는 설치 파일을 실행하지 않고 검사합니다. 검증에 성공하면 `verified`와 만료 시각(UTC)이 표시됩니다.

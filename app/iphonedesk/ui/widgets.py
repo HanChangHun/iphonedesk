@@ -98,6 +98,8 @@ class DeskDialog(QDialog):
         extra=None,
     ):
         super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        hidden = Qt.WidgetAttribute.WA_DontShowOnScreen
+        self.setAttribute(hidden, parent.window().testAttribute(hidden))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         ui = parent.ui
         title = ui(title)

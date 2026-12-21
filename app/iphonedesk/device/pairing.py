@@ -20,6 +20,7 @@ from iphonedesk.device import link, profile, wifi_address, wireless
 from iphonedesk.device.link import NotReady
 from iphonedesk.device.profile import NO_LAN, RECOVERY_FAILED
 from iphonedesk.diagnostics import Code
+from support import APP_NAME
 
 PAIR_TIMEOUT = 120
 REVIEW_TIMEOUT = 60
@@ -360,7 +361,7 @@ async def register(source, notify, confirm, *, check, commit):
     # Avoid announcing a hostname-derived identifier. The library remembers this one
     # in the approved record and uses it for subsequent connections to that phone.
     identifier = str(uuid4()).upper()
-    info = PairableHostInfo(name="iPhone Desk " + identifier[:4], identifier=identifier)
+    info = PairableHostInfo(name=APP_NAME + " " + identifier[:4], identifier=identifier)
     try:
         async with asyncio.timeout(PAIR_TIMEOUT):
             host = await _receive(source, info, notify, check)

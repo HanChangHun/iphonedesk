@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from unittest.mock import call, patch
+from zipfile import ZipFile
 
 from selfcheck import check_manifest
 from tools import bootstrap as b
@@ -30,7 +31,7 @@ class SetupTests(unittest.TestCase):
         path = self.home / "versions" / f"1.0.0-rc.{n}-{n:012x}"
         (path / "app").mkdir(parents=True)
         for file in (
-            "iPhone Desk.exe",
+            "iPhoneDesk.exe",
             "deskctl.exe",
             "app/bootstrap.py",
             "app/requirements.lock",
@@ -99,6 +100,32 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(
             [line for line in alias if line and not line.startswith("#")], ["-r requirements.txt"]
         )
+
+    def test_portable_archive_checksum_and_download_link_use_the_same_name(self):
+        from tools import build_portable, verify_site
+
+        app = self.home / "iPhoneDesk" / "app" / "desk.py"
+        app.parent.mkdir(parents=True)
+        app.write_bytes(b"# fixture")
+        with patch.object(build_portable, "VERSION", "2.0.0"):
+            archive, checksum = build_portable.write_archive(self.home, [app])
+
+        self.assertEqual(archive.name, "iPhoneDesk-2.0.0-Portable-x64.zip")
+        with ZipFile(archive) as bundle:
+            self.assertEqual(bundle.read("iPhoneDesk/app/desk.py"), app.read_bytes())
+        self.assertEqual(checksum, hashlib.sha256(archive.read_bytes()).hexdigest())
+        sidecar = self.home / (archive.name + ".sha256")
+        self.assertEqual(sidecar.read_text("ascii"), f"{checksum}  {archive.name}\n")
+        setup, portable = verify_site.download_urls("2.0.0")
+        base = f"{verify_site.REPO}/releases/download/v2.0.0/"
+        self.assertEqual(setup, base + "iPhoneDesk-2.0.0-Setup-x64.exe")
+        self.assertEqual(portable, base + archive.name)
+
+    def test_legacy_portable_download_keeps_the_published_filename(self):
+        from tools.verify_site import download_urls
+
+        self.assertTrue(download_urls("1.4.3")[1].endswith("/v1.4.3/iPhoneDesk-1.4.3-windows-x64.zip"))
+        self.assertTrue(download_urls("2.1.0")[1].endswith("/v2.1.0/iPhoneDesk-2.1.0-Portable-x64.zip"))
 
     def test_bundle_contains_exactly_the_local_imports_of_its_entry_points(self):
         from tools.build_portable import APP_FILES, ROOT, app_source
@@ -193,6 +220,25 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(b.previous(self.home, "previous.txt"), first)
         self.assertFalse(b.retire(self.home, first))
         self.assertFalse(b.retire(self.home, second))
+
+    def test_upgrade_from_spaced_launcher_preserves_mcp_and_old_entry_point(self):
+        first, second, third = (self.slot(i) for i in (1, 2, 3))
+        (first / b.LAUNCHER).rename(first / b.LEGACY_LAUNCHER)
+        self.inventory(first)
+        (self.home / "current.txt").write_text(first.name, encoding="ascii")
+        legacy = self.home / b.LEGACY_LAUNCHER
+        legacy.write_bytes(b"original launcher")
+        command = self.home / "deskctl.exe"
+        command.write_bytes(b"test program")
+        b.activate(self.home, second)
+        self.assertTrue((self.home / "iPhoneDesk.exe").is_file())
+        self.assertEqual(legacy.read_bytes(), b"original launcher")
+        self.assertEqual(command.read_bytes(), b"test program")
+        self.assertEqual(b.previous(self.home, "previous.txt"), first)
+        b.activate(self.home, third)
+        self.assertFalse(first.exists())
+        self.assertTrue(legacy.is_file())
+        self.assertEqual(b.previous(self.home), third)
 
     def test_failed_upgrade_keeps_current(self):
         first = self.slot(1)

@@ -18,7 +18,7 @@ if not __package__:
     checkout = Path(__file__).resolve().parents[1]
     sys.path[:0] = [str(checkout / "app"), str(checkout)]
 
-from support import VERSION, app_sources, dependencies, package_name
+from support import APP_NAME, LAUNCHER, VERSION, app_sources, dependencies, package_name
 from tools.runtime_files import SKIP_DIRS, packages
 
 # During a portable verification run support.ROOT points to the installed app.
@@ -132,7 +132,7 @@ def launcher(output, folder):
             "/optimize+",
             "/debug-",
             "/win32icon:" + str(app_source("iPhoneDesk.ico")),
-            "/out:" + str(folder / "iPhone Desk.exe"),
+            "/out:" + str(folder / LAUNCHER),
             str(source),
             str(ROOT / "tools/windows/Paths.cs"),
         ],
@@ -158,7 +158,7 @@ def launcher(output, folder):
     command = r"""@echo off
 setlocal
 cd /d "%~dp0" || exit /b 1
-echo iPhone Desk - Offline check
+echo iPhoneDesk - Offline check
 echo Verifying files, Windows runtime, HEVC decoder and Qt. No iPhone needed.
 "runtime\python.exe" -I -B -X utf8 "app\selfcheck.py"
 set "status=%ERRORLEVEL%"
@@ -176,7 +176,7 @@ def build(output, wheel_dir):
         raise ValueError("Use a new path outside the checkout")
     wheels = list(verified_wheels(wheel_dir))
     output.mkdir(parents=True, exist_ok=False)
-    folder = output / "iPhone Desk"
+    folder = output / APP_NAME
     app = folder / "app"
     runtime = folder / "runtime"
     app.mkdir(parents=True)
@@ -197,7 +197,7 @@ def build(output, wheel_dir):
     for dll in ("pythoncom313.dll", "pywintypes313.dll"):
         shutil.copyfile(site / "pywin32_system32" / dll, runtime / dll)
     notice = (
-        f"iPhone Desk {VERSION} | GPL-3.0-or-later | Portable edition for Windows x64\n"
+        f"{APP_NAME} {VERSION} | GPL-3.0-or-later | Portable edition for Windows x64\n"
         "Check for updates in the app menu. The installed edition offers automatic checks and in-app installation.\n"
         f"CPython {sys.version.split()[0]} | runtime/LICENSE.txt\n"
         "Third-party package metadata and license files are under runtime/Lib/site-packages.\n"
@@ -217,17 +217,23 @@ def build(output, wheel_dir):
         check=True,
         timeout=150,
     )
-    subprocess.run([str(folder / "iPhone Desk.exe"), "--self-test"], cwd=output, check=True, timeout=150)
-    archive = output / f"iPhoneDesk-{VERSION}-windows-x64.zip"
+    subprocess.run([str(folder / LAUNCHER), "--self-test"], cwd=output, check=True, timeout=150)
+    files.append(sums)
+    archive, checksum = write_archive(output, files)
+    print(archive.name, archive.stat().st_size, "bytes", len(files), "files", checksum)
+
+
+def write_archive(output, files):
+    archive = output / f"iPhoneDesk-{VERSION}-Portable-x64.zip"
     with ZipFile(archive, "x", compression=ZIP_DEFLATED, compresslevel=6) as bundle:
-        for f in [*files, sums]:
+        for f in files:
             bundle.write(f, f.relative_to(output).as_posix())
     with ZipFile(archive) as bundle:
-        if bundle.testzip() or len(bundle.namelist()) != len(files) + 1:
+        if bundle.testzip() or len(bundle.namelist()) != len(files):
             raise ValueError("Archive verification failed")
     checksum = digest(archive)
     (output / (archive.name + ".sha256")).write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
-    print(archive.name, archive.stat().st_size, "bytes", len(files) + 1, "files", checksum)
+    return archive, checksum
 
 
 if __name__ == "__main__":

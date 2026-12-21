@@ -1,4 +1,4 @@
-# Using iPhone Desk
+# Using iPhoneDesk
 
 [Start here](../README.md) · [한국어](USAGE.ko.md) · [Troubleshooting](#troubleshooting)
 
@@ -7,6 +7,33 @@ Unlock your iPhone and close any other screen sharing sessions first. Use a USB 
 ## Language
 
 The app uses Korean if the Windows display language is Korean. Otherwise, it uses English. Choose **⋯ → Language / 언어** to select **English**, **한국어**, or **Windows default**. The setting is saved on this PC and leaves your keyboard layout unchanged.
+
+## AI chat
+
+In version 2.0.0, install Codex CLI or Claude Code for Windows and sign in from a terminal with `codex login` or `claude auth login`. We tested Codex CLI 0.179.0 and Claude Code 2.1.353. Opening chat checks which tools are installed and runs only the selected CLI to discover models and options. This check sends no messages or phone images.
+
+1. Click the sparkles in the right sidebar. The window expands to keep the phone the same size. Use the diagonal arrow to detach the chat and the dock icon to bring it back. On narrow desktops the chat opens separately.
+2. Choose **Codex** or **Claude Code** at the top. If only one is installed, a blank new chat selects it automatically. Choose **Rescan installed AI tools** after installing another CLI. Switching providers starts a separate conversation. Use the clock to return to an earlier chat with its original provider and settings.
+3. Click the model name above the editor. **Effort** and **Fast** appear when the selected model and CLI support them. Your choices are saved immediately for that provider and model, even before you send a message. New chats use your last choices for the provider. Each existing chat keeps its own settings. Fast starts off for a new model and may use more credits or cost extra. In Claude Code, **Check Fast availability** checks support without turning Fast on. If a saved setting is unavailable, choose **Refresh models** or **Reset model settings** from the model menu.
+4. You can chat without a phone. To share a screen, connect with **View only** unchecked and select **iPhone access off → Allow screen only** below the message box. Choose **Allow screen and control** to allow tapping, swiping, text entry and buttons.
+5. For a first test, open Calculator on the iPhone and ask “Use Calculator to add 2 and 3.” Press `Enter` to send or `Shift + Enter` for a new line. Select text and press `Ctrl + C` or right-click a message to copy it. Sending takes you to the latest message. Scroll up to read an earlier reply without following new text.
+6. Pause and stop both cancel the request and revoke iPhone access. They cannot undo actions already performed. After pausing, grant access again if needed and click **Resume** to send a new request to check the current state and continue.
+
+Click **+** for a new chat. Click the clock to search titles and messages.
+
+- Click a chat to open it. Double-click or press `F2` to rename it.
+- Hover over a chat to pin or archive it. Open **Archived** to restore it.
+- Right-click or press `Shift + F10` for those actions and **Delete**. Pressing `Delete` also opens the confirmation dialog. Confirming permanently removes the chat and its messages from this PC’s chat history. Any records kept by your AI provider are managed separately.
+
+During the same screen share, opening a new or existing chat with the same provider keeps the current level of access. Only the active chat can use it. Switching chats does not restart the five-minute timer. Access ends when you switch providers, close the panel, archive or delete the active chat, minimize the window, lock Windows, stop sharing or go five minutes without control input. An external MCP tool and the in-app chat cannot hold access at the same time.
+
+**Access confirmation**  The first time you enable access for a provider, or upgrade from viewing to control, a dialog asks you to confirm. After that, selecting the same or a lower level in the access menu enables it immediately. Choose **Ask for confirmation again next time** to reset the reminder for that provider. The dot on the sparkles button indicates active access. The chat shows the current permission and operation.
+
+**Privacy**  The CLI runs on this PC. Messages and requested screenshots go to the configured AI model. Screen text can influence an AI’s actions. Revoke access before displaying passwords, codes or payment information. Choose screen-only access whenever possible.
+
+Installed and portable editions store titles, messages and model preferences in plain text in `%LOCALAPPDATA%\iPhoneDesk\chat\history.sqlite3`. Source builds use the `chat` folder in the checkout. The app’s chat database omits images and raw tool results. Text quoted in replies remains in the transcript. Archiving keeps the data. To remove all local chat history and model preferences, fully exit the app and delete that `chat` folder.
+
+The panel reopens the last conversation. When a new CLI session is needed, your next message includes up to 24 recent messages totaling up to 12,000 characters from that conversation. The app restores neither screenshots nor access grants from history.
 
 ## Choose an iPhone
 
@@ -40,7 +67,7 @@ The checkbox stays selected for the next connection. To regain control, stop sha
 
 1. On your iPhone, enable **Settings → Privacy & Security → Developer Mode**, restart and confirm. Skip this step if it is already on. If Developer settings are missing, [start with USB](../README.md#get-started).
 2. On your PC, click **Wi-Fi setup**. If you see a device list, choose **⋯ → Manage Wi-Fi → Pair without a cable…**. If several addresses appear, choose the **PC address** on your iPhone’s network. Click **Start**.
-3. Within two minutes, open **Settings → Developer → Paired Macs** on your iPhone. Under **Other Devices**, select **iPhone Desk** with the same four characters shown on the PC. It may appear as a Mac. Tap **Pair** and enter the six digits from the PC only on that iPhone.
+3. Within two minutes, open **Settings → Developer → Paired Macs** on your iPhone. Under **Other Devices**, select **iPhoneDesk** with the same four characters shown on the PC. It may appear as a Mac. Tap **Pair** and enter the six digits from the PC only on that iPhone.
 4. Check the iPhone name on the PC and click **Pair** within one minute. To start sharing, select that phone in the list and click **Use Wi-Fi**.
 
 Minimizing the window or locking Windows cancels setup before the PC finishes saving. If it just finished, the device picker confirms this when you return. Once you enter the code, the iPhone may remember the pairing even if you cancel on the PC. [Unpair on the iPhone](#remove-a-phone) if you paired by mistake.
@@ -71,7 +98,7 @@ Open **Clock → World Clock → +** in the Windows window. Click the city searc
 
 Click **Hide sidebar** at the bottom of the right sidebar. To bring it back, click **Show sidebar** at the right end of the bottom bar. This works in the device picker and in **View only** too. The app remembers your choice when you reopen it.
 
-When sharing starts, the screenshot and stop sharing buttons appear in the sidebar and the window keeps its size.
+When sharing starts, the screenshot, screen recording and stop sharing buttons appear in the sidebar and the window keeps its size.
 
 From left to right, the bottom row has **Notification Center**, **Full screen**, **Home**, **App switcher**, and **Keyboard**. The bell opens and closes Notification Center. The keyboard opens the draft editor.
 
@@ -82,7 +109,7 @@ From left to right, the bottom row has **Notification Center**, **Full screen**,
 | Back | Right click or `Alt + ←` for the left-edge gesture in compatible apps |
 | Notification Center | With the iPhone unlocked, click the bell or press `Ctrl + ↓` to open or close it. Home also closes it. |
 | Home | Middle click, `Ctrl + H`, or a quick drag up from the bottom center |
-| Dismiss the Lock Screen after Face ID | During sharing, wait for the padlock on your iPhone to open. Press `Ctrl + H` on the PC or drag up from the bottom center. Once iPhone Desk confirms the phone is unlocked, the swipe returns you to the Home Screen or your last app. |
+| Dismiss the Lock Screen after Face ID | During sharing, wait for the padlock on your iPhone to open. Press `Ctrl + H` on the PC or drag up from the bottom center. Once iPhoneDesk confirms the phone is unlocked, the swipe returns you to the Home Screen or your last app. |
 | App switcher | `Ctrl + ↑` or drag up from the bottom center, pause until **App Switcher** appears and release |
 | Type | Click a phone text field and type. A preview appears over the bottom of the phone image. Pause to insert the text. |
 | Write a longer message | `Ctrl + K` opens an editor. Press Enter to paste into the selected field. |
@@ -104,7 +131,7 @@ If you use [PowerToys FancyZones](https://learn.microsoft.com/en-us/windows/powe
 **Minimizing or closing the window ends sharing** and revokes access for [local commands and MCP](COMMANDS.md). Restoring the window does not reconnect, even if auto-reconnect is on. Select your iPhone and connect again to resume.
 
 - **Minimize** keeps the window on the taskbar. Click its taskbar icon to restore it.
-- Click **×** or press `Alt + F4` to leave iPhone Desk running in the Windows system tray. Click the tray icon or launch iPhone Desk again to restore the same window. You can also right-click the icon and choose **Open**.
+- Click **×** or press `Alt + F4` to leave iPhoneDesk running in the Windows system tray. Click the tray icon or launch iPhoneDesk again to restore the same window. You can also right-click the icon and choose **Open**.
 - To quit, choose **⋯ → Quit** or right-click the tray icon and choose **Quit**. If the tray is unavailable, closing the window quits the app.
 
 Windows lock and sleep also end sharing. On the connection screen, **Check sharing** checks the media session count without starting a new stream.
@@ -145,10 +172,14 @@ Open **⋯ → Recording and screenshots**.
 
 | Goal | Steps |
 | --- | --- |
-| Save one frame | Click the camera in the sidebar or choose **Save full-resolution PNG** to save the original image from iOS under `iPhone Desk` in Pictures. PC window size and manual rotation have no effect on the PNG. |
-| Record from now | Choose **Start screen recording**. A red **● REC** appears. **Stop and save recording** writes a silent MP4 under `iPhone Desk` in Videos. Rotation fits the image into the original video canvas without stretching it. |
+| Save one frame | Click the camera in the sidebar or choose **Save full-resolution PNG** to save the original image from iOS under `iPhoneDesk` in Pictures. PC window size and manual rotation have no effect on the PNG. |
+| Record from now | Click the circle below the camera in the sidebar or choose **Start screen recording**. A red **● REC** appears. Click the square that replaces the circle or choose **Stop and save recording** to save a silent MP4 under `iPhoneDesk` in Videos. Rotation fits the image into the original video canvas without stretching it. |
 | Save what happened before a problem | Enable **Buffer the last 30 seconds** in advance. With **30s buffer on** visible, press `F9` in the app or choose **Save last 30 seconds** immediately after the problem. Buffering continues after a save. |
-| Review a saved file | Open **⋯ → Saved files** to review the last file or open its folder. |
+| Review a saved file | Go to **⋯ → Saved files** to review the last file. Choose **Open folder** for files saved in the default location. |
+
+If Windows Controlled folder access or another restriction prevents iPhoneDesk from creating a file in Pictures or Videos, it saves that file in `%LOCALAPPDATA%\iPhoneDesk\Captures`. This applies to screenshots (PNG), recordings and 30-second replays (MP4). Diagnostic ZIPs stay with their video. Choose **⋯ → Saved files → Open Captures folder** to find these files, even after restarting the app.
+
+Recordings contain only the iPhone screen. To include AI chat, dock the chat panel and select the iPhoneDesk window in a Windows recording tool.
 
 Recording and buffering work independently. Replay keeps up to 30 seconds in memory with a 96 MiB limit on compressed pictures. A recent start or a busy screen can shorten the clip. Turning buffering off discards unsaved history.
 
@@ -219,7 +250,7 @@ Consent stays in effect while the app is in the system tray and ends when you qu
 | A black screen or an unlock prompt | Wake and unlock the iPhone. If the Lock Screen is still visible on the PC, press `Ctrl + H`. The app never replays a key pressed before authentication. If it cannot verify the screen state, swipe up on the iPhone. |
 | The picture updates, but no app responds | Press `F5` to reconnect touch and keyboard input. If necessary, stop sharing and reconnect. |
 | Only one app ignores clicks | Try a harmless control in Calculator. If it works there, use the phone directly for the affected app. The phone can receive an input even when the app ignores it. |
-| Notification Center is open | Click the bell or Home to dismiss it. This also works if the panel was open when you connected and iPhone Desk can confirm the phone is awake and unlocked. Text and clipboard commands remain unavailable until you close the panel. |
+| Notification Center is open | Click the bell or Home to dismiss it. This also works if the panel was open when you connected and iPhoneDesk can confirm the phone is awake and unlocked. Text and clipboard commands remain unavailable until you close the panel. |
 | The camera or microphone is unavailable | Stop screen sharing before using them. |
 
 ### Developer Mode
@@ -227,7 +258,10 @@ Consent stays in effect while the app is in the system tray and ends when you qu
 If the switch is missing, finish [setup](../README.md#get-started) through the trust prompt. With only your own iPhone connected over USB, run these PowerShell commands for the installed app.
 
 ```powershell
-$homeDir = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk'
+$homeDir = Join-Path $env:LOCALAPPDATA 'Programs\iPhoneDesk'
+if (-not (Test-Path -LiteralPath "$homeDir\current.txt" -PathType Leaf)) {
+    $homeDir = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk'
+}
 $version = (Get-Content -LiteralPath "$homeDir\current.txt" -Raw).Trim()
 & "$homeDir\versions\$version\runtime\python.exe" -I -B -X utf8 -m pymobiledevice3 amfi reveal-developer-mode
 ```
@@ -246,7 +280,7 @@ To open the device picker when you sign in, select **⋯ → Start with Windows*
 
 By default, the installed app checks for updates about every six hours while running, including in the system tray. If an automatic check fails, it retries in about 15 minutes. Under **⋯ → Updates**, clear **Automatically check for updates** to turn off automatic checks or select **Check now** to check immediately.
 
-Starting with v1.3.0, the device picker shows a banner when an update is available. End any active screen sharing and wait for recordings to finish saving. Choose **Install & restart** in the banner or under **⋯ → Updates** to download and verify the installer. The app closes, setup shows its progress and iPhone Desk reopens when installation finishes.
+Starting with v1.3.0, the device picker shows a banner when an update is available. End any active screen sharing and wait for recordings to finish saving. Choose **Install & restart** in the banner or under **⋯ → Updates** to download and verify the installer. The app closes, setup shows its progress and iPhoneDesk reopens when installation finishes.
 
 To update later, dismiss the banner. Automatic checks keep that version hidden for the rest of the session. Select **Check now** to show it again. Quitting the app skips installation. If you’re upgrading from v1.2.0 or earlier, the old app still installs a prepared update on exit.
 
@@ -254,11 +288,11 @@ The portable copy checks GitHub only on request. Choose **View on GitHub** in th
 
 ## Uninstall and revoke access
 
-1. If an update is installing, let it finish first. Clear **Start with Windows** if enabled. Turn off local commands, stop sharing and quit iPhone Desk.
+1. If an update is installing, let it finish first. Clear **Start with Windows** if enabled. Turn off local commands, stop sharing and quit iPhoneDesk.
 2. To revoke this computer's access, [unpair it on the phone](#remove-a-phone). Review whether you still need Developer Mode. To clear USB trust for **all** computers, follow [Apple’s instructions](https://support.apple.com/en-us/109054) under **Settings → General → Transfer or Reset iPhone → Reset → Reset Location & Privacy**. This also resets location and privacy permissions for apps.
 3. If you registered the tool in Codex under the name `iphonedesk`, run `codex mcp remove iphonedesk` and restart the client. Remove any other registrations from the corresponding clients. Close the shell used for CLI commands.
-4. For an installed copy, inspect `%LOCALAPPDATA%\Programs\iPhone Desk` in File Explorer and remove only that app folder. Delete its **iPhone Desk** shortcut from `shell:programs` and unpin it from the taskbar. For a portable copy, use its extracted folder.
-5. To clear settings and downloaded updates, review `%LOCALAPPDATA%\iPhoneDesk`. Keep it if another installed or portable copy still needs this shared folder. Source checkouts keep the files listed below in the project directory. Leave other applications’ Apple pairing records and shared caches alone. Saved PNGs, videos, diagnostic ZIPs and images in conversations can remain after uninstalling.
+4. Check the target in the iPhoneDesk Start menu shortcut properties and remove only that app folder. New installations use `%LOCALAPPDATA%\Programs\iPhoneDesk`. Upgrades from 1.x keep their original folder. Delete its **iPhoneDesk** shortcut from `shell:programs` and unpin it from the taskbar. For a portable copy, use its extracted folder.
+5. To clear settings and downloaded updates, review `%LOCALAPPDATA%\iPhoneDesk`. Keep it if another installed or portable copy still needs this shared folder. Before deleting it manually, move any files you want to keep from `Captures` to a location outside the settings folder. Source checkouts keep the files listed below in the project directory. Leave other applications’ Apple pairing records and shared caches alone. Saved PNGs, videos, diagnostic ZIPs and images in conversations can remain after uninstalling.
 
 ## Privacy
 
@@ -267,7 +301,7 @@ The portable copy checks GitHub only on request. Choose **View on GitHub** in th
 - Source checkouts keep settings in the project folder. Installed and portable builds use `%LOCALAPPDATA%\iPhoneDesk`. The app saves window geometry, the language choice, View only, auto-reconnect, Home bar clicks, clipboard preferences for individual phones, verified iPhone names and hashes of devices awaiting shutdown confirmation in `window.ini`. The picker requires a fresh response before it displays a Wi-Fi address. If you rename your iPhone, connect over Wi-Fi once to update the saved name. If you opt into the usage trial, `window.ini` also holds today's progress and seven daily qualification bits.
 - If you opt in, `wifi-addresses.ini` maps each selected phone’s identifier hash to its last verified private IPv4 address. It contains no service ports or pairing keys. Keep this file private.
 - `wifi.sha256` stores a hash for each registered device. When `device.sha256` exists, the app restricts both connection types to devices on that list. Keep these files private.
-- During wireless setup, `wifi.pending` temporarily stores a device identifier hash and which permissions the request would add. If cleanup fails, quit other copies of iPhone Desk, check write access to the settings folder and verify the original allowlist before reopening. Keep this file private and in place until recovery finishes.
+- During wireless setup, `wifi.pending` temporarily stores a device identifier hash and which permissions the request would add. If cleanup fails, quit other copies of iPhoneDesk, check write access to the settings folder and verify the original allowlist before reopening. Keep this file private and in place until recovery finishes.
 - Apple software and the device library maintain pairing records and developer image caches separately.
 
 [Report an issue](https://github.com/HanChangHun/iphonedesk/issues) with your Windows and iOS versions, the action you tried, and what happened. Omit device identifiers, personal screenshots and clipboard contents.

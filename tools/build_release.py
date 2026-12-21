@@ -20,7 +20,7 @@ if not __package__:
     checkout = Path(__file__).resolve().parents[1]
     sys.path[:0] = [str(checkout / "app"), str(checkout)]
 
-from support import VERSION, dependencies
+from support import APP_NAME, LAUNCHER, VERSION, dependencies
 from tools.build_portable import APP_FILES, ROOT, app_source, launcher
 
 PYTHON = "3.13.17"
@@ -37,7 +37,7 @@ PTH = (
     "Lib/site-packages/pywin32_system32",
     "../app",
 )
-ROOT_FILES = ("iPhone Desk.exe", "deskctl.exe", "Check.cmd")
+ROOT_FILES = (LAUNCHER, "deskctl.exe", "Check.cmd")
 
 
 # Match the embedded interpreter, independent of the machine running the build.
@@ -127,7 +127,7 @@ def payload(out, cache):
                 bundle.write(ROOT / "docs" / name, name)
             bundle.writestr(
                 "NOTICES.txt",
-                "iPhone Desk " + VERSION + " | GPL-3.0-or-later | Copyright 2026 Changhun Han\n"
+                APP_NAME + " " + VERSION + " | GPL-3.0-or-later | Copyright 2026 Changhun Han\n"
                 "Source: https://github.com/HanChangHun/iphonedesk/tree/v" + VERSION + "\n"
                 "Includes CPython " + PYTHON + " for Windows from " + PY_URL + ".\n"
                 "Python files are unchanged except the app import path and omitted catalog. See runtime/LICENSE.txt.\n"

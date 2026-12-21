@@ -2,12 +2,14 @@
 
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QUrl
 from PySide6.QtTest import QTest
 
+from iphonedesk.media.capture import PNG_SAVED, REPORT_FAILED, SAVED, WRITE_FAILED
 from iphonedesk.media.diagnostics import Options
 from iphonedesk.media.session import State
 from iphonedesk.ui import media
@@ -21,6 +23,10 @@ def item(menu, text):
 
 class MediaMenuTests(InputWindowTestCase):
     def setUp(self):
+        self.captures = Path(self.enterContext(TemporaryDirectory())) / "Captures"
+        self.local_folder = self.enterContext(
+            patch.object(media, "local_capture_folder", return_value=self.captures)
+        )
         super().setUp()
         self.engine.enabled = self.engine.running = True
         self.engine.media_request = Mock()
@@ -50,6 +56,45 @@ class MediaMenuTests(InputWindowTestCase):
         self.assertTrue(w.sidebar.isVisible())
         self.assertFalse(w.stop_btn.isVisible() or w.stop_divider.isVisible())
         self.assertIsNone(self.view.history)
+
+    def test_sidebar_recording_follows_confirmed_state_and_menu(self):
+        w, e = self.window, self.engine
+        b = w.record_btn
+        self.assertEqual(b.accessibleName(), "iPhone 화면 녹화 시작")
+        self.assertFalse(b.autoRepeat())
+        initial = b.icon().cacheKey()
+        self.controls.toggle_option("touches", True)
+        with patch.object(media, "folder_for", return_value=Path("Movies")):
+            QTest.mouseClick(b, LEFT)
+        e.media_request.assert_called_once_with(
+            self.gen, "record", True, Path("Movies"), Options(touches=True)
+        )
+        self.assertIn("개인 정보", w.message.text())
+        # No optimistic toggle on an unsuccessful request or a stale session signal.
+        e.media_changed.emit(self.gen - 1, State(recording=True))
+        self.assertEqual(b.icon().cacheKey(), initial)
+        e.media_changed.emit(self.gen, State(recording=True))
+        self.assertNotEqual(b.icon().cacheKey(), initial)
+        self.assertEqual(b.accessibleName(), "녹화 중지 및 저장")
+        self.assertEqual(b.toolTip(), b.accessibleName())
+        self.assertIn("REC", self.controls.badge.text())
+        menu = item(self.menu(), "녹화 및 스크린샷").menu()
+        item(menu, "녹화 중지 및 저장").trigger()
+        e.media_request.assert_called_with(self.gen, "record", False, None, Options(touches=True))
+        e.media_changed.emit(self.gen, State())
+        w.set_language("en")
+        self.assertEqual(b.toolTip(), "Start recording iPhone screen")
+        w.hide_sidebar_btn.click()
+        e.media_changed.emit(self.gen, State(recording=True))
+        w.show_sidebar_btn.click()
+        self.assertEqual(b.accessibleName(), "Stop and save recording")
+        e.media_request.reset_mock()
+        QTest.mouseClick(b, LEFT)
+        e.media_request.assert_called_once_with(self.gen, "record", False, None, Options(touches=True))
+        w.status("off", "")
+        self.assertFalse(b.isEnabled() or b.isVisible())
+        self.assertEqual(b.toolTip(), "Start recording iPhone screen")
+        self.assertFalse(self.events)
 
     def test_sidebar_lock_sends_one_press_and_closes_the_editor(self):
         w = self.window
@@ -123,7 +168,7 @@ class MediaMenuTests(InputWindowTestCase):
         e.paused = True
         e.video_changed.emit(self.gen, True)
         self.assertTrue(w.stop_btn.isEnabled() and w.stop_btn.isVisible())
-        for b in (w.capture_btn, w.volume_down_btn, w.volume_up_btn, w.lock_btn):
+        for b in (w.capture_btn, w.record_btn, w.volume_down_btn, w.volume_up_btn, w.lock_btn):
             self.assertFalse(b.isEnabled())
             b.click()
         e.media_request.assert_not_called()
@@ -135,6 +180,7 @@ class MediaMenuTests(InputWindowTestCase):
         w.status("loading", "USB")
         self.assertTrue(w.sidebar.isVisible())
         self.assertFalse(w.stop_btn.isVisible() or w.capture_btn.isVisible() or w.lock_btn.isVisible())
+        self.assertFalse(w.record_btn.isVisible() or w.record_btn.isEnabled())
         e.change(True, "usb", "other", view_only=True)
         e.running = True
         w.status("live", "USB")
@@ -142,28 +188,33 @@ class MediaMenuTests(InputWindowTestCase):
         self.assertFalse(w.volume_down_btn.isVisible() or w.volume_up_btn.isVisible())
         self.assertFalse(w.lock_btn.isVisible())
         self.assertTrue(w.capture_btn.isVisible() and w.stop_btn.isVisible())
+        self.assertTrue(w.record_btn.isVisible() and w.record_btn.isEnabled())
         with patch.object(media, "folder_for", return_value=Path("Pictures")):
             QTest.mouseClick(w.capture_btn, LEFT)
         e.media_request.assert_called_once_with(e.generation, "png", True, Path("Pictures"), Options())
 
     def test_sidebar_preserves_spacing_and_keeps_toasts_over_the_video(self):
         w = self.window
-        buttons = (w.capture_btn, w.volume_up_btn, w.volume_down_btn, w.lock_btn, w.stop_btn)
+        buttons = (w.capture_btn, w.record_btn, w.volume_up_btn, w.volume_down_btn, w.lock_btn, w.stop_btn)
         positions = [b.geometry() for b in buttons]
         w.toast(media.PRIVACY)
-        for lang, capture, stop in (("ko", "화면 캡처", "화면 공유 종료"), ("en", "Screenshot", "Stop sharing")):
+        for lang, capture, stop in (
+            ("ko", "화면 캡처", "화면 공유 종료"),
+            ("en", "Screenshot", "Stop sharing"),
+        ):
             w.set_language(lang)
             w.resize(322, 442)
             self.app.processEvents()
             self.assertEqual((w.capture_btn.accessibleName(), w.stop_btn.accessibleName()), (capture, stop))
             self.assertEqual(w.width(), 322)
+            self.assertEqual(w.height(), 442)
             self.assertEqual(self.view.y(), w.head.height())
             self.assertEqual(self.view.width(), w.bottom.width())
             self.assertEqual(w.sidebar.x(), self.view.geometry().right() + 1)
             self.assertTrue(self.view.geometry().contains(w.message.geometry()))
             self.assertEqual([b.geometry() for b in buttons], positions)
             bottom = 0
-            for b in buttons:
+            for b in (*buttons, w.ai_btn, w.hide_sidebar_btn):
                 self.assertTrue(b.isVisible() and w.sidebar.rect().contains(b.geometry()))
                 self.assertGreater(b.y() - bottom, 6)
                 bottom = b.geometry().bottom()
@@ -183,6 +234,91 @@ class MediaMenuTests(InputWindowTestCase):
             self.engine.media_request.assert_called_with(self.gen, "png", True, Path("png"), Options())
         self.assertFalse(self.events)
 
+    def test_local_save_shows_one_folder_and_keeps_the_file_when_the_zip_fails(self):
+        self.window.resize(322, 442)
+        self.app.processEvents()
+        self.captures.mkdir()
+        video = self.captures / "sample.mp4"
+        video.touch()
+        self.engine.file_result.emit(SAVED, video)
+        self.assertEqual(
+            self.window.message.text(), "영상을 저장했습니다.\n⋯ → 저장한 파일 → Captures 폴더 열기"
+        )
+        self.window.set_language("en")
+        self.assertEqual(self.window.message.text(), "Video saved.\n⋯ → Saved files → Open Captures folder")
+        self.engine.file_result.emit(REPORT_FAILED, video)
+        warning = (
+            "Only the video was saved. Check free space for the ZIP.\n⋯ → Saved files → Open Captures folder"
+        )
+        self.assertEqual(self.window.message.text(), warning)
+        self.assertTrue(self.view.geometry().contains(self.window.message.geometry()))
+        files = item(self.menu(), "Saved files").menu()
+        self.assertEqual([a.text() for a in files.actions()], ["Review last file", "Open Captures folder"])
+        with patch.object(media, "QDesktopServices") as desktop:
+            item(files, "Review last file").trigger()
+            desktop.openUrl.assert_called_once_with(QUrl.fromLocalFile(str(video)))
+            item(files, "Open Captures folder").trigger()
+            desktop.openUrl.assert_called_with(QUrl.fromLocalFile(str(self.captures)))
+        with patch.object(self.window, "closing", True), patch.object(media, "QMessageBox") as dialog:
+            self.controls.saved(REPORT_FAILED, video)
+            dialog.warning.assert_called_once_with(None, media.APP_NAME, warning)
+
+    def test_local_folder_is_available_without_a_recent_file_and_distinct_from_pictures(self):
+        self.window.status("off", "")
+        self.assertFalse(any(a.text() == "저장한 파일" for a in self.menu().actions()))
+        self.captures.mkdir()
+        files = item(self.menu(), "저장한 파일").menu()
+        self.assertEqual([a.text() for a in files.actions()], ["Captures 폴더 열기"])
+        with patch.object(media, "QDesktopServices") as desktop:
+            item(files, "Captures 폴더 열기").trigger()
+            desktop.openUrl.assert_called_once_with(QUrl.fromLocalFile(str(self.captures)))
+        picture = self.captures.parent / "sample.png"
+        self.engine.file_result.emit(PNG_SAVED, picture)
+        self.assertEqual(self.window.message.text(), PNG_SAVED)
+        self.engine.file_result.emit(WRITE_FAILED, None)
+        self.assertEqual(self.window.message.text(), WRITE_FAILED)
+        files = item(self.menu(), "저장한 파일").menu()
+        self.assertEqual(
+            [a.text() for a in files.actions()], ["마지막 파일 확인", "저장 폴더 열기", "Captures 폴더 열기"]
+        )
+        with patch.object(media, "QDesktopServices") as desktop:
+            item(files, "저장 폴더 열기").trigger()
+            desktop.openUrl.assert_called_once_with(QUrl.fromLocalFile(str(picture.parent)))
+            self.captures.rmdir()
+            item(files, "Captures 폴더 열기").trigger()
+            self.assertEqual(self.window.message.text(), "저장 위치를 열지 못했습니다.")
+            self.assertEqual(desktop.openUrl.call_count, 1)
+
+    def test_only_successful_local_saves_redirect_the_same_media_type_across_shares(self):
+        self.captures.mkdir()
+        with patch.object(media, "folder_for", side_effect=Path):
+            self.engine.file_result.emit(WRITE_FAILED, None)
+            self.controls.request(self.gen, "record")
+            self.engine.media_request.assert_called_with(self.gen, "record", True, Path("record"), Options())
+            self.engine.file_result.emit(PNG_SAVED, self.captures / "sample.png")
+            self.assertIn("Captures 폴더 열기", self.window.message.text())
+            self.controls.request(self.gen, "replay")
+            self.engine.media_request.assert_called_with(self.gen, "replay", True, Path("replay"), Options())
+            self.controls.request(self.gen, "save")
+            self.engine.media_request.assert_called_with(self.gen, "save", True, None, Options())
+            self.engine.file_result.emit(SAVED, self.captures / "sample.mp4")
+            self.controls.reset()
+            for action in ("record", "replay", "save", "png"):
+                self.controls.request(self.gen, action)
+                self.engine.media_request.assert_called_with(self.gen, action, True, self.captures, Options())
+            self.controls.request(self.gen, "record", False)
+            self.engine.media_request.assert_called_with(self.gen, "record", False, None, Options())
+
+    def test_unavailable_local_data_does_not_break_the_menu_or_normal_saves(self):
+        self.local_folder.side_effect = RuntimeError("relative LOCALAPPDATA")
+        self.engine.file_result.emit(SAVED, self.captures.parent / "sample.mp4")
+        self.assertEqual(self.window.message.text(), SAVED)
+        files = item(self.menu(), "저장한 파일").menu()
+        self.assertEqual([a.text() for a in files.actions()], ["마지막 파일 확인", "저장 폴더 열기"])
+        with patch.object(Path, "exists", side_effect=PermissionError):
+            item(files, "마지막 파일 확인").trigger()
+        self.assertEqual(self.window.message.text(), "저장 위치를 열지 못했습니다.")
+
     def test_diagnostic_options_are_per_share_and_locked_during_capture(self):
         capture = item(self.menu(), "녹화 및 스크린샷").menu()
         options = item(capture, "진단 옵션").menu()
@@ -194,7 +330,7 @@ class MediaMenuTests(InputWindowTestCase):
         self.assertTrue(self.controls.badge.isVisible())
         for word in ("REC", "30초", "오디오"):
             self.assertIn(word, self.controls.badge.accessibleName())
-        self.assertEqual(self.window.windowTitle(), "iPhone Desk · REC · 30s")
+        self.assertEqual(self.window.windowTitle(), "iPhoneDesk · REC · 30s")
         capture = item(self.menu(), "녹화 및 스크린샷").menu()
         self.assertFalse(item(capture, "진단 옵션").isEnabled())
         item(capture, "녹화 중지 및 저장").trigger()
@@ -205,7 +341,7 @@ class MediaMenuTests(InputWindowTestCase):
         self.assertEqual(self.controls.options, Options())
         self.assertEqual(self.controls.state, State())
         self.assertTrue(self.controls.badge.isHidden())
-        self.assertEqual(self.window.windowTitle(), "iPhone Desk")
+        self.assertEqual(self.window.windowTitle(), "iPhoneDesk")
 
     def test_shortcuts_are_local_and_do_not_override_phone_commands(self):
         shortcuts = {s.key().toString(): s for s in self.window.shortcuts}
@@ -334,6 +470,7 @@ class MediaMenuTests(InputWindowTestCase):
         self.assertFalse(self.engine.enabled)
 
     def test_menu_spacing_and_indicators_at_minimum_width_in_both_languages(self):
+        self.captures.mkdir()
         self.window.resize(322, 442)
         self.controls.changed(self.gen, State(True, True, "starting"))
         for code in ("en", "ko"):

@@ -178,7 +178,7 @@ class Capture:
             self.ring.trim(now)
         return self.last is None or now - self.last > HISTORY_MS
 
-    def save_recent(self, end):
+    def save_recent(self, end, folder=None):
         if self.closed or self.failed or not self.ring:
             return NOT_READY
         with self.lock:
@@ -192,7 +192,7 @@ class Capture:
             return NOT_READY
         if not self.saves.submit(
             "replay",
-            lambda: export_replay(self.folder, self.options, samples, events, end),
+            lambda: export_replay(folder or self.folder, self.options, samples, events, end),
             self.success,
             WRITE_FAILED,
         ):

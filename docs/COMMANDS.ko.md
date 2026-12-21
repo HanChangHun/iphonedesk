@@ -2,15 +2,19 @@
 
 [English](COMMANDS.md) · [검수 안내](REVIEW.ko.md)
 
-iPhone Desk 창을 열어 둔 채 다른 Windows 앱에서 계속 작업할 수 있습니다. 로컬 명령은 공유 중인 iPhone에서 화면을 받아 그 기기로 입력을 보냅니다. Windows의 활성 창을 바꾸거나 마우스, 키보드, 클립보드를 사용하지 않습니다.
+iPhoneDesk 창을 열어 둔 채 다른 Windows 앱에서 계속 작업할 수 있습니다. 로컬 명령은 공유 중인 iPhone에서 화면을 받아 그 기기로 입력을 보냅니다. Windows의 활성 창을 바꾸거나 마우스, 키보드, 클립보드를 사용하지 않습니다.
 
 [v1.0.0](https://github.com/HanChangHun/iphonedesk/blob/v1.0.0/docs/COMMANDS.ko.md)에서 로컬 명령을 켜면 같은 Windows 세션의 다른 프로그램에도 접근을 허용합니다. 먼저 최신 버전으로 업데이트하세요.
 
-## 공유할 때 한 도구만 허용하기
+## 앱 안에서 AI와 대화하기
 
-1. `iPhone Desk.exe`에서 기기를 고르고 **보기 전용**을 끈 상태로 USB 또는 Wi-Fi로 연결하세요. iPhone의 잠금을 직접 풀고 계산기를 열어 두세요.
+2.0.0에서는 사이드바의 반짝이 버튼을 누르고 [Codex 또는 Claude Code](USAGE.ko.md#ai와-대화하기)를 선택할 수 있습니다. 이 PC에서 해당 CLI에 로그인한 뒤 대화창 아래에서 iPhone 접근 범위를 고르세요. Codex는 격리된 동적 도구를, Claude Code는 표준 입출력을 통한 전용 MCP 연결을 사용합니다. 두 제공자 모두 아래의 iPhone 도구 여섯 가지를 사용합니다. 외부 MCP 등록이나 확인 번호 입력은 필요 없습니다. 다른 도구가 이미 연결되어 있다면 먼저 그 도구의 권한을 끄세요.
+
+## 공유할 때 외부 도구 한 개만 허용하기
+
+1. `iPhoneDesk.exe`에서 기기를 고르고 **보기 전용**을 끈 상태로 USB 또는 Wi-Fi로 연결하세요. iPhone의 잠금을 직접 풀고 계산기를 열어 두세요.
 2. **⋯ → 입력 설정 → 로컬 명령 허용 · MCP → 요청 받기**를 누르세요. 1분 안에 사용할 도구에서 `iphone_status` 또는 아래의 PowerShell 명령으로 `status`를 실행하세요.
-3. 도구에 표시된 여섯 자리 번호와 iPhone Desk 상단의 번호를 직접 대조하세요. 1분 안에 **입력 설정 → 화면만 허용** 또는 **화면과 조작 허용**을 누르고 확인하세요. 번호가 다르거나 직접 요청하지 않았다면 스위치를 끄세요. 에이전트에게 승인 작업을 맡기지 마세요.
+3. 도구에 표시된 여섯 자리 번호와 iPhoneDesk 상단의 번호를 직접 대조하세요. 1분 안에 **입력 설정 → 화면만 허용** 또는 **화면과 조작 허용**을 누르고 확인하세요. 번호가 다르거나 직접 요청하지 않았다면 스위치를 끄세요. 에이전트에게 승인 작업을 맡기지 마세요.
 4. 다시 상태를 확인하세요. `access`가 참이면 화면을 볼 수 있고, `control`도 참이면 조작할 수 있습니다. 상단에는 대기 상태, 허용한 권한 또는 방금 실행한 동작이 표시됩니다.
 5. 끝나면 같은 스위치를 끄세요. 다른 도구로 바꾸거나 권한을 늘리려면 처음부터 다시 승인하세요. 공유 종료, Windows 잠금이나 절전, 세션 연결 해제 시 권한이 사라집니다. **승인 후 5분 동안 도구로 입력을 보내지 않아도 꺼집니다.** 성공한 입력만 시간을 연장하므로 화면만 허용하면 5분 후에 다시 승인해야 합니다.
 
@@ -29,14 +33,17 @@ v1.2.0부터 승인 창에는 Windows에서 확인한 요청 프로세스 ID와 
 설치판은 PowerShell에서 [로컬 Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=app)에 한 번 등록합니다. 업데이트 후에도 같은 실행 경로를 씁니다. `codex mcp get iphonedesk`에 이 경로가 보이면 등록을 건너뛰세요.
 
 ```powershell
-$ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk\deskctl.exe'
+$ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhoneDesk\deskctl.exe'
+if (-not (Test-Path -LiteralPath $ctl -PathType Leaf)) {
+    $ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk\deskctl.exe'
+}
 codex mcp add iphonedesk -- $ctl mcp
 codex mcp get iphonedesk
 ```
 
 등록하면 로컬 MCP 클라이언트에서 도구 여섯 개를 찾을 수 있습니다. 기기 연결과 명령 허용은 앱에서 직접 해야 합니다. 도구가 보이지 않으면 로컬 Codex에서 새 대화를 여세요. 계산기가 열린 상태에서 이렇게 요청해 보세요.
 
-> iPhone Desk MCP에서 iphone_status를 호출하고 확인 번호를 알려 주세요. 제가 앱에서 조작을 승인할 때까지 기다린 뒤 iPhone 계산기로 2 + 3을 계산해 주세요. PC의 마우스와 키보드는 그대로 두세요.
+> iPhoneDesk MCP에서 iphone_status를 호출하고 확인 번호를 알려 주세요. 제가 앱에서 조작을 승인할 때까지 기다린 뒤 iPhone 계산기로 2 + 3을 계산해 주세요. PC의 마우스와 키보드는 그대로 두세요.
 
 `iphone_screen`을 호출하면 해당 대화에 iPhone 화면이 전달됩니다. 사적인 내용이 보이지 않는 화면에서 시작하세요. 로그인, 결제, 인증번호 입력과 승인은 공유를 끄고 iPhone에서 직접 하세요. 양식이나 메시지를 보내기 전에도 내용을 직접 확인하세요.
 
@@ -47,7 +54,10 @@ codex mcp get iphonedesk
 개인 작업 폴더에서 PowerShell을 여세요. 포터블판을 쓰면 `$ctl`을 압축을 푼 폴더의 `deskctl.exe` 경로로 지정하세요. 화면 파일은 다른 사람이 볼 수 없는 로컬 경로에 새 이름으로 저장하세요. 기존 파일은 덮어쓰지 않습니다.
 
 ```powershell
-$ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk\deskctl.exe'
+$ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhoneDesk\deskctl.exe'
+if (-not (Test-Path -LiteralPath $ctl -PathType Leaf)) {
+    $ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk\deskctl.exe'
+}
 $env:IPHONE_DESK_CLI_KEY = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 & $ctl status
 ```

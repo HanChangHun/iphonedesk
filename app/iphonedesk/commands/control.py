@@ -24,8 +24,8 @@ INTERRUPTED = "Input interrupted. Check the phone before trying again."
 VIEW_SECONDS = 45.0
 PAIR_SECONDS = 60.0
 IDLE_SECONDS = 300.0
-READ_ONLY = "Screen access only. A new approval in iPhone Desk is required to control the phone."
-UNAUTHORIZED = "Client not approved. Request status and compare the code in iPhone Desk."
+READ_ONLY = "Screen access only. A new approval in iPhoneDesk is required to control the phone."
+UNAUTHORIZED = "Client not approved. Request status and compare the code in iPhoneDesk."
 KEYS = {"backspace": 42, "return": 40, "space": 44, "tab": 43}
 
 
@@ -56,10 +56,11 @@ class Pairing:
     program: str = field(repr=False)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Grant:
-    peer: local_pipe.Peer
+    peer: local_pipe.Peer | None  # In-app chat has no pipe peer.
     control: bool
+    cover_revision: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,9 +117,10 @@ class Commands:
         # The GUI timer is only for prompt teardown and display. Every request,
         # queued input and gesture checks its own deadline.
         with self.guard:
-            if self.listener is None:
+            if self.listener is None and (self.permission is None or self.permission.peer is not None):
                 return False
-            if self.listener.stop.is_set() or time.monotonic() >= self.deadline or not self.live():
+            stopped = self.listener is not None and self.listener.stop.is_set()
+            if stopped or time.monotonic() >= self.deadline or not self.live():
                 self.disable()
                 return False
             return True
@@ -127,7 +129,7 @@ class Commands:
         """Invoked only by the user's click in the live control window."""
         with self.guard:
             if self.enabled:
-                return True
+                return self.listener is not None
             if not self.live():
                 return False
             gate = object()
@@ -145,6 +147,43 @@ class Commands:
                 self.disable()
                 return False
             return True
+
+    def _unlocked_revision(self):
+        cover = getattr(self.mirror, "cover", None)
+        if cover is None or cover.visible is not False or not cover.awake or cover.standby:
+            return None
+        return cover.revision
+
+    def _replace_chat(self, control, revision):
+        # A different identity invalidates queued input and in-flight screen replies.
+        self.view = None
+        self.activity = ("", 0.0)
+        self.permission = Grant(None, control, revision)
+        return self.permission
+
+    def grant_chat(self, previous, *, control):
+        """Only the owner can replace an active in-app grant. Never open a pipe for chat."""
+        with self.guard:
+            if self.enabled and (self.listener is not None or self.permission is not previous):
+                return None
+            if not self.live() or self.engine.minimized or type(control) is not bool:
+                return None
+            self.deadline = time.monotonic() + IDLE_SECONDS
+            return self._replace_chat(control, self._unlocked_revision())
+
+    def transfer_chat(self, previous):
+        """Rotate an owned, live chat grant without renewing its idle deadline."""
+        with self.guard:
+            if (
+                self.listener is not None
+                or not self.permitted(previous)
+                or previous.peer is not None
+                or self.engine.minimized
+                or previous.cover_revision is None
+                or previous.cover_revision != self._unlocked_revision()
+            ):
+                return None
+            return self._replace_chat(previous.control, previous.cover_revision)
 
     def approve(self, pairing, *, control):
         """Approve only the exact request the user inspected, once, in this share."""
@@ -255,7 +294,7 @@ class Commands:
         except ValueError:
             return fail("Invalid command or arguments.")
         with self.guard:
-            if gate is not self.gate or not self.enabled:
+            if gate is None or gate is not self.gate or not self.enabled:
                 return fail(BLOCKED)
             token = self.permission
             if token is None:

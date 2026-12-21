@@ -1,6 +1,8 @@
 """Check both GitHub Pages entry points without network access or app dependencies."""
 
+import argparse
 import re
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -18,10 +20,12 @@ class Page(HTMLParser):
         super().__init__()
         self.ids = set()
         self.resources = set()
+        self.examples = {}
         self.language = None
         self.languages = {}
         self.path = path
-        self.feed(path.read_text(encoding="utf-8"))
+        self.content = path.read_text(encoding="utf-8")
+        self.feed(self.content)
         self.close()
 
     def handle_starttag(self, tag, attrs):
@@ -34,7 +38,11 @@ class Page(HTMLParser):
             if fields["id"] in self.ids:
                 raise ValueError(f"Duplicate id in {self.path.name} ({fields['id']})")
             self.ids.add(fields["id"])
-        for name in ("href", "poster", "data-src", "src"):
+        if tag == "a" and "data-poster" in fields:
+            if not fields.get("data-result"):
+                raise ValueError(f"Missing example description in {self.path}")
+            self.examples[fields["id"]] = fields["href"], fields["data-poster"]
+        for name in ("href", "poster", "data-poster", "data-src", "src"):
             if name in fields:
                 self.resources.add(fields[name])
 
@@ -64,8 +72,36 @@ class Page(HTMLParser):
                 if url.fragment not in ids:
                     raise ValueError(f"Missing anchor in {target}")
 
+    def check_examples(self, readme, content):
+        lang = self.language
+        home = HOME + ("ko/" if lang == "ko" else "")
+        folder = DOCS / "site/ai"
+        preview = folder / f"preview.{lang}.gif"
+        if not preview.is_file() or preview.relative_to((ROOT / readme).parent).as_posix() not in content:
+            raise ValueError(f"Missing AI preview in {readme}")
+        for name in ("timer", "notes", "battery"):
+            anchor = f"ai-{name}"
+            if anchor not in self.examples or f"{home}#{anchor}" not in content:
+                raise ValueError(f"Missing {name} example or link in {readme}")
+            for path, extension in zip(self.examples[anchor], ("mp4", "png"), strict=True):
+                if (self.path.parent / path).resolve() != folder / f"{name}.{lang}.{extension}":
+                    raise ValueError(f"Incorrect {name} resource on {lang} page: {path}")
+
+
+def download_urls(version):
+    # Published 1.x ZIPs keep their original URLs.
+    edition = "Portable" if int(version.partition(".")[0]) >= 2 else "windows"
+    prefix = f"{REPO}/releases/download/v{version}/iPhoneDesk-{version}"
+    return f"{prefix}-Setup-x64.exe", f"{prefix}-{edition}-x64.zip"
+
 
 def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument(
+        "--published-version",
+        help="Check an earlier public release while testing an unpublished build (for example, 1.4.3).",
+    )
+    args = cli.parse_args()
     en, ko = Page(DOCS / "index.html"), Page(DOCS / "ko/index.html")
     en.check("en", "ko", "ko/")
     ko.check("ko", "en", "../")
@@ -76,15 +112,25 @@ def main():
     )
     if not version:
         raise ValueError("Run this check against a stable release checkout")
-    tag = "v" + version[1]
-    download = f"{REPO}/releases/download/{tag}/iPhoneDesk-{version[1]}-Setup-x64.exe"
-    portable = f"{REPO}/releases/download/{tag}/iPhoneDesk-{version[1]}-windows-x64.zip"
+    stable = args.published_version or version[1]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", stable) or tuple(map(int, stable.split("."))) > tuple(
+        map(int, version[1].split("."))
+    ):
+        cli.error("Expected a published version no newer than the app")
+    tag = "v" + stable
+    download, portable = download_urls(stable)
     for page, readme in ((en, "README.md"), (ko, "docs/README.ko.md")):
         if not {HOME, HOME + "ko/", download, portable, f"{REPO}/releases/tag/{tag}"} <= page.resources:
             raise ValueError(f"Check site and stable release links for {page.language}")
         content = (ROOT / readme).read_text(encoding="utf8")
-        if not all(url in content for url in (download, portable)):
-            raise ValueError(f"Incorrect download link in {readme}")
+        page.check_examples(readme, content)
+        for path, text in ((page.path, page.content), (readme, content)):
+            if re.search(r"iPhone\s+Desk", unescape(text), re.IGNORECASE):
+                raise ValueError(f"Use the product name iPhoneDesk in {path}")
+        header = content.partition("\n## ")[0]
+        downloads = re.findall(r'href="([^"]+/releases/download/[^"]+)"', header)
+        if downloads != [download]:
+            raise ValueError(f"Link only the Windows installer in the {readme} header")
     print(f"English and Korean pages, local assets, anchors and {tag} download links OK")
 
 

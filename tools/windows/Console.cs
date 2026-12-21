@@ -44,7 +44,7 @@ internal static class DeskCtl
         }
         catch (Exception)
         {
-            Console.Error.WriteLine("Could not start deskctl. Check the extracted iPhone Desk folder.");
+            Console.Error.WriteLine("Could not start deskctl. Check the extracted iPhoneDesk folder.");
             return 1;
         }
     }

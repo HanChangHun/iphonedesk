@@ -30,7 +30,7 @@ Invoke-Item -LiteralPath $demo
 
 ## 소스판에서 직접 시험하기
 
-실행 중인 iPhone Desk를 종료하고 [개발 환경](DEVELOPMENT.ko.md)을 준비하세요. 본인만 접근할 수 있는 저장소 밖의 경로에 집계 파일을 두세요.
+실행 중인 iPhoneDesk를 종료하고 [개발 환경](DEVELOPMENT.ko.md)을 준비하세요. 본인만 접근할 수 있는 저장소 밖의 경로에 집계 파일을 두세요.
 
 ```powershell
 $db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-activity-trial.sqlite'

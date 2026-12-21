@@ -14,7 +14,7 @@ import urllib.request
 from contextlib import suppress
 from pathlib import Path
 
-from support import ROOT, VERSION, dependencies, package_name
+from support import LAUNCHER, LEGACY_LAUNCHER, ROOT, VERSION, dependencies, package_name
 
 if __package__:
     from .runtime_files import packages
@@ -225,7 +225,9 @@ def retire(home, slot):
     # Never recursively delete unrecognized extras, links or user documents.
     from selfcheck import check_manifest
 
-    if not (slot / "app" / "bootstrap.py").is_file() or not (slot / "iPhone Desk.exe").is_file():
+    if not (slot / "app" / "bootstrap.py").is_file() or not any(
+        (slot / name).is_file() for name in (LAUNCHER, LEGACY_LAUNCHER)
+    ):
         return False
     contents = list(slot.rglob("*"))
     if any(p.is_symlink() or p.is_junction() for p in contents):
@@ -247,7 +249,7 @@ def activate(home, slot, prepare=None):
         stale = previous(home, "previous.txt")
     if slot.parent != home / "versions" or not SLOT_NAME.fullmatch(slot.name) or slot.resolve() != slot:
         raise ValueError("Unexpected install slot")
-    for name in ("iPhone Desk.exe", "deskctl.exe"):
+    for name in (LAUNCHER, "deskctl.exe"):
         src = slot / name
         dst = home / name
         if not src.is_file() or src.resolve() != src or dst.resolve() != dst:
@@ -292,7 +294,7 @@ def main():
     importlib.invalidate_caches()
     from win32com.shell import shell, shellcon
 
-    from iphonedesk.ui.taskbar import shortcut
+    from iphonedesk.ui import taskbar
     from iphonedesk.updates import order
 
     if old is not None and order(old.name.rsplit("-", 1)[0]) > order(VERSION):
@@ -300,7 +302,8 @@ def main():
     programs = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAMS, None, 0))
     if not programs.is_dir():
         raise OSError("Start menu unavailable")
-    activate(HOME, SLOT, lambda: shortcut(programs / "iPhone Desk.lnk", HOME / "iPhone Desk.exe"))
+    activate(HOME, SLOT, lambda: taskbar.start_menu_shortcut(programs, HOME))
+    taskbar.retire_legacy_shortcut(programs, HOME)
     progress(100)
 
 

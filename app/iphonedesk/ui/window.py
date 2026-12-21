@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from iphonedesk.engine import READY
 from iphonedesk.inputs import TRANSFER_ACTIONS
 from iphonedesk.ui import diagnostics, startup, taskbar
+from iphonedesk.ui.chat import ChatPanel
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
 from iphonedesk.ui.media import MediaControls, title
@@ -33,7 +34,7 @@ from iphonedesk.ui.picker import PhonePicker
 from iphonedesk.ui.screen import Screen
 from iphonedesk.ui.style import ACCENT, SUBTLE, WINDOW_STYLE, icon
 from iphonedesk.ui.widgets import DeskDialog, TitleBar, border_hit, button, row
-from support import STATE, VERSION
+from support import APP_NAME, STATE, VERSION
 
 FRAME_POLL_MS = 8
 ROUTE_LABEL_WIDTH = 364
@@ -50,7 +51,7 @@ class SaveNotice(QDialog):
             | Qt.WindowType.WindowTitleHint
             | Qt.WindowType.WindowMinimizeButtonHint,
         )
-        self.setWindowTitle("iPhone Desk")
+        self.setWindowTitle(APP_NAME)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         hidden = Qt.WidgetAttribute.WA_DontShowOnScreen
         self.setAttribute(hidden, win.testAttribute(hidden))
@@ -76,7 +77,7 @@ class Window(QWidget):
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.was_maximized = False
         self.connection = ""
-        self.setWindowTitle("iPhone Desk")
+        self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icon("logo"))
         self.setObjectName("Desk")
         self.setMinimumSize(322, 442)
@@ -101,6 +102,7 @@ class Window(QWidget):
         self.tray = None
         self.open_menu = None
         self.toast_source = ""
+        self.chat = None
         self.build()
         self.media_ui = MediaControls(self)
         self._restore_geometry()
@@ -199,6 +201,8 @@ class Window(QWidget):
         self.update_brand()
         self.media_ui.update()
         self.view.update()
+        if self.chat:
+            self.chat.update_labels()
 
     def build(self):
         self.setStyleSheet(WINDOW_STYLE)
@@ -234,7 +238,7 @@ class Window(QWidget):
         mark = QLabel()
         mark.setFixedSize(24, 24)
         mark.setPixmap(self.windowIcon().pixmap(QSize(24, 24)))
-        self.brand = QLabel("iPhone Desk")
+        self.brand = QLabel(APP_NAME)
         self.brand.setObjectName("brand")
         for item in (mark, self.brand):
             item.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -280,6 +284,14 @@ class Window(QWidget):
             lambda: self.media_ui.request(self.engine.generation, "png"),
             color="#d6b9ff",
         )
+        self.record_btn = button(
+            "record",
+            "iPhone 화면 녹화 시작",
+            lambda: self.media_ui.request(
+                self.engine.generation, "record", not self.media_ui.state.recording
+            ),
+            color="#d6b9ff",
+        )
 
         def phone_button(action, tip, *, repeat=False):
             b = button(action, tip, lambda: self.media_ui.side_button(self.engine.generation, action))
@@ -294,7 +306,7 @@ class Window(QWidget):
         self.phone_buttons = (self.volume_up_btn, self.volume_down_btn, self.lock_btn)
         self.stop_btn = button("stopSharing", "화면 공유 종료", self.deactivate, color="#ff99ae")
         self.stop_btn.setObjectName("stopSharing")
-        for b in (self.capture_btn, *self.phone_buttons, self.stop_btn):
+        for b in (self.capture_btn, self.record_btn, *self.phone_buttons, self.stop_btn):
             if b is self.stop_btn:
                 self.stop_divider = QLabel()
                 self.stop_divider.setObjectName("divider")
@@ -304,11 +316,39 @@ class Window(QWidget):
             b.setIconSize(QSize(22, 22))
             tools.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         tools.addStretch()
+        self.ai_btn = button("sparkles", "AI 대화", self.toggle_chat, color="#d6b5ff")
+        self.ai_btn.setObjectName("chatToggle")
+        self.ai_btn.setCheckable(True)
+        self.ai_btn.setFixedSize(38, 38)
+        self.ai_btn.setIconSize(QSize(25, 25))
+        self.ai_dot = QLabel(self.ai_btn)
+        self.ai_dot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.ai_dot.setGeometry(27, 2, 9, 9)
+        self.ai_dot.hide()
+        tools.addWidget(self.ai_btn, 0, Qt.AlignmentFlag.AlignHCenter)
         self.hide_sidebar_btn = button("hideSidebar", "사이드바 숨기기", self.toggle_sidebar, color=SUBTLE)
         self.hide_sidebar_btn.setFixedSize(38, 38)
         self.hide_sidebar_btn.setIconSize(QSize(22, 22))
         tools.addWidget(self.hide_sidebar_btn, 0, Qt.AlignmentFlag.AlignHCenter)
         self.content.addWidget(self.sidebar, 0, 1, 2, 1)
+
+    def sync_record_button(self):
+        # Wait for the confirmed media state, including starts and stops from the menu.
+        recording = self.media_ui.state.recording
+        tip = "녹화 중지 및 저장" if recording else "iPhone 화면 녹화 시작"
+        if self.record_btn.property("sourceTip") != tip:
+            self.record_btn.setProperty("sourceTip", tip)
+            self.record_btn.setToolTip(self.ui(tip))
+            self.record_btn.setAccessibleName(self.ui(tip))
+            self.record_btn.setIcon(icon("recordStop", "#ff89a1") if recording else icon("record", "#d6b9ff"))
+
+    def toggle_chat(self):
+        if not self.chat:
+            self.chat = ChatPanel(self, STATE / "chat")
+        if self.chat.isHidden():
+            self.chat.open_panel()
+        else:
+            self.chat.dismiss()
 
     def toggle_sidebar(self):
         hidden = not self.sidebar.isHidden()
@@ -452,6 +492,8 @@ class Window(QWidget):
             return
         if self.state != state:
             self.close_menu()
+        if not live and self.chat:
+            self.chat.disconnected()
         self.state = state
         if self.updater is not None:
             self.updater.refresh()
@@ -497,9 +539,10 @@ class Window(QWidget):
         live = self.state == "live"
         ready = live and not self.engine.paused
         view_only = self.engine.view_only if live else self.picker.view_check.isChecked()
-        for item in (self.capture_btn, self.stop_divider, self.stop_btn):
+        for item in (self.capture_btn, self.record_btn, self.stop_divider, self.stop_btn):
             item.setVisible(live)
         self.capture_btn.setEnabled(ready)
+        self.record_btn.setEnabled(ready)
         for b in self.phone_buttons:
             b.setVisible(live and not view_only)
             b.setEnabled(ready and not view_only)
@@ -527,7 +570,7 @@ class Window(QWidget):
         self.offset = 0
         self.picker.hide()
         self.view.show()
-        if not self.isMinimized():
+        if not self.isMinimized() and not (self.chat and self.chat.has_focus()):
             self.view.setFocus()
 
     def _show_picker(self, state, message):
@@ -636,7 +679,8 @@ class Window(QWidget):
     def scale_window(self, factor):
         if self.state != "live" or self.isMinimized() or self.isFullScreen() or self.isMaximized():
             return
-        self._resize_centered(self.size() * factor)
+        fixed = QSize(self.chat.docked_width if self.chat else 0, 0)
+        self._resize_centered((self.size() - fixed) * factor + fixed)
 
     def _resize_centered(self, size):
         area = self.screen().availableGeometry()
@@ -719,7 +763,8 @@ class Window(QWidget):
     def hide_editor(self):
         self.composer.hide()
         self.update_composition()
-        self.view.setFocus()
+        if not (self.chat and self.chat.has_focus()):
+            self.view.setFocus()
 
     def paste(self):
         self.transfer_pc("clipboard")
@@ -743,15 +788,32 @@ class Window(QWidget):
         self.view.setFocus()
         self.send_clip(action, payload)
 
+    @property
+    def chat_active(self):
+        return self.chat is not None and self.chat.client.access.mode != "off"
+
     def update_brand(self):
         control = self.engine.control
         active = self.state == "live" and control is not None and control.enabled
-        text = "iPhone Desk"
+        grant = control.permission if active else None
+        in_chat = active and self.chat_active
+        was_chat = not self.ai_dot.isHidden()
+        self.ai_dot.setVisible(in_chat)
+        tip = self.ui("AI 대화")
+        if in_chat:
+            color = "#ffcf87" if grant.control else "#95e4db"
+            dot = f"background:{color};border:1px solid #34254b;border-radius:4px;"
+            if self.ai_dot.styleSheet() != dot:
+                self.ai_dot.setStyleSheet(dot)
+            tip += " · " + self.ui("화면과 조작 허용" if grant.control else "화면만 허용")
+        self.ai_btn.setToolTip(tip)
+        self.ai_btn.setAccessibleName(tip)
+        text = APP_NAME
         style = ""
-        if active:
-            if not self.command_timer.isActive():
-                self.command_timer.start()
-            pairing, grant = control.pairing, control.permission
+        if active and not self.command_timer.isActive():
+            self.command_timer.start()
+        if active and not in_chat:
+            pairing = control.pairing
             op, until = control.activity
             prefix = "MCP " if self.width() < 350 else "MCP · "
             text = prefix + self.ui("대기")
@@ -771,9 +833,9 @@ class Window(QWidget):
                     style = "color:#15101c;background:#ffd697;border-radius:4px;padding:1px 2px;"
         else:
             self.last_pairing = None
-            if self.command_timer.isActive():
+            if not active and self.command_timer.isActive():
                 self.command_timer.stop()
-                if self.state == "live" and not self.closing:
+                if not was_chat and self.state == "live" and not self.closing:
                     self.toast("로컬 명령을 껐습니다.")
         if self.state == "live" and self.engine.view_only:
             text = self.ui("보기 전용")
@@ -782,7 +844,7 @@ class Window(QWidget):
         self.brand.setText(text)
         self.brand.setAccessibleName(text)
         media = self.media_ui.state
-        self.setWindowTitle(title(active, media.recording, media.buffering))
+        self.setWindowTitle(title(active and not in_chat, media.recording, media.buffering))
 
     def set_commands(self, enabled):
         control = self.engine.control
@@ -820,7 +882,7 @@ class Window(QWidget):
         ):
             return
         if not control.enable():
-            self.toast("로컬 명령을 켤 수 없습니다. 다른 iPhone Desk 창을 확인하세요.")
+            self.toast("로컬 명령을 켤 수 없습니다. 다른 iPhoneDesk 창을 확인하세요.")
         self.update_brand()
 
     def approve_commands(self, control, pairing, allow_input):
@@ -1009,9 +1071,12 @@ class Window(QWidget):
         control = self.engine.control
         commands = controls.addAction(ui("로컬 명령 허용 · MCP"))
         commands.setCheckable(True)
-        commands.setChecked(bool(control and control.enabled))
-        commands.setEnabled(control is not None)
+        in_chat = self.chat_active
+        commands.setChecked(bool(control and control.enabled and not in_chat))
+        commands.setEnabled(control is not None and not in_chat)
         commands.triggered.connect(self.set_commands)
+        if in_chat:
+            controls.addAction(ui("AI 대화에서 iPhone 접근 끄기"), lambda: self.chat.authorize("off"))
         if control and control.enabled and (pairing := control.pairing) is not None:
             controls.addAction(ui("확인 번호") + "  " + pairing.code).setEnabled(False)
             controls.addAction(ui("화면만 허용"), lambda: self.approve_commands(control, pairing, False))
@@ -1061,11 +1126,11 @@ class Window(QWidget):
             "사용법과 단축키",
             [
                 "창을 최소화하거나 닫으면 화면 공유가 끝납니다.",
-                "창을 닫은 뒤에는 시스템 트레이의 iPhone Desk 아이콘을 우클릭해 열거나 종료할 수 있습니다."
+                "창을 닫은 뒤에는 시스템 트레이의 iPhoneDesk 아이콘을 우클릭해 열거나 종료할 수 있습니다."
                 if self.tray is not None
                 else "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.",
                 "암호 입력과 결제는 iPhone에서 직접 처리하세요.",
-                "iPhone Desk  " + VERSION,
+                f"{APP_NAME}  {VERSION}",
             ],
             details=[
                 "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.",
@@ -1097,7 +1162,7 @@ class Window(QWidget):
         if self.tray is not None or not QSystemTrayIcon.isSystemTrayAvailable():
             return
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
-        self.tray.setToolTip("iPhone Desk")
+        self.tray.setToolTip(APP_NAME)
         menu = QMenu(self)
         self.tray_open = menu.addAction(self.ui("열기"), self.restore_window)
         menu.setDefaultAction(self.tray_open)
@@ -1120,8 +1185,9 @@ class Window(QWidget):
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self.show()
-        self.raise_()
-        self.activateWindow()
+        if not self.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen):
+            self.raise_()
+            self.activateWindow()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1165,6 +1231,8 @@ class Window(QWidget):
     def revoke_session(self):
         self.session_change += 1
         self.deactivate(defer_ui=True)
+        if self.chat:
+            self.chat.suspend()
 
     def nativeEvent(self, etype, msg):
         event = wintypes.MSG.from_address(int(msg))
@@ -1206,12 +1274,19 @@ class Window(QWidget):
                 self.stop_for_background()
             elif event.oldState() & Qt.WindowState.WindowMinimized:
                 self.resume_picker()
+            if self.chat:
+                QTimer.singleShot(0, self.chat, self.chat.fit_window)
 
     def stop_for_background(self):
         if self.closing:
             return
         self.session_change += 1
         self.engine.set_minimized(True)
+        if self.chat:
+            if self.chat.isWindow():
+                self.chat.dismiss()
+            else:
+                self.chat.suspend()
         self.close_menu()
         self.show_stopping(self.engine.generation)
         if hasattr(self, "activity"):
@@ -1265,10 +1340,12 @@ class Window(QWidget):
         self.closing = True
         self.engine.closing = True
         self.engine.change(False)
+        if self.chat:
+            self.chat.shutdown()
         if self.tray is not None:
             self.tray.hide()
         self.picker.clear_pairing()
-        if not self.isFullScreen() and not self.isMinimized():
+        if not self.isFullScreen() and not self.isMinimized() and not (self.chat and self.chat.expanded):
             self.settings.setValue("geometry", self.saveGeometry())
             self.settings.sync()
         self.activity.close()

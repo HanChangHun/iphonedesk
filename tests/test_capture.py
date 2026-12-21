@@ -1,8 +1,10 @@
 """Exercise real encoders with synthetic frames in disposable, local directories."""
 
 import asyncio
+import errno
 import io
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -109,6 +111,88 @@ class FileTests(unittest.TestCase):
 
     def sample(self, at, angle=0):
         return Sample(at, self.source, angle, STATS)
+
+    def test_protected_videos_folder_keeps_fragments_timeline_and_final_video_together(self):
+        blocked = self.folder / "Videos" / "iPhoneDesk"
+        fallback = self.folder / "iPhoneDesk" / "Captures"
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.folder)))
+        self.assertEqual(movie.local_capture_folder(), fallback)
+        self.assertFalse(fallback.exists())
+        mkdir = Path.mkdir
+
+        def guarded(path, *args, **kwargs):
+            if path == blocked:
+                raise FileNotFoundError(errno.ENOENT, "protected folder", str(path))
+            return mkdir(path, *args, **kwargs)
+
+        item = Movie(blocked, Options(report=True))
+        self.addCleanup(item.close)
+        with patch.object(Path, "mkdir", guarded):
+            item.write(self.sample(100), [])
+            self.assertEqual(item.partial.parent, fallback)
+            self.assertTrue(item.partial.is_file())
+            item.log.rollover()  # A long recording spills its timeline to the same directory.
+            item.write(self.sample(200), [])
+            path = item.finish(350, [])
+        self.assertEqual(path.parent, fallback)
+        self.assertEqual(rows_for(path)[-1], {"duration_ms": 250})
+        self.assertFalse(item.partial.exists())
+        self.assertFalse(blocked.exists())
+        with av.open(path) as video:
+            self.assertEqual(sum(1 for _ in video.decode(video=0)), 2)
+
+    def test_protected_existing_folder_redirects_png_and_saved_replay_on_first_open(self):
+        blocked = self.folder / "protected"
+        blocked.mkdir()
+        fallback = self.folder / "Captures"
+        original = Path.open
+
+        def guarded(path, *args, **kwargs):
+            if path.parent == blocked:
+                raise PermissionError(errno.EACCES, "protected file", str(path))
+            return original(path, *args, **kwargs)
+
+        data = png()
+        with (
+            patch.object(movie, "local_capture_folder", return_value=fallback),
+            patch.object(Path, "open", guarded),
+        ):
+            photo = movie.save_png(blocked, data)
+            clip = export_replay(blocked, Options(), [self.sample(50).compressed()], (), 500)
+        self.assertEqual(photo.parent, fallback)
+        self.assertEqual(photo.read_bytes(), data)
+        self.assertEqual(clip.parent, fallback)
+        self.assertFalse(list(blocked.iterdir()))
+        with av.open(clip) as video:
+            self.assertEqual(video.duration, 450000)
+
+    def test_two_denied_destinations_fail_once_and_do_not_expose_paths(self):
+        fallback = self.folder / "Captures"
+        with (
+            patch.object(movie, "local_capture_folder", return_value=fallback),
+            patch.object(movie, "destination", side_effect=PermissionError("private path")) as create,
+        ):
+            lane = Capture(self.folder, Options(), False, self.saves)
+            lane.offer(self.sample(120))
+            lane.stop(690)
+            self.saves.close()
+        self.assertEqual(self.notices, [(capture.WRITE_FAILED, None)])
+        self.assertEqual([c.args[0] for c in create.call_args_list], [self.folder, fallback])
+        self.assertFalse(list(self.folder.iterdir()))
+
+    def test_no_redirection_on_disk_full_name_collision_or_late_write_error(self):
+        with patch.object(movie, "local_capture_folder") as fallback:
+            for error in (OSError(errno.ENOSPC, "full"), FileExistsError("collision")):
+                with (
+                    self.subTest(error=error),
+                    patch.object(Path, "open", side_effect=error),
+                    self.assertRaises(type(error)),
+                ):
+                    movie.save_png(self.folder, b"test")
+            with patch.object(Path, "open") as create, self.assertRaises(PermissionError):
+                create.return_value.write.side_effect = PermissionError("write failed")
+                movie.save_png(self.folder, b"test")
+            fallback.assert_not_called()
 
     def test_recording_publishes_complete_fragments_without_claiming_the_file_is_finished(self):
         item = Movie(self.folder, Options(report=True))
@@ -391,6 +475,18 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(recent.expire(40_001))
         self.assertEqual(recent.ring.size, 0)
         self.assertEqual(recent.save_recent(40_001), capture.NOT_READY)
+
+    async def test_running_replay_honors_a_newly_remembered_video_folder_only_on_save(self):
+        fallback = self.folder / "Captures"
+        with patch("iphonedesk.media.session.clock_ms", return_value=1000):
+            recent = self.start("replay")
+        recent.worker.submit(lambda: None).result(timeout=3)
+        self.assertFalse(list(self.folder.iterdir()))
+        with patch("iphonedesk.media.session.clock_ms", return_value=2000):
+            self.media.request("save", True, fallback, Options(), self.rev)
+        self.engine.saves.close()
+        self.assertEqual(list(self.folder.iterdir()), [fallback])
+        self.assertEqual(rows_for(next(fallback.glob("*.mp4")))[-1], {"duration_ms": 1000})
 
     async def test_stalled_replay_is_destroyed_at_lock_without_save(self):
         recent = self.start("replay")

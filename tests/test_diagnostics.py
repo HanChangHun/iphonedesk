@@ -499,7 +499,7 @@ class DiagnosticMenuTests(WindowTestCase):
             summary = [label.text() for label in labels if label.isVisible()]
             self.assertEqual(len(summary), 2)
             ko = win.ui.code == "ko"
-            self.assertIn(("이 PC에서만" if ko else "this PC") if local else "iPhone Desk", summary[0])
+            self.assertIn(("이 PC에서만" if ko else "this PC") if local else "iPhoneDesk", summary[0])
             self.assertIn("기기 식별자" if ko else "device IDs", summary[1])
             self.assertNotIn(sharing.scope, " ".join(summary))
             self.assertEqual(toggle.text(), win.ui("자세히 보기"))

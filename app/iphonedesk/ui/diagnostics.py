@@ -167,7 +167,7 @@ class Activity(QObject):
             [
                 "이 PC에서만 사용 통계를 집계할까요?"
                 if local
-                else "iPhone Desk 개선을 위해 사용 통계를 공유하시겠어요?",
+                else "iPhoneDesk 개선을 위해 사용 통계를 공유하시겠어요?",
                 "화면, 입력 내용, 기기 식별자는 포함되지 않습니다.",
             ],
             details=[

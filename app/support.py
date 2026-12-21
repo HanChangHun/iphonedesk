@@ -5,7 +5,10 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "1.4.3"
+VERSION = "2.0.0"
+APP_NAME = "iPhoneDesk"
+LAUNCHER = APP_NAME + ".exe"
+LEGACY_LAUNCHER = "iPhone Desk.exe"
 ROOT = Path(__file__).resolve().parent
 
 # Both Windows builds and the isolated verifier share this explicit allowlist.
@@ -15,6 +18,12 @@ APP_MODULES = (
     "probe",
     "selfcheck",
     "support",
+    "iphonedesk.chat",
+    "iphonedesk.chat_history",
+    "iphonedesk.chat_options",
+    "iphonedesk.chat_process",
+    "iphonedesk.claude",
+    "iphonedesk.commands.chat",
     "iphonedesk.commands.cli",
     "iphonedesk.commands.control",
     "iphonedesk.commands.local_pipe",
@@ -37,6 +46,8 @@ APP_MODULES = (
     "iphonedesk.media.session",
     "iphonedesk.metrics",
     "iphonedesk.recovery",
+    "iphonedesk.ui.chat",
+    "iphonedesk.ui.chat_settings",
     "iphonedesk.ui.diagnostics",
     "iphonedesk.ui.keyboard",
     "iphonedesk.ui.language",
@@ -72,14 +83,16 @@ def portable_layout(root, runtime):
     )
 
 
-def state_dir(root, portable):
-    if not portable:
-        # Source checkouts keep device registrations and preferences beside .venv.
-        return root.parent
+def local_data_dir():
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     if not base.is_absolute():
         raise RuntimeError("No local Windows profile")
     return base / "iPhoneDesk"
+
+
+def state_dir(root, portable):
+    # Source checkouts keep device registrations and preferences beside .venv.
+    return local_data_dir() if portable else root.parent
 
 
 PORTABLE = portable_layout(ROOT, Path(sys.executable).resolve().parent)
@@ -88,7 +101,7 @@ REQUIREMENTS = ROOT / "requirements.lock" if PORTABLE else ROOT.parent / "requir
 # The installed launcher is stable across side-by-side application updates.
 INSTALL = (
     ROOT.parents[2]
-    if PORTABLE and ROOT.parents[1].name == "versions" and (ROOT.parents[2] / "iPhone Desk.exe").is_file()
+    if PORTABLE and ROOT.parents[1].name == "versions" and (ROOT.parents[2] / LAUNCHER).is_file()
     else None
 )
 EDITION = "installed" if INSTALL else "portable" if PORTABLE else "source"

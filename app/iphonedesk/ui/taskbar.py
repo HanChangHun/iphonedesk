@@ -14,10 +14,11 @@ import win32process
 from win32com.propsys import propsys, pscon
 from win32com.shell import shell, shellcon
 
-from support import INSTALL, PORTABLE, ROOT
+from support import APP_NAME, INSTALL, LAUNCHER, LEGACY_LAUNCHER, PORTABLE, ROOT
 
 APP_ID = "HanChangHun.iPhoneDesk"
-TITLE = "iPhone Desk"
+TITLE = APP_NAME
+LINK = APP_NAME + ".lnk"
 KEYS = (
     pscon.PKEY_AppUserModel_RelaunchCommand,
     pscon.PKEY_AppUserModel_RelaunchDisplayNameResource,
@@ -52,7 +53,7 @@ def variant(value):
 
 def relaunch():
     if PORTABLE:
-        exe = (INSTALL or ROOT.parent) / "iPhone Desk.exe"
+        exe = (INSTALL or ROOT.parent) / LAUNCHER
         return subprocess.list2cmdline([str(exe)]), f"{exe},0"
     python = Path(sys.executable).with_name("pythonw.exe")
     return subprocess.list2cmdline([str(python), str(ROOT / "desk.py")]), str(ROOT / "iPhoneDesk.ico") + ",0"
@@ -106,9 +107,54 @@ class WindowIdentity:
         self.icons.clear()
 
 
+def registered(path, exe):
+    """Only manage plain shortcuts to the stable launcher with our application ID."""
+    if not os.path.lexists(path):
+        return False
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Unexpected shortcut entry")
+    link = pythoncom.CoCreateInstance(
+        shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink
+    )
+    link.QueryInterface(pythoncom.IID_IPersistFile).Load(str(path))
+    target = link.GetPath(shell.SLGP_RAWPATH)[0]
+    store = link.QueryInterface(propsys.IID_IPropertyStore)
+    if (
+        not target
+        or Path(target) != exe
+        or link.GetArguments()
+        or store.GetValue(pscon.PKEY_AppUserModel_ID).GetValue() != APP_ID
+    ):
+        raise ValueError("Unrelated shortcut")
+    return True
+
+
+def legacy_shortcut(folder, home):
+    """A 1.x link is ours only if both its target and shell ID match."""
+    exe = home / LEGACY_LAUNCHER
+    path = folder / exe.with_suffix(".lnk").name
+    with suppress(*ERRORS):
+        if exe.is_file() and registered(path, exe):
+            return path
+    return None
+
+
+def start_menu_shortcut(programs, home):
+    path, exe = programs / LINK, home / LAUNCHER
+    if not registered(path, exe):
+        shortcut(path, exe)
+
+
+def retire_legacy_shortcut(programs, home):
+    """Only after successful activation. Leave custom and pinned links alone."""
+    with suppress(*ERRORS):
+        if registered(programs / LINK, home / LAUNCHER) and (old := legacy_shortcut(programs, home)):
+            old.unlink()
+
+
 def shortcut(path, exe):
-    """Write an iPhone Desk shortcut with the same ID used on the running window."""
-    if not exe.is_file() or exe.name != "iPhone Desk.exe" or path.name != "iPhone Desk.lnk":
+    """Write an iPhoneDesk shortcut with the same ID used on the running window."""
+    if not exe.is_file() or exe.name != LAUNCHER or path.name != LINK:
         raise ValueError("Unexpected shortcut location")
     link = pythoncom.CoCreateInstance(
         shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink

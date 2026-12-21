@@ -1,4 +1,4 @@
-# Developing iPhone Desk
+# Developing iPhoneDesk
 
 [README](../README.md) · [한국어](DEVELOPMENT.ko.md) · [Usage](USAGE.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md)
 
@@ -25,6 +25,7 @@ The tests simulate input, video frames and device services. They cover gestures,
 | Area | Tests |
 | --- | --- |
 | Desktop | [Window and input](../tests/test_desk.py), [device picker and view-only mode](../tests/test_picker.py), [taskbar](../tests/test_taskbar.py) |
+| AI chat | [Panel and permissions](../tests/test_chat_ui.py), [history](../tests/test_chat_history.py), [CLI processes](../tests/test_chat_process.py), [Codex](../tests/test_chat.py), [Claude Code](../tests/test_claude.py), [iPhone tools](../tests/test_chat_access.py) |
 | Connections | [USB and CoreDevice](../tests/test_link.py), [wireless pairing and image preparation](../tests/test_pairing.py), [Wi-Fi discovery](../tests/test_wireless.py), [saved addresses](../tests/test_wifi_address.py), [late replies and session changes](../tests/test_sessions.py) |
 | [Usage statistics and reports](CONNECTION_STATS.md) | [Reports and consent](../tests/test_diagnostics.py), [loopback delivery, revocation and aggregate storage](../tests/test_metrics.py) |
 | Sharing | [Input queue](../tests/test_inputs.py), [stream recovery](../tests/test_stability.py), [picture quality](../tests/test_picture.py), [clipboard transfers](../tests/test_clipboard.py), [local commands](../tests/test_commands.py) |
@@ -60,14 +61,18 @@ On a trusted publishing PC, you can run `tools\sign_release.py --remember-passph
 
 `--forget-passphrase pinned` removes only the saved passphrase. For a delegated release key, use `release` in place of `pinned` and register the new passphrase after rotation. Restoring backups and rotating keys still require interactive entry.
 
+New installations use `iPhoneDesk.exe`. Upgrades from 1.x keep the existing installation path and old launcher so pinned shortcuts and `deskctl` registrations keep working. Preserve the identifiers used for update signatures, Windows credentials and local commands.
+
 ## Portable review build
+
+Starting with 2.0.0, name the installer `iPhoneDesk-2.0.0-Setup-x64.exe` and the portable archive `iPhoneDesk-2.0.0-Portable-x64.zip`, substituting the release version. List the installer first in the release notes and label the ZIP for manual updates. The checksum filename appends `.sha256` to the archive name. Keep the original `-windows-x64.zip` links for 1.x releases.
 
 Use CPython 3.13 for Windows x64 and the 64-bit .NET Framework C# compiler. Choose a new output directory. Only the wheel download needs network access.
 
 ```powershell
 py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest ..\desk-wheels
 py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
-& '..\desk-review\iPhone Desk\runtime\python.exe' -I -B tools\verify.py --soak
+& '..\desk-review\iPhoneDesk\runtime\python.exe' -I -B tools\verify.py --soak
 ```
 
 [The builder](../tools/build_portable.py) copies specific app files, the Python runtime, standard library and verified wheel contents. It tests both Python and the [Windows launcher](../tools/windows/Launcher.cs) before generating a ZIP and SHA-256 file. It omits local app settings, pairings, Apple developer images and the development environment.
@@ -90,7 +95,7 @@ Add `--readme` to rebuild only the [short Wi-Fi loop](wifi.gif) used in the READ
 
 The [English page](index.html) and [Korean page](ko/index.html) are plain HTML. Both use the same [styles](site/style.css) and [demo controls](site/site.js). GitHub Pages publishes `docs/` from `main`. Keep links to assets relative so both pages work under the project path. No front-end build or iPhone is needed.
 
-From the repository root on a stable release checkout, check the download links and start a local preview.
+From the repository root, check the download links and start a local preview. While preparing an unpublished build, pass the current public version to the checker, for example `--published-version 1.4.3`. Omit that option before release to verify that the links match the app version.
 
 ```powershell
 py -3.13 -B tools\verify_site.py
@@ -106,6 +111,8 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 ```
 
 Only regenerate the video when the demo changes. With FFmpeg and its libx264 encoder available, run `.\.venv\Scripts\python.exe tools\demo.py --site-video`. The website uses the same illustrated timeline as the GIF. Keep the device outlines in both pages aligned with the renderer. Never use a personal screen recording.
+
+Run `.\.venv\Scripts\python.exe tools\demo_ai.py` on Windows to regenerate the chat examples in `docs/site/ai/` with FFmpeg. Use `--posters-only` to check the stills first or `--language ko` to render one language. The renderer uses the app's offscreen chat panel with a temporary history, illustrated screens and scripted replies. It does not connect to a phone or run either AI tool. Keep the prompts in the renderer, READMEs and pages in sync. Check the three example links, language switching and playback on a narrow screen.
 
 ## Checks with a phone
 
@@ -141,6 +148,7 @@ For a manual check, open [app/iPhoneDesk.cmd](../app/iPhoneDesk.cmd). Try a tap 
 
 - [language.py](../app/iphonedesk/ui/language.py) selects the interface language and translates status messages.
 - [window.py](../app/iphonedesk/ui/window.py) coordinates the main window, session state, menus and Windows events.
+- [Chat](../app/iphonedesk/ui/chat.py) stores text and model choices per conversation. The [settings menu](../app/iphonedesk/ui/chat_settings.py) requests model capabilities in a separate CLI process without a prompt. [Codex](../app/iphonedesk/chat.py) uses isolated dynamic tools and [Claude Code](../app/iphonedesk/claude.py) uses an in-process MCP server. Both call [PhoneAccess](../app/iphonedesk/commands/chat.py) with a grant unique to the selected chat. The offline tests use synthetic protocol messages and require no accounts.
 - [picker.py](../app/iphonedesk/ui/picker.py) handles device selection, Wi-Fi rediscovery and registration prompts.
 - [widgets.py](../app/iphonedesk/ui/widgets.py) contains the device list, setup steps, title bar and dialogs. [style.py](../app/iphonedesk/ui/style.py) defines the icons, palette and Qt style sheet.
 - [keyboard.py](../app/iphonedesk/ui/keyboard.py) maps Windows keys and handles IME composition. [screen.py](../app/iphonedesk/ui/screen.py) paints frames and maps mouse and wheel events to iPhone gestures.
@@ -160,4 +168,4 @@ For a manual check, open [app/iPhoneDesk.cmd](../app/iPhoneDesk.cmd). Try a tap 
 
 The app relies on internal APIs in [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/tree/v11.78.1). Test any version change on hardware. Other dependencies include [Qt for Python](https://doc.qt.io/qtforpython-6/), [PyAV](https://pyav.org/) and [Pillow](https://python-pillow.org/).
 
-The [agent-iphone](https://github.com/minpeter/agent-iphone) project inspired the initial experiments. iPhone Desk runs without its executable. iPhone Desk uses [GPL-3.0-or-later](../LICENSE).
+The [agent-iphone](https://github.com/minpeter/agent-iphone) project inspired the initial experiments. iPhoneDesk runs without its executable. iPhoneDesk uses [GPL-3.0-or-later](../LICENSE).

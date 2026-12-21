@@ -24,7 +24,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
 from iphonedesk.update_key import PUBLIC_KEY
-from support import INSTALL, ROOT, STATE, VERSION
+from support import APP_NAME, INSTALL, ROOT, STATE, VERSION
 
 PROJECT = "HanChangHun/iphonedesk"
 PAGE_SIZE = 5
@@ -629,7 +629,7 @@ class Updates(QObject):
             except RuntimeError:
                 pass  # the user already closed the app
 
-        threading.Thread(target=work, name="iPhone Desk update", daemon=True).start()
+        threading.Thread(target=work, name="iPhoneDesk update", daemon=True).start()
 
     def complete(self, result, success, manual, generation):
         installing = self.installing
@@ -697,7 +697,7 @@ class Updates(QObject):
         ui = self.window.ui
         box = menu.addMenu(ui("업데이트"))
         edition = "  " + ui("포터블") if self.portable else ""
-        box.addAction(f"iPhone Desk  {VERSION}{edition}").setEnabled(False)
+        box.addAction(f"{APP_NAME}  {VERSION}{edition}").setEnabled(False)
         if not self.portable:
             option = box.addAction(ui("업데이트 자동 확인"))
             option.setCheckable(True)

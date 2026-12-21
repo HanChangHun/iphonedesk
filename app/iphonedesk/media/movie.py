@@ -1,5 +1,6 @@
 """Variable-rate H.264 with a single time base for video, input and local diagnostics."""
 
+import errno
 import shutil
 import tempfile
 import zipfile
@@ -8,6 +9,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 from fractions import Fraction
+from pathlib import Path
 
 import av
 from PySide6.QtCore import QBuffer, QIODevice, QRect, Qt
@@ -15,6 +17,7 @@ from PySide6.QtGui import QImage, QPainter, QTransform
 
 from iphonedesk.device.picture import Picture, scale_rgb
 from iphonedesk.media.diagnostics import TRAIL_MS, Stats, Timeline, annotate
+from support import APP_NAME, local_data_dir
 
 TIME_BASE = Fraction(1, 1000)
 MAX_EDGE = 1920
@@ -57,12 +60,43 @@ class Sample:
 def destination(folder, suffix):
     folder.mkdir(exist_ok=True, parents=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    return folder / f"iPhone Desk {stamp}{suffix}"
+    return folder / f"{APP_NAME} {stamp}{suffix}"
+
+
+def local_capture_folder() -> Path:
+    # User media should stay outside both source checkouts and versioned installs.
+    return local_data_dir() / "Captures"
+
+
+def open_capture(folder, suffix):
+    """Choose a writable location before handing any bytes to the encoder."""
+
+    def create(directory):
+        path = destination(directory, suffix)
+        if suffix == ".mp4":
+            # Leave completed fragments readable even on an unexpected process exit.
+            return path, path.with_suffix(".partial.mp4").open("xb", buffering=0)
+        return path, path.open("xb")
+
+    try:
+        return create(folder)
+    except OSError as exc:
+        # Windows Controlled Folder Access can report a missing path (WinError 2)
+        # even when the parent exists. Never retry collisions or a full disk.
+        if (
+            not isinstance(exc, (PermissionError, FileNotFoundError, NotADirectoryError))
+            and exc.errno != errno.EROFS
+        ):
+            raise
+        fallback = local_capture_folder()
+        if folder == fallback:
+            raise
+        return create(fallback)
 
 
 def save_png(folder, data):
-    path = destination(folder, ".png")
-    with path.open("xb") as file:
+    path, file = open_capture(folder, ".png")
+    with file:
         file.write(data)
     return path
 
@@ -98,10 +132,10 @@ class Movie:
 
     def start(self, image, at):
         self.origin = at
-        self.path = destination(self.folder, ".mp4")
-        self.partial = self.path.with_suffix(".partial.mp4")
-        # Leave completed fragments readable in the partial file even on a process exit.
-        file = self.stack.enter_context(self.partial.open("xb", buffering=0))
+        self.path, file = open_capture(self.folder, ".mp4")
+        self.stack.enter_context(file)
+        self.folder = self.path.parent
+        self.partial = Path(file.name)
         self.out = self.stack.enter_context(
             av.open(
                 file,

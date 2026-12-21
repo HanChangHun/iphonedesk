@@ -1,53 +1,32 @@
 """Optional per-user Windows sign-in shortcut for an installed copy."""
 
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import pythoncom
-from win32com.propsys import propsys, pscon
 from win32com.shell import shell, shellcon
 
 from iphonedesk import updates
 from iphonedesk.ui import taskbar
-from support import INSTALL
+from support import INSTALL, LAUNCHER
 
 
 def startup_folder():
     return Path(shell.SHGetFolderPath(0, shellcon.CSIDL_STARTUP, 0, 0))
 
 
-def registered(path, exe):
-    """Only manage our own plain shortcut to the stable installed launcher."""
-    if not os.path.lexists(path):
-        return False
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("Unexpected Startup entry")
-    link = pythoncom.CoCreateInstance(
-        shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink
-    )
-    link.QueryInterface(pythoncom.IID_IPersistFile).Load(str(path))
-    target = link.GetPath(shell.SLGP_RAWPATH)[0]
-    store = link.QueryInterface(propsys.IID_IPropertyStore)
-    if (
-        not target
-        or Path(target) != exe
-        or link.GetArguments()
-        or store.GetValue(pscon.PKEY_AppUserModel_ID).GetValue() != taskbar.APP_ID
-    ):
-        raise ValueError("Unrelated Startup shortcut")
-    return True
-
-
 def setting(enabled=None):
     if INSTALL is None or not updates.installed():
         raise ValueError("Only the active installation can change startup")
-    exe = INSTALL / "iPhone Desk.exe"
+    exe = INSTALL / LAUNCHER
     folder = startup_folder()
     if not folder.is_absolute() or not folder.is_dir() or not exe.is_file():
         raise OSError("Windows Startup folder or launcher is unavailable")
-    path = folder / "iPhone Desk.lnk"
-    current = registered(path, exe)
+    path = folder / taskbar.LINK
+    # A sign-in shortcut may be disabled by Windows under its existing file name.
+    # Keep that registration until the user explicitly switches it off.
+    existing = taskbar.registered(path, exe)
+    legacy = taskbar.legacy_shortcut(folder, INSTALL)
+    current = existing or legacy is not None
     if enabled is None or enabled == current:
         return current
     if enabled:
@@ -57,7 +36,10 @@ def setting(enabled=None):
             taskbar.shortcut(staged, exe)
             staged.rename(path)
     else:
-        path.unlink()
+        if existing:
+            path.unlink()
+        if legacy:
+            legacy.unlink()
     return enabled
 
 

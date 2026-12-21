@@ -13,7 +13,7 @@ body:
     attributes:
       label: "App, Windows and iOS versions · 버전"
       description: "Press F1 for the app version. Include only versions you know."
-      placeholder: "iPhone Desk 1.0.0, Windows 11, iOS 27"
+      placeholder: "iPhoneDesk 1.0.0, Windows 11, iOS 27"
     validations:
       required: true
   - type: dropdown

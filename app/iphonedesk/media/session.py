@@ -117,7 +117,7 @@ class MediaSession:
             self.stop(action)
             return
         if action == "save" and "replay" in self.captures and self.unlocked():
-            self.message(self.captures["replay"].save_recent(clock_ms()))
+            self.message(self.captures["replay"].save_recent(clock_ms(), folder))
             return
         if not self.ready():
             self.message(UNAVAILABLE)

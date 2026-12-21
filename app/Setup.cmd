@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0.." || exit /b 1
-echo iPhone Desk - Windows setup
+echo iPhoneDesk - Windows setup
 echo This creates a Python 3.13 environment in .venv and installs requirements.txt.
 echo You only need to run this once per checkout or when the lockfile changes.
 if not exist "requirements.txt" goto :missing

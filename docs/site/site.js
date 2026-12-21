@@ -120,3 +120,94 @@ function initDemo() {
   }
 }
 initDemo();
+
+// Use ordinary MP4 links as the fallback. Load a clip only on an explicit play request.
+function initChatExamples() {
+  const links = Array.from(document.querySelectorAll(".examples .example"));
+  const view = document.getElementById("ai-view");
+  const video = view.querySelector("video");
+  const still = view.querySelector("img");
+  const toggle = view.querySelector(".play-toggle");
+  const full = view.querySelector(".ai-full");
+  const result = document.getElementById("ai-result");
+  let current = links[0];
+
+  function updateButton() {
+    toggle.classList.toggle("playing", !video.paused);
+    toggle.setAttribute("aria-label", video.paused ? toggle.dataset.play : toggle.dataset.pause);
+  }
+
+  function showStill() {
+    video.hidden = true;
+    still.hidden = false;
+    updateButton();
+  }
+
+  function select(link) {
+    if (current === link) return;
+    video.pause();
+    current.removeAttribute("aria-current");
+    current = link;
+    current.setAttribute("aria-current", "true");
+    still.src = current.dataset.poster;
+    still.alt = current.querySelector("span").firstChild.textContent;
+    result.textContent = current.dataset.result;
+    full.href = current.href;
+    showStill();
+  }
+
+  function fromHash() {
+    const match = links.find(link => "#" + link.id === location.hash);
+    if (match) select(match);
+  }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+  if (!video.canPlayType("video/mp4")) return;
+
+  function play(restart) {
+    if (video.src !== current.href || video.error) video.src = current.href;
+    else if (restart || video.ended) video.currentTime = 0;
+    video.play().catch(error => {
+      if (error.name !== "AbortError") showStill();
+    });
+  }
+
+  video.addEventListener("playing", () => {
+    video.hidden = false;
+    still.hidden = true;
+  });
+  video.addEventListener("pause", updateButton);
+  video.addEventListener("play", updateButton);
+  video.addEventListener("ended", showStill);
+  video.addEventListener("error", () => {
+    showStill();
+    toggle.hidden = true;
+  });
+  toggle.hidden = false;
+  updateButton();
+  toggle.addEventListener("click", () => video.paused ? play(false) : video.pause());
+  for (const link of links) {
+    link.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      if (current === link && video.error) return;
+      event.preventDefault();
+      select(link);
+      history.replaceState(null, "", "#" + current.id);
+      syncSection();
+      toggle.hidden = false;
+      play(true);
+      if (view.getBoundingClientRect().bottom > innerHeight) {
+        view.scrollIntoView({ block: "nearest" });
+      }
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) video.pause();
+  });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) video.pause();
+    }).observe(view);
+  }
+}
+initChatExamples();

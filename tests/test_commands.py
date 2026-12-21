@@ -874,7 +874,7 @@ class ControlMenuTests(unittest.TestCase):
                 w.update_brand()
                 self.assertIn("화면", w.brand.text())
                 self.assertIn("background", w.brand.styleSheet())
-                self.assertEqual(w.windowTitle(), "iPhone Desk · MCP")
+                self.assertEqual(w.windowTitle(), "iPhoneDesk · MCP")
                 with patch.object(desk.QTimer, "singleShot") as later:
                     w.revoke_session()
                     self.assertIsNone(c.permission)
@@ -887,7 +887,7 @@ class ControlMenuTests(unittest.TestCase):
                     self.assertEqual(w.state, "off")
                 w.update_brand()
                 self.assertFalse(w.command_timer.isActive())
-                self.assertEqual(w.windowTitle(), "iPhone Desk")
+                self.assertEqual(w.windowTitle(), "iPhoneDesk")
                 menu.deleteLater()
             finally:
                 c.close()

@@ -360,7 +360,7 @@ class CollectorTests(unittest.TestCase):
 def loopback_tls(server, directory):
     """Trust a temporary self-signed test certificate in this client context only."""
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "iPhone Desk loopback test")])
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "iPhoneDesk loopback test")])
     now = datetime.now(UTC)
     cert = (
         x509.CertificateBuilder()

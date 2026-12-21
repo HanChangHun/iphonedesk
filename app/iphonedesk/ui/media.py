@@ -11,6 +11,9 @@ from PySide6.QtWidgets import QLabel, QMessageBox
 from iphonedesk.media import MEDIA_WAIT, STILL_VIEW, State
 from iphonedesk.media.capture import REPORT_FAILED
 from iphonedesk.media.diagnostics import Options
+from iphonedesk.media.movie import local_capture_folder
+from iphonedesk.ui.language import CAPTURE_SUFFIX
+from support import APP_NAME
 
 PRIVACY = "공유 전에 영상에 개인 정보가 있는지 확인하세요."
 
@@ -21,7 +24,16 @@ def folder_for(action):
     else:
         location, name = QStandardPaths.StandardLocation.MoviesLocation, "Videos"
     folder = Path(QStandardPaths.writableLocation(location))
-    return (folder if folder.is_absolute() else Path.home() / name) / "iPhone Desk"
+    return (folder if folder.is_absolute() else Path.home() / name) / APP_NAME
+
+
+def capture_folder(*, existing=False):
+    try:
+        folder = local_capture_folder()
+        return folder if not existing or folder.is_dir() else None
+    except (OSError, RuntimeError):
+        # An unavailable LOCALAPPDATA must not disable normal saves or the menu.
+        return None
 
 
 def check(menu, text, checked, callback):
@@ -34,7 +46,7 @@ def check(menu, text, checked, callback):
 
 def title(commands, recording, buffering):
     return (
-        "iPhone Desk"
+        APP_NAME
         + (" · MCP" if commands else "")
         + (" · REC" if recording else "")
         + (" · 30s" if buffering else "")
@@ -50,6 +62,7 @@ class MediaControls(QObject):
         self.options = Options()
         self.state = State()
         self.last = None
+        self.local_folders = {}
         self.preview = None
         self.badge = QLabel(win.view)
         self.badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -76,18 +89,23 @@ class MediaControls(QObject):
             self.win.toast(message)
 
     def saved(self, message, path):
+        warn = not path or message == REPORT_FAILED
         if path:
             self.last = path
+            if path.parent == capture_folder():
+                self.local_folders[path.suffix.lower()] = path.parent
+                message += CAPTURE_SUFFIX
         if not self.win.closing:
             self.win.toast(message)
-        elif not path or message == REPORT_FAILED:
-            QMessageBox.warning(None, "iPhone Desk", self.win.ui(message))
+        elif warn:
+            QMessageBox.warning(None, APP_NAME, self.win.ui(message))
 
     def update(self):
         state, win = self.state, self.win
         control = self.engine.control
         active = win.state == "live" and control is not None and control.enabled
-        win.setWindowTitle(title(active, state.recording, state.buffering))
+        win.setWindowTitle(title(active and not win.chat_active, state.recording, state.buffering))
+        win.sync_record_button()
         parts = []
         if state.recording:
             parts.append("● REC")
@@ -171,7 +189,11 @@ class MediaControls(QObject):
     def request(self, gen, action, enabled=True):
         if not self.engine.current(gen) or self.win.closing:
             return
-        folder = folder_for(action) if enabled and action in ("png", "record", "replay") else None
+        folder = None
+        if enabled and action in ("png", "record", "replay", "save"):
+            folder = self.local_folders.get(".png" if action == "png" else ".mp4")
+            if folder is None and action != "save":
+                folder = folder_for(action)
         self.engine.media_request(gen, action, enabled, folder, self.options)
         if enabled and action in ("record", "replay"):
             self.win.toast(PRIVACY)
@@ -213,12 +235,13 @@ class MediaControls(QObject):
             menu, ui("iPhone 재생 오디오"), state.sound != "off", lambda on: self.request(gen, "audio", on)
         ).setEnabled(not self.engine.paused)
 
-    def review(self, folder=False):
-        if self.last is None:
-            return
-        path = self.last.parent if folder else self.last
-        if not path.exists() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
-            self.win.toast("저장 위치를 열지 못했습니다.")
+    def review(self, path):
+        try:
+            if path.exists() and QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+                return
+        except OSError:
+            pass
+        self.win.toast("저장 위치를 열지 못했습니다.")
 
     def reconnect(self, enabled):
         self.engine.auto_reconnect = enabled
@@ -277,11 +300,16 @@ class MediaControls(QObject):
             size.addAction(ui("작게\tF7"), lambda: self.win.scale_window(1 / 1.15))
             size.addAction(ui("크게\tF8"), lambda: self.win.scale_window(1.15))
             size.setEnabled(not self.win.isFullScreen() and not self.win.isMaximized())
-        if self.last:
+        last, local = self.last, capture_folder(existing=True)
+        if last or local:
             files = menu.addMenu(ui("저장한 파일"))
-            files.addAction(ui("마지막 파일 확인"), lambda: self.review())
-            files.addAction(ui("저장 폴더 열기"), lambda: self.review(True))
-        if live or self.last:
+            if last:
+                files.addAction(ui("마지막 파일 확인"), lambda: self.review(last))
+                if last.parent != local:
+                    files.addAction(ui("저장 폴더 열기"), lambda: self.review(last.parent))
+            if local:
+                files.addAction(ui("Captures 폴더 열기"), lambda: self.review(local))
+        if live or last or local:
             menu.addSeparator()
         settings = menu.addMenu(ui("연결 설정"))
         check(settings, ui("같은 iPhone에 자동 재연결"), self.engine.auto_reconnect, self.reconnect)

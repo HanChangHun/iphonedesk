@@ -1,4 +1,4 @@
-"""Offline regression tests for iPhone Desk."""
+"""Offline regression tests for iPhoneDesk."""
 
 import sys
 from pathlib import Path

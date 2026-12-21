@@ -18,6 +18,7 @@ from iphonedesk.diagnostics import Code
 from iphonedesk.engine import READY, STOP_UNCONFIRMED
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.widgets import DeskDialog, NetworkChoice, PhoneList, SetupSteps, ViewOnlyCheck, button
+from support import APP_NAME
 
 REDISCOVERY_MS = (2000, 5000, 10000, 20000)
 REVOKE_PAIRING = "페어링을 해제하려면 iPhone에서 설정 → 개인정보 보호 및 보안 → 안전 점검을 여세요."
@@ -439,7 +440,7 @@ class PhonePicker(QWidget):
             or self.hint_source in profile.USB_HINTS.values()
             and self.hint_source != profile.USB_HINTS[Code.USB_SERVICE]
         )
-        self.title.setText(ui("첫 연결 준비" if first else "iPhone 선택") if idle else "iPhone Desk")
+        self.title.setText(ui("첫 연결 준비" if first else "iPhone 선택") if idle else APP_NAME)
         if self.pair_step:
             self.title.setText(ui(PAIR_STEPS[self.pair_step][0]))
         self.intro.setVisible(first)

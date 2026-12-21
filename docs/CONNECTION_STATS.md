@@ -2,7 +2,7 @@
 
 [한국어](CONNECTION_STATS.ko.md) · [Usage](USAGE.md#connection-report) · [Development](DEVELOPMENT.md#environment)
 
-The current release and regular development builds have no usage statistics destination. The trial runs on this Windows PC alone. It cannot show how many other people use iPhone Desk.
+The current release and regular development builds have no usage statistics destination. The trial runs on this Windows PC alone. It cannot show how many other people use iPhoneDesk.
 
 ## Reading the counts
 
@@ -30,7 +30,7 @@ Invoke-Item -LiteralPath $demo
 
 ## Try the source app
 
-Quit any running copy of iPhone Desk. Prepare the [development environment](DEVELOPMENT.md) and choose a private location outside the repository for the database.
+Quit any running copy of iPhoneDesk. Prepare the [development environment](DEVELOPMENT.md) and choose a private location outside the repository for the database.
 
 ```powershell
 $db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-activity-trial.sqlite'

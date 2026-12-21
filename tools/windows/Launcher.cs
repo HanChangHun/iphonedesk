@@ -6,8 +6,8 @@ using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("iPhone Desk")]
-[assembly: AssemblyProduct("iPhone Desk")]
+[assembly: AssemblyTitle("iPhoneDesk")]
+[assembly: AssemblyProduct("iPhoneDesk")]
 [assembly: AssemblyDescription("Control your iPhone from Windows")]
 [assembly: AssemblyVersion("VERSION_NUMBER")]
 [assembly: AssemblyFileVersion("VERSION_NUMBER")]
@@ -59,7 +59,7 @@ internal static class Launcher
             CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko"
                 ? "앱을 열 수 없습니다. 설치판은 설치 파일을, 포터블판은 Check.cmd를 실행하세요."
                 : "Can’t open the app. Run setup again or run Check.cmd in the portable folder.",
-            "iPhone Desk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            "iPhoneDesk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return 1;
     }
 }

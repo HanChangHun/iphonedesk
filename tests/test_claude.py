@@ -1,0 +1,329 @@
+"""Recorded protocol shapes with synthetic account, stream and private MCP messages."""
+
+import json
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import patch
+
+from PySide6.QtWidgets import QApplication
+
+from iphonedesk import claude
+from iphonedesk.chat_options import Options
+from iphonedesk.commands.control import Commands
+from iphonedesk.engine import Engine
+from tests.test_chat import FakeProcess
+
+MODELS = [
+    {"value": "default", "resolvedModel": "default-vision", "supportedEffortLevels": ["high"]},
+    {
+        "value": "opus",
+        "resolvedModel": "opus-vision",
+        "supportedEffortLevels": ["high", "max"],
+        "supportsFastMode": True,
+    },
+]
+
+
+class ClaudeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.factory = self.enterContext(
+            patch.object(
+                claude, "ChatProcess", side_effect=lambda parent, command_factory: FakeProcess(parent)
+            )
+        )
+        self.engine = Engine()
+        self.engine.enabled = self.engine.running = True
+        self.engine.control = Commands(self.engine, NS(view_only=False, closed=False), self.engine.generation)
+        self.chat = claude.ClaudeChat(self.engine)
+        self.addCleanup(self.chat.deleteLater)
+        self.addCleanup(self.chat.stop)
+        self.finished, self.answers, self.accepted = [], [], []
+        self.chat.finished.connect(lambda text, reason: self.finished.append((text, reason)))
+        self.chat.answer.connect(self.answers.append)
+        self.chat.accepted.connect(lambda: self.accepted.append(True))
+
+    def ask(self):
+        self.chat.ask("private question", [("assistant", "private history")])
+        self.p = self.chat.process
+        self.assertEqual(self.p.sent[0]["request"]["subtype"], "initialize")
+
+    def initialize(self, **changes):
+        info = {"models": MODELS, "current_permission_mode": "dontAsk", "fast_mode_state": "off", **changes}
+        self.p.message.emit(
+            {
+                "type": "control_response",
+                "response": {
+                    "subtype": "success",
+                    "request_id": "init",
+                    "response": info,
+                },
+            }
+        )
+
+    def request(self, method, *, server="iphonedesk", serial=2, **params):
+        msg = {"jsonrpc": "2.0", "method": method, "params": params}
+        if serial is not None:
+            msg["id"] = serial
+        self.p.message.emit(
+            {
+                "type": "control_request",
+                "request_id": f"req-{serial}",
+                "request": {"subtype": "mcp_message", "server_name": server, "message": msg},
+            }
+        )
+
+    def list_tools(self):
+        self.request("initialize", serial=0, protocolVersion="2025-11-25")
+        self.request("notifications/initialized", serial=None)
+        self.request("tools/list", serial=1)
+
+    def event(self, kind, **data):
+        self.p.message.emit({"type": kind, "session_id": "session", **data})
+
+    def live(self):
+        self.ask()
+        self.initialize()
+        self.list_tools()
+        self.event(
+            "system",
+            subtype="init",
+            tools=list(claude.NAMES),
+            mcp_servers=[{"name": "iphonedesk", "status": "connected"}],
+        )
+
+    def call(self, name="iphone_status", ident="call", *, announce=True, server="iphonedesk"):
+        if announce:
+            self.event(
+                "assistant",
+                message={
+                    "content": [{"type": "tool_use", "id": ident, "name": claude.PREFIX + name, "input": {}}]
+                },
+            )
+        self.request(
+            "tools/call", server=server, name=name, arguments={}, _meta={"claudecode/toolUseId": ident}
+        )
+
+    def reply(self):
+        return self.p.sent[-1]["response"]["response"]["mcp_response"]
+
+    def test_isolated_native_command_uses_only_explicit_settings_and_phone_tools(self):
+        with patch.object(claude, "executable", return_value=Path("claude.exe")):
+            argv = claude.command(Options("claude", "opus", "high", True))
+            default = claude.command(Options("claude"))
+        for flag in (
+            "--safe-mode",
+            "--restricted",
+            "--disable-slash-commands",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+        ):
+            self.assertIn(flag, argv)
+        for flag, value in (
+            ("--tools", ""),
+            ("--permission-mode", "dontAsk"),
+            ("--permission-prompts", "none"),
+            ("--model", "opus"),
+            ("--effort", "high"),
+        ):
+            self.assertEqual(argv[argv.index(flag) + 1], value)
+        self.assertEqual(set(argv[argv.index("--allowedTools") + 1].split(",")), claude.NAMES)
+        self.assertEqual(len(claude.NAMES), 6)
+        servers = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]
+        self.assertEqual(servers, {"iphonedesk": {"type": "sdk", "name": "iphonedesk"}})
+        self.assertTrue(json.loads(argv[argv.index("--settings") + 1])["fastMode"])
+        self.assertFalse(json.loads(default[default.index("--settings") + 1])["fastMode"])
+        self.assertNotIn("--model", default)
+        self.assertNotIn("--effort", default)
+        with patch.object(claude, "executable", return_value=None):
+            self.assertIsNone(claude.command(Options("claude")))
+
+    def test_discovery_and_login_failure_never_submit_a_prompt(self):
+        self.chat.discover()
+        self.p = self.chat.process
+        self.initialize()
+        self.assertEqual(self.finished, [("", "done")])
+        self.assertTrue(self.p.closed)
+        self.assertEqual(self.chat.models["opus"].efforts, ("high", "max"))
+        self.assertFalse(self.chat.models[""].fast)
+        self.assertTrue(self.chat.models["opus"].fast)
+        self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
+        self.ask()
+        self.initialize(account={"apiProvider": "firstParty", "tokenSource": "none"})
+        self.assertEqual(self.finished[-1], ("", "login"))
+        self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
+
+    def test_validate_fast_effort_and_policy_before_use(self):
+        for options, changes, reason in [
+            (Options("claude", "opus", "max", True), {}, "options"),
+            (Options("claude", "opus", "medium"), {}, "options"),
+            (Options("claude", "unknown"), {}, "options"),
+            (Options("claude"), {"current_permission_mode": "manual"}, "unsupported"),
+            (Options("claude"), {"fast_mode_state": "on"}, "options"),
+        ]:
+            self.chat.configure(options)
+            self.ask()
+            self.list_tools()
+            self.initialize(**changes)
+            self.assertTrue(self.p.closed)
+            self.assertEqual(self.finished[-1], ("", reason))
+            self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
+
+    def test_model_support_does_not_override_cli_restrictions(self):
+        for reason in ("sdk_opt_in_required", "extra_usage_disabled", "free", "unknown", "disabled_by_env"):
+            with self.subTest(reason=reason):
+                self.chat.discover()
+                self.p = self.chat.process
+                self.initialize(fast_mode_disabled_reason=reason)
+                self.assertFalse(self.chat.models["opus"].fast)
+                self.assertEqual(self.chat.models["opus"].check_fast, reason == "sdk_opt_in_required")
+                self.assertFalse(self.chat.models[""].check_fast)
+                self.assertEqual(self.finished[-1], ("", "done"))
+                self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
+        self.chat.discover()
+        self.p = self.chat.process
+        self.initialize(fast_mode_state="cooldown")
+        self.assertFalse(self.chat.models["opus"].fast)
+        self.assertFalse(self.chat.models["opus"].check_fast)
+
+    def test_ask_for_fast_only_in_explicit_capability_probe_without_sending_a_turn(self):
+        self.chat.configure(Options("claude", "opus", fast=True))
+        for state, expected in (("off", "fast_unavailable"), ("on", "done")):
+            self.chat.discover()
+            self.p = self.chat.process
+            self.initialize(fast_mode_state=state)
+            self.assertEqual(self.finished[-1], ("", expected))
+            self.assertTrue(self.p.closed)
+            self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
+        self.ask()
+        self.list_tools()
+        self.initialize(fast_mode_state="on", fast_mode_disabled_reason="extra_usage_disabled")
+        self.assertEqual(self.finished[-1], ("", "options"))
+        self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
+
+    def test_default_uses_resolved_label_without_inheriting_other_models_options(self):
+        self.chat.discover()
+        self.p = self.chat.process
+        self.initialize(
+            models=[
+                {"value": "default", "resolvedModel": "vision", "displayName": "Default (recommended)"},
+                {**MODELS[1], "resolvedModel": "vision", "displayName": "Vision 3", "supportsEffort": False},
+            ]
+        )
+        self.assertEqual(self.chat.models[""].name, "Vision 3")
+        self.assertEqual(self.chat.models["opus"].name, "Vision 3")
+        self.assertFalse(self.chat.models[""].fast)
+        self.assertTrue(self.chat.models["opus"].fast)
+        self.assertEqual(self.chat.models["opus"].efforts, ())
+
+    def test_handshake_runs_in_either_order_and_streams_without_duplication(self):
+        self.chat.configure(Options("claude", "opus", "max", True))
+        self.ask()
+        self.list_tools()
+        self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
+        self.assertEqual(len(self.reply()["result"]["tools"]), 6)
+        self.initialize(fast_mode_state="on")
+        sent = self.p.sent[-1]
+        self.assertEqual(sent["type"], "user")
+        self.assertIn("private history", sent["message"]["content"])
+        self.assertEqual(self.accepted, [])
+        self.event(
+            "system",
+            subtype="init",
+            tools=list(claude.NAMES),
+            mcp_servers=[{"name": "iphonedesk", "status": "connected"}],
+        )
+        self.event("stream_event", event={"type": "content_block_start"})
+        self.event(
+            "stream_event",
+            event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": "안녕"}},
+        )
+        self.event("assistant", message={"content": [{"type": "text", "text": "안녕하세요."}]})
+        self.event("result", subtype="success", result="안녕하세요.")
+        self.assertEqual(self.answers, ["안녕", "안녕하세요."])
+        self.assertEqual(self.finished, [("안녕하세요.", "done")])
+        self.chat.ask("new", [("assistant", "do not replay")])
+        self.assertIs(self.chat.process, self.p)
+        self.assertEqual(self.p.sent[-1]["message"]["content"], "new")
+        self.event("result", session_id="another", subtype="success", result="wrong")
+        self.assertTrue(self.chat.busy)
+        self.event("result", subtype="success", result="new response")
+        self.assertEqual(self.finished[-1], ("new response", "done"))
+        self.assertEqual(len(self.accepted), 2)
+
+    def test_unknown_tools_extra_servers_and_external_permission_requests_fail_closed(self):
+        self.live()
+        self.p.message.emit(
+            {
+                "type": "control_request",
+                "request_id": "test",
+                "request": {"subtype": "can_use_tool", "tool_name": "Bash"},
+            }
+        )
+        self.assertEqual(self.p.sent[-1]["response"]["subtype"], "error")
+        with patch.object(self.chat.access, "begin") as begin:
+            self.call("iphone_screen", announce=False)
+            self.assertIn("error", self.reply())
+            self.call("iphone_status", server="other")
+            self.assertEqual(self.p.sent[-1]["response"]["subtype"], "error")
+            self.call("unknown")
+            self.assertIn("error", self.reply())
+            begin.assert_not_called()
+            self.call()
+            self.call(announce=False)
+            begin.assert_called_once()
+            self.assertIn("error", self.reply())
+        self.event("system", subtype="init", tools=[*claude.NAMES, "Bash"], mcp_servers=[])
+        self.assertEqual(self.finished[-1], ("", "unsupported"))
+
+    def test_screen_image_is_only_returned_for_the_current_grant(self):
+        self.live()
+        self.call()
+        self.app.processEvents()
+        content = self.reply()["result"]["content"]
+        self.assertFalse(json.loads(content[0]["text"])["access"])
+        self.assertTrue(self.chat.access.grant("screen"))
+        result = {
+            "success": True,
+            "contentItems": [
+                {"type": "inputText", "text": "ok"},
+                {"type": "inputImage", "imageUrl": "data:image/png;base64,private"},
+            ],
+        }
+        with patch.object(self.chat.access, "begin") as begin:
+            self.call("iphone_screen", "one")
+            begin.call_args.args[2](result)
+            self.chat.access.revoke()
+            self.assertTrue(self.chat.access.grant("screen"))
+            self.app.processEvents()
+            self.assertTrue(self.reply()["result"]["isError"])
+            self.assertNotIn("private", repr(self.reply()))
+            self.call("iphone_screen", "two")
+            begin.call_args.args[2](result)
+            self.app.processEvents()
+            self.assertEqual(
+                self.reply()["result"]["content"][1],
+                {"type": "image", "mimeType": "image/png", "data": "private"},
+            )
+
+    def test_stop_and_api_errors_revoke_and_keep_diagnostics_out_of_transcript(self):
+        self.live()
+        self.assertTrue(self.chat.access.grant("control"))
+        self.chat.stop("paused")
+        self.assertTrue(self.p.closed)
+        self.assertEqual(self.p.sent[-1]["request"]["subtype"], "interrupt")
+        self.assertEqual(self.chat.access.mode, "off")
+        self.event("result", subtype="success", result="stale")
+        self.assertEqual(self.finished, [("", "paused")])
+        self.live()
+        self.event(
+            "assistant",
+            error="authentication_failed",
+            message={"content": [{"type": "text", "text": "private"}]},
+        )
+        self.assertEqual(self.finished[-1], ("", "login"))
+        self.assertEqual(self.answers, [])

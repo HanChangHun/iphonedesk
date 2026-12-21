@@ -2,6 +2,7 @@
 
 import asyncio
 import unittest
+import warnings
 from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -111,6 +112,8 @@ if not worker.ready_before_tunnel or "pmd_pytcp" not in sys.modules:
             "iphonedesk/recovery.py",
             "iphonedesk/updates.py",
             "iphonedesk/video.py",
+            "iphonedesk/ui/chat.py",
+            "iphonedesk/ui/chat_settings.py",
             "iphonedesk/ui/diagnostics.py",
             "iphonedesk/ui/keyboard.py",
             "iphonedesk/ui/media.py",
@@ -373,15 +376,10 @@ class GuiTests(InputWindowTestCase):
 
     def pc_focus(self):
         self.live()
-        self.window.activateWindow()
-        self.app.processEvents()
-        if not self.window.pc.hasFocus():
-            # Tests use a non-mapped widget. Assign focus only inside Qt.
-            import warnings
-
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", DeprecationWarning)
-                self.app.setActiveWindow(self.window)
+        # Assign focus inside Qt without asking Windows to activate a test window.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            self.app.setActiveWindow(self.window)
         self.view.setFocus()
         self.app.processEvents()
         self.assertEqual(self.app.focusWidget(), self.window.pc)
@@ -679,7 +677,7 @@ class GuiTests(InputWindowTestCase):
             self.app.processEvents()
             self.assertLessEqual(self.window.close_btn.geometry().right(), self.window.width())
             self.assertGreaterEqual(
-                self.window.brand.width(), self.window.brand.fontMetrics().horizontalAdvance("iPhone Desk")
+                self.window.brand.width(), self.window.brand.fontMetrics().horizontalAdvance("iPhoneDesk")
             )
             buttons = (
                 self.window.bell_btn,
@@ -939,6 +937,7 @@ class GuiTests(InputWindowTestCase):
         QTest.mouseClick(self.window.full_btn, LEFT)
         self.app.processEvents()
         self.assertTrue(self.window.isFullScreen())
+        self.assert_offscreen(self.window)
         # WA_DontShowOnScreen has no native placement. Check Qt's requested
         # restore state before the platform processes its hidden-window events.
         QTest.mouseClick(self.window.full_btn, LEFT)

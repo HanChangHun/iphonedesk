@@ -37,12 +37,14 @@ class Language:
         for prefix in ERROR_PREFIXES:
             if source.startswith(prefix):
                 return ENGLISH[prefix] + source[len(prefix) :]
-        if source.endswith(PASTE_SUFFIX):
-            return self(source.removesuffix(PASTE_SUFFIX)) + ENGLISH[PASTE_SUFFIX]
+        for suffix in (PASTE_SUFFIX, CAPTURE_SUFFIX):
+            if source.endswith(suffix):
+                return self(source.removesuffix(suffix)) + ENGLISH[suffix]
         return source
 
 
 PASTE_SUFFIX = "  ·  붙여넣기 키 전송"
+CAPTURE_SUFFIX = "\n⋯ → 저장한 파일 → Captures 폴더 열기"
 ERROR_PREFIXES = (
     "USB 연결을 확인해 주세요. (",
     "전송 결과를 확인하지 못했습니다. (",
@@ -50,8 +52,107 @@ ERROR_PREFIXES = (
 )
 
 ENGLISH = {
+    "AI 대화": "AI chat",
+    "AI 대화에서 iPhone 접근 끄기": "Turn off iPhone access in AI chat",
+    "AI 제공자 선택": "Choose AI provider",
+    "설치되지 않음": "Not installed",
+    "설치된 AI 다시 찾기": "Rescan installed AI tools",
+    "제공자를 바꾸면 새 대화가 열립니다.": "Switching providers starts a new chat.",
+    "기본 모델": "Default model",
+    "모델 선택": "Choose model",
+    "모델 목록 확인 중…": "Loading models…",
+    "모델 목록 새로 고침": "Refresh models",
+    "모델 설정 초기화": "Reset model settings",
+    "추론 강도": "Reasoning effort",
+    "기본값": "Default",
+    "Fast 켜짐": "Fast on",
+    "Fast 꺼짐": "Fast off",
+    "Fast 지원 확인": "Check Fast availability",
+    "Fast 지원 확인 중…": "Checking Fast…",
+    "Fast를 사용할 수 있습니다. 켜기 전까지는 일반 속도를 사용합니다.": (
+        "Fast is available. Standard speed stays on until you turn on Fast."
+    ),
+    "현재 모델이나 계정에서는 Fast를 사용할 수 없습니다.": "Fast is unavailable for this model or account.",
+    "일반 속도": "Standard speed",
+    "사용량이 늘거나 추가 요금이 발생할 수 있습니다.": "Fast may use more credits or cost extra.",
+    "이 모델에서는 Fast를 사용할 수 없습니다.": "Fast is unavailable for this model.",
+    "이 모델에서는 추론 강도를 선택할 수 없습니다.": "Effort is fixed for this model.",
+    "선택한 내용 복사": "Copy selection",
+    "메시지 전체 복사": "Copy entire message",
+    "다음부터 허용 여부 다시 묻기": "Ask for confirmation again next time",
+    "iPhone 연결 확인 중…": "Checking iPhone connection…",
+    "화면 확인 중…": "Reading the screen…",
+    "화면 탭 중…": "Tapping…",
+    "화면 쓸기 중…": "Swiping…",
+    "텍스트 입력 중…": "Typing…",
+    "버튼 입력 중…": "Pressing a button…",
+    "작업을 일시 정지했습니다.": "Task paused.",
+    "작업을 중단했습니다.": "Task stopped.",
+    "이 PC에 {cli}를 설치하고 로그인해 주세요.": "Install {cli} on this PC and sign in.",
+    "이 PC에 Codex CLI 또는 Claude Code를 설치한 후 다시 찾아 주세요.": (
+        "Install Codex CLI or Claude Code on this PC, then rescan."
+    ),
+    "터미널에서 {login}을 실행해 주세요.": "Run {login} in a terminal to sign in.",
+    "{cli}를 업데이트한 후 다시 시도해 주세요.": "Update {cli} and try again.",
+    "{provider} 연결과 로그인 상태를 확인해 주세요.": "Check your {provider} connection and sign-in.",
+    "{provider} 응답이 없어 작업을 중단했습니다.": "Stopped because {provider} did not respond.",
+    "모델이나 설정을 사용할 수 없습니다. 모델 목록을 새로 고치고 다시 선택해 주세요.": (
+        "Model or settings unavailable. Refresh models and choose again."
+    ),
+    "대화를 저장할 수 없습니다. 저장 공간을 확인해 주세요.": "Couldn’t save chat. Check your disk space.",
+    "다른 도구가 iPhone을 사용 중입니다.": "Another tool is using the iPhone.",
+    "iPhone을 조작할 수 있는 모드로 연결해 주세요.": "Connect your iPhone with control enabled.",
+    "메시지는 8,000자까지 보낼 수 있습니다.": "Messages can be up to 8,000 characters.",
+    "iPhone 접근 꺼짐": "iPhone access off",
+    "대화 목록": "Chats",
+    "새 대화": "New chat",
+    "대화창 닫기": "Close chat",
+    "작업 일시 정지": "Pause task",
+    "작업 중단": "Stop task",
+    "메시지 보내기": "Send message",
+    "이번 화면 공유에서 iPhone 접근을 허용할까요?": "Allow iPhone access during this share?",
+    "대화 이름 변경": "Rename chat",
+    "무엇을 도와드릴까요?": "How can I help?",
+    "아래에서 iPhone 접근을 허용하면\n화면을 함께 보며 도와드릴 수 있어요.": (
+        "Allow iPhone access below to get help\nwith what’s on your screen."
+    ),
+    "지금 화면에 보이는 내용을 요약해 줘": "Summarize what’s on my screen",
+    "설정에서 배터리 사용량을 찾아 줘": "Find battery usage in Settings",
+    "{provider}에 메시지 보내기": "Message {provider}",
+    "대화와 허용한 화면은 AI 모델에 전송됩니다.": "Chats and approved screens go to the AI model.",
+    "보관함": "Archived",
+    "제목과 메시지 검색": "Search titles and messages",
+    "대화가 없습니다.": "No chats found.",
+    "이름 변경": "Rename",
+    "삭제": "Delete",
+    "이 대화를 삭제할까요?": "Delete this chat?",
+    "이 PC에 저장된 대화와 메시지가 삭제됩니다. 이 작업은 되돌릴 수 없습니다.": (
+        "This will delete the chat and its messages from this PC. You can’t undo this."
+    ),
+    "이어 하기": "Resume",
+    "창에 붙이기": "Dock chat",
+    "새 창으로 분리": "Open in a separate window",
+    "요청한 화면은 {provider} 모델에 전송됩니다. 민감한 정보가 보이면 허용하지 마세요.": (
+        "Requested screens go to the {provider} model. Decline if sensitive information is visible."
+    ),
+    "다음부터는 {provider}에서 같은 권한을 선택하면 확인창 없이 적용됩니다.": (
+        "Next time you choose the same access in {provider}, it will apply without this confirmation."
+    ),
+    "이번 공유에서는 {provider}의 다른 대화로 옮겨도 권한이 유지됩니다.": (
+        "Access carries over when you switch chats with {provider} during this share."
+    ),
+    "제공자를 바꾸거나 대화창을 닫으면 권한이 해제됩니다. 5분 동안 조작이 없어도 해제됩니다.": (
+        "Access ends when you switch providers, close the panel or go five minutes without a control action."
+    ),
+    "확인된 부분부터 이어서 진행해 줘. 이미 한 동작은 반복하지 마.": (
+        "Check the current state and continue. Do not repeat previous actions."
+    ),
+    "고정 해제": "Unpin",
+    "고정": "Pin",
+    "복원": "Restore",
+    "보관": "Archive",
     "무선 등록이 중단됐습니다. iPhone의 페어링을 확인한 뒤 USB로 다시 등록하세요.": "Wireless setup was interrupted. Check pairing on your iPhone, then set up Wi-Fi again over USB.",
-    "무선 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요.": "Couldn’t finish pairing cleanup. Check other windows and the save folder, then reopen iPhone Desk.",
+    "무선 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요.": "Couldn’t finish pairing cleanup. Check other windows and the save folder, then reopen iPhoneDesk.",
     "이전 영상만 보관 · F9": "Buffer paused · F9",
     "미저장 기록 지우기": "Discard unsaved replay",
     "영상이 멈추기 전까지의 화면은 F9로 저장하세요.": "Press F9 to save the replay from before the freeze.",
@@ -68,7 +169,7 @@ ENGLISH = {
     "원본 크기로 PNG를 저장했습니다.": "Full-resolution PNG saved.",
     "스크린샷 저장에 실패했습니다. 화면과 저장 폴더를 확인하세요.": "Can’t save screenshot. Check the screen and folder.",
     "최근 화면 저장 중…": "Saving replay…",
-    "저장을 마치는 중입니다. 완료되면 자동으로 종료됩니다.": "Finishing the save. iPhone Desk will close when it’s done.",
+    "저장을 마치는 중입니다. 완료되면 자동으로 종료됩니다.": "Finishing the save. iPhoneDesk will close when it’s done.",
     "잠금을 풀고 새 화면이 보이면 다시 시도하세요.": "Unlock your iPhone and retry when video resumes.",
     "녹화와 오디오를 멈추고 미저장 기록을 지웠습니다.": "Recording and audio stopped. Unsaved replay cleared.",
     "같은 iPhone에 재연결 중…": "Reconnecting to the same iPhone…",
@@ -101,7 +202,7 @@ ENGLISH = {
     "자세히 보기": "Show details",
     "접기": "Hide details",
     "이 PC에서만 사용 통계를 집계할까요?": "Test usage statistics on this PC only?",
-    "iPhone Desk 개선을 위해 사용 통계를 공유하시겠어요?": "Share usage statistics to help improve iPhone Desk?",
+    "iPhoneDesk 개선을 위해 사용 통계를 공유하시겠어요?": "Share usage statistics to help improve iPhoneDesk?",
     "화면, 입력 내용, 기기 식별자는 포함되지 않습니다.": "This excludes your screen, input and device IDs.",
     "iPhone 화면이 5분 이상 표시된 날만 한 번 집계합니다(UTC 기준).": (
         "Usage counts once per UTC day after 5 minutes of screen sharing."
@@ -144,6 +245,7 @@ ENGLISH = {
     "녹화 메뉴에서 ‘최근 30초 보관’을 켜세요.": "Turn on the 30-second buffer in the recording menu.",
     "녹화 중지 및 저장": "Stop and save recording",
     "화면 녹화 시작": "Start screen recording",
+    "iPhone 화면 녹화 시작": "Start recording iPhone screen",
     "영상이 멈추면 임시 화면만 보이고 입력과 저장은 중지됩니다.": "If video stops, a still appears. Input and saving pause.",
     "창 크기": "Window size",
     "작게\tF7": "Smaller\tF7",
@@ -151,6 +253,8 @@ ENGLISH = {
     "저장한 파일": "Saved files",
     "마지막 파일 확인": "Review last file",
     "저장 폴더 열기": "Open folder",
+    "Captures 폴더 열기": "Open Captures folder",
+    CAPTURE_SUFFIX: "\n⋯ → Saved files → Open Captures folder",
     "중단 시 대체 화면 허용": "Allow stills if video stops",
     "오디오 연결 중": "Starting audio",
     "오디오 켜짐": "Audio on",
@@ -342,7 +446,7 @@ ENGLISH = {
         "Approve in Input settings only if the codes match. Screen access and input stay blocked until then."
     ),
     "입력 설정에서 확인 번호를 대조하고 권한을 선택하세요.": "Compare the codes and choose access in Input settings.",
-    "Windows 잠금을 감지할 수 없습니다. 앱을 다시 여세요.": "Can’t detect Windows locks. Reopen iPhone Desk.",
+    "Windows 잠금을 감지할 수 없습니다. 앱을 다시 여세요.": "Can’t detect Windows locks. Reopen iPhoneDesk.",
     "확인 번호가 일치하나요?": "Do the codes match?",
     "요청 프로그램": "Requesting program",
     "직접 실행한 도구의 경로와 6자리 번호가 모두 맞을 때만 허용하세요.": (
@@ -372,7 +476,7 @@ ENGLISH = {
     "다운로드 중…": "Downloading…",
     "나중에": "Later",
     "연결과 저장을 마친 뒤 다시 시도하세요.": "Finish connecting, sharing or saving before trying again.",
-    "앱을 다시 열고 업데이트를 확인하세요.": "Reopen iPhone Desk and check for updates.",
+    "앱을 다시 열고 업데이트를 확인하세요.": "Reopen iPhoneDesk and check for updates.",
     "새 버전이 있습니다. 연결을 마친 뒤 설치하세요.": "Update available. Install after ending your session.",
     "다운로드 또는 검증에 실패했습니다. 업데이트를 다시 확인하세요.": (
         "Couldn’t download or verify the update. Check again."
@@ -388,8 +492,8 @@ ENGLISH = {
     ),
     "서명이 아직 유효하지 않습니다. PC의 날짜와 시간을 확인하세요.": "Signature not yet valid. Check the PC date and time.",
     "새 버전이 없습니다.": "No updates available.",
-    "로컬 명령을 켤 수 없습니다. 다른 iPhone Desk 창을 확인하세요.": (
-        "Can’t start local commands. Check for another iPhone Desk window."
+    "로컬 명령을 켤 수 없습니다. 다른 iPhoneDesk 창을 확인하세요.": (
+        "Can’t start local commands. Check for another iPhoneDesk window."
     ),
     "로컬 명령을 껐습니다.": "Local commands are off.",
     "로컬 명령은 입력 설정에서 확인 번호를 대조한 뒤 허용하세요. 5분간 입력이 없으면 꺼집니다.": (
@@ -438,8 +542,8 @@ ENGLISH = {
         "Click a field on your iPhone and type on your PC. Pause to paste via the iPhone clipboard."
     ),
     "창을 최소화하거나 닫으면 화면 공유가 끝납니다.": "Minimizing or closing the window stops screen sharing.",
-    "창을 닫은 뒤에는 시스템 트레이의 iPhone Desk 아이콘을 우클릭해 열거나 종료할 수 있습니다.": (
-        "After closing the window, right-click iPhone Desk in the system tray to reopen it or quit."
+    "창을 닫은 뒤에는 시스템 트레이의 iPhoneDesk 아이콘을 우클릭해 열거나 종료할 수 있습니다.": (
+        "After closing the window, right-click iPhoneDesk in the system tray to reopen it or quit."
     ),
     "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.": "You can stop sharing from the right sidebar.",
     "암호 입력과 결제는 iPhone에서 직접 처리하세요.": "Enter passwords and make payments on your iPhone.",
@@ -459,7 +563,7 @@ ENGLISH = {
     "화면 회전 · 전체 화면": "Rotate · Full screen",
     "문장 작성": "Compose",
     "붙여넣기 · 복사만 하기": "Paste · Copy only",
-    "연결 도구가 종료되었습니다. 창을 다시 열어 주세요.": "The connection service stopped. Reopen iPhone Desk.",
+    "연결 도구가 종료되었습니다. 창을 다시 열어 주세요.": "The connection service stopped. Reopen iPhoneDesk.",
     "연결할 iPhone을 선택하세요.": "Select an iPhone to connect.",
     "입력을 취소했습니다. 영상이 다시 움직이면 시도하세요.": "Input canceled. Try again when video resumes.",
     "입력이 지연되어 취소했습니다. 다시 시도해 주세요.": "Input timed out. Try again.",
@@ -528,7 +632,7 @@ ENGLISH = {
     "이 PC에 등록된 iPhone 정보가 없습니다.": "No iPhone is registered on this PC.",
     "기기 허용 목록을 비울 수 없습니다.": "The list of trusted devices cannot be empty.",
     "설정을 저장할 수 없습니다. 폴더 쓰기 권한을 확인하세요.": "Can’t save settings. Check folder permissions.",
-    "iPhone Desk에서 연결할 iPhone을 선택해 주세요.": "Select the iPhone in iPhone Desk.",
+    "iPhoneDesk에서 연결할 iPhone을 선택해 주세요.": "Select the iPhone in iPhoneDesk.",
     "선택한 iPhone의 잠금을 풀고 USB로 연결해 주세요.": "Unlock the selected iPhone and connect it by USB.",
     "iOS 버전을 확인하지 못했습니다. iPhone을 다시 연결하세요.": "Couldn’t check the iOS version. Reconnect the iPhone.",
     "화면 공유에는 iOS 27 이상이 필요합니다.": "Screen sharing requires iOS 27 or later.",
