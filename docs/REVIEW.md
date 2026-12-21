@@ -1,23 +1,26 @@
-# iPhone Desk 1.2.0 review
+# iPhone Desk 1.3.0 review
 
 [한국어](REVIEW.ko.md)
 
-Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.2.0)
+Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and close it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.3.0)
 
 ## Start
 
-- **Installer**. Run setup and select **Install**. You need internet access the first time. Open iPhone Desk from Start and manage automatic updates under **⋯ → Updates**.
+- **Installer**. Run setup and select **Install**. You need internet access the first time. Open iPhone Desk from Start. Under **⋯ → Updates**, you can turn **Automatically check for updates** on or off.
 - **Portable ZIP**. Extract the entire archive into a new folder. Open `iPhone Desk.exe` and keep `app` and `runtime` beside it. Python is included.
 - **Source checkout**. Use 64-bit Python 3.13 for Windows. Run `app\Setup.cmd` once, then `app\iPhoneDesk.cmd`.
 - Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 
-All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.2.0/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.3.0/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
 
-## Startup and updates
+## Startup and updates in v1.3.0
+
+- Launch the app with no phone attached. Check that the picker opens while the app searches. Try opening the menu and closing the window before the search finishes. Reopen the app and check that discovery completes.
 
 - In the installed app, **⋯ → Start with Windows** is off by default. Turning it on and back off adds and removes the iPhone Desk shortcut in your Startup folder. Signing in opens the picker. Choose a phone and connect to start sharing.
-- Choose **⋯ → Updates → Check now** in the installed app. If an update is available, the app verifies the signature and installer and applies it when you close the app.
+- Choose **⋯ → Updates → Check now** in the installed app. If an update is available, check the version number in the banner. Dismiss the banner and close the app. Verify that setup does not start.
+- Reopen the app and check again. Stop recording and end screen sharing, then choose **Install & restart**. After download and verification, the app closes and setup shows its progress. Press `F1` when the app reopens to confirm the new version.
 - In the portable app, **⋯ → Updates → Check now** reads the release list only. Choose **View on GitHub**, download the new ZIP and extract it into an empty folder. This edition never installs an update or registers itself for startup.
 
 ## Review steps
@@ -49,7 +52,7 @@ Use a screen without private information. None of these checks need a password, 
 
 To test both paths, connect over USB and then stop sharing. For a registered Wi-Fi device, unplug the cable, refresh with `F5` and choose the same phone. Registration is optional for USB users.
 
-## Changes in v1.2.0
+## Controls, recording and reconnection
 
 Use a test screen without personal data. Keep recording and buffering off when checking calls.
 

@@ -72,6 +72,32 @@ class PickerTests(InputWindowTestCase):
         self.assertTrue(self.window.view.isHidden())
         self.assertEqual(self.events, [])
 
+    def test_worker_preparation_blocks_pairing_and_refresh_until_the_first_pause(self):
+        from PySide6.QtWidgets import QMenu
+
+        picker = self.window.picker
+        picker.prepare_search()
+        self.assertFalse(picker.find_btn.isEnabled())
+        self.assertFalse(picker.pair_btn.isEnabled())
+        menu = QMenu(self.window)
+        picker.add_wifi_menu(menu)
+        self.assertFalse(menu.actions()[0].menu().actions()[-1].isEnabled())
+        with (
+            patch("iphonedesk.device.pairing.sources") as sources,
+            patch.object(self.engine, "request_scan", return_value=True) as scan,
+        ):
+            picker.start_pairing()
+            self.window.reset_input()
+            sources.assert_not_called()
+            scan.assert_not_called()
+            self.engine.status.emit(self.engine.generation, "pause", engine.READY)
+            scan.assert_called_once()
+            self.assertFalse(picker.preparing)
+            self.assertTrue(picker.scanning)
+            self.assertTrue(picker.pair_btn.isEnabled())
+            self.engine.discovered.emit(self.engine.generation, [], "")
+            self.assertTrue(picker.find_btn.isEnabled())
+
     def test_rebuilding_the_list_preserves_an_existing_signal_block(self):
         phones = self.window.picker.phones
         phones.blockSignals(True)
@@ -120,7 +146,7 @@ class PickerTests(InputWindowTestCase):
             self.assertFalse(self.engine.enabled)
 
     def test_first_use_offers_explicit_wireless_setup_and_a_separate_usb_refresh(self):
-        with patch.object(wireless, "registered", return_value=False):
+        with patch("iphonedesk.device.profile.registered", return_value=False):
             for lang in ("ko", "en"):
                 self.window.set_language(lang)
                 self.window.picker.show_phones(0, [], "iPhone의 잠금을 풀고 USB로 연결해 주세요.")
@@ -375,7 +401,7 @@ class PickerTests(InputWindowTestCase):
             second.deleteLater()
 
     def test_network_choice_and_cancel(self):
-        with patch("iphonedesk.device.wireless.registered", return_value=True):
+        with patch("iphonedesk.device.profile.registered", return_value=True):
             self.window.status("pause", "Ready")
             phone = wireless.Phone(device_hash("test"), "Example", True, True, "192.168.0.21")
             self.window.picker.show_phones(self.engine.generation, [phone], "")
@@ -395,7 +421,7 @@ class PickerTests(InputWindowTestCase):
         from iphonedesk.ui.window import DeskDialog, QDialog
 
         with (
-            patch("iphonedesk.device.wireless.registered", return_value=False),
+            patch("iphonedesk.device.profile.registered", return_value=False),
             patch.object(DeskDialog, "exec") as ask,
         ):
             self.window.status("pause", "Ready")

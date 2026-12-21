@@ -24,7 +24,7 @@ v1.2.0부터 승인 창에는 Windows에서 확인한 요청 프로세스 ID와 
 
 ## 로컬 Codex에서 사용하기
 
-설치판은 PowerShell에서 [로컬 Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=app)에 한 번 등록합니다. 자동 업데이트 후에도 같은 실행 경로를 씁니다. `codex mcp get iphonedesk`에 이 경로가 보이면 등록을 건너뛰세요.
+설치판은 PowerShell에서 [로컬 Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=app)에 한 번 등록합니다. 업데이트 후에도 같은 실행 경로를 씁니다. `codex mcp get iphonedesk`에 이 경로가 보이면 등록을 건너뛰세요.
 
 ```powershell
 $ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhone Desk\deskctl.exe'

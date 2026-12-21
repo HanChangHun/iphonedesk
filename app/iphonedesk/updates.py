@@ -1,9 +1,8 @@
-"""Signed per-user Windows updates. Always stage first, apply only after app shutdown."""
+"""Check for releases in the background. Only an explicit click can install and restart."""
 
 import base64
 import hashlib
 import json
-import logging
 import os
 import re
 import subprocess
@@ -20,8 +19,9 @@ import win32con
 import win32file
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
 from iphonedesk.update_key import PUBLIC_KEY
 from support import INSTALL, ROOT, STATE, VERSION
@@ -393,17 +393,25 @@ def available(current=VERSION, get=fetch):
     return next_version(releases(get), current) or ""
 
 
-def check(current=VERSION, folder=CACHE, get=fetch):
+def offer(current=VERSION, folder=CACHE, get=fetch):
     version = available(current, get)
     seen = highest(folder)
     if seen and order(seen[0].version) > order(version or current):
         raise ValueError("Release listing is older than the last verified update")
+    return version
+
+
+def check(current=VERSION, folder=CACHE, get=fetch, *, expected=None):
+    """Stage only the version the user selected, even if the listing has since changed."""
+    version = offer(current, folder, get)
+    if expected is not None and version != expected:
+        raise ValueError("Release listing changed")
     if version:
         try:
             existing = pending(current, folder)
         except (InvalidSignature, ValueError, TypeError, KeyError, OSError):
             existing = None
-        if existing is not None and order(existing[0]) >= order(version):
+        if existing is not None and existing[0] == version:
             return existing[0]
         stage(version, folder, get)
         return pending(current, folder)[0]
@@ -430,15 +438,16 @@ def locked_update(path):
         handle.Close()
 
 
-def launch(current, folder, home):
+def launch(current, folder, home, expected):
     path = folder / STAGED_FILE
     if not path.is_file():
         return False
     with locked_update(path):
         result = pending(current, folder)
-        if result is None or result[1] != path:
+        if result != (expected, path):
             return False
-        subprocess.Popen([str(path), "--update"], cwd=home, close_fds=True)
+        # Setup waits for the window mutex. Keep the app open if CreateProcess fails.
+        subprocess.Popen([str(path), "--update-restart"], cwd=home, close_fds=True)
         return True
 
 
@@ -451,8 +460,45 @@ def installed():
         return False
 
 
+class UpdateBanner(QWidget):
+    """A single row in the picker. Never cover a shared screen or its controls."""
+
+    def __init__(self, controller):
+        super().__init__(controller.window)
+        self.setObjectName("updateBanner")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(14, 6, 8, 6)
+        row.setSpacing(6)
+        self.version = QLabel()
+        self.version.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.install = QPushButton()
+        self.install.setObjectName("installUpdate")
+        self.install.clicked.connect(controller.install)
+        self.dismiss = QPushButton("×")
+        self.dismiss.setObjectName("dismissUpdate")
+        self.dismiss.setFixedSize(28, 28)
+        self.dismiss.clicked.connect(controller.dismiss)
+        for button in (self.install, self.dismiss):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+        row.addWidget(self.version, 1)
+        row.addWidget(self.install)
+        row.addWidget(self.dismiss)
+        controller.window.stack.insertWidget(1, self)
+
+    def refresh(self, ui, version, busy, installing):
+        caption = ui("새 버전") + "  v" + version
+        self.version.setText(caption)
+        self.version.setToolTip(caption)
+        self.install.setText(ui("다운로드 중…" if installing else "설치 및 다시 시작").replace("&", "&&"))
+        self.install.setEnabled(not busy)
+        self.dismiss.setToolTip(ui("나중에"))
+        self.dismiss.setAccessibleName(ui("나중에"))
+        self.dismiss.setEnabled(not installing)
+
+
 class Updates(QObject):
-    """Installed builds can stage updates. Portable builds only list releases on request."""
+    """Offer a release first. Portable builds only list releases on request."""
 
     finished = Signal(str, bool, bool, int)
 
@@ -463,8 +509,9 @@ class Updates(QObject):
         self.offered = ""
         self.enabled = not portable and window.settings.value("updates/automatic", True, type=bool) is True
         self.busy = False
-        self.ready = ""
-        self.requested = False
+        self.installing = False
+        self.banner = None
+        self.dismissed = False
         self.generation = 0
         self.finished.connect(self.complete)
         if self.portable:
@@ -476,7 +523,7 @@ class Updates(QObject):
         QTimer.singleShot(12000, self.due)
 
     def due(self):
-        if not self.enabled or self.busy or self.ready or self.window.closing:
+        if not self.enabled or self.busy or self.window.closing:
             return
         try:
             previous = int(self.window.settings.value("updates/last", 0))
@@ -486,29 +533,75 @@ class Updates(QObject):
             self.start()
 
     def toggle(self, value):
-        if self.portable:
+        if self.portable or self.installing:
             return
         self.enabled = bool(value)
         self.window.settings.setValue("updates/automatic", self.enabled)
         self.window.settings.sync()
         self.generation += 1
-        self.requested = False
-        self.ready = ""
+        self.offered = ""
+        self.refresh()
         if self.enabled:
             self.due()
+
+    def refresh(self):
+        if self.portable:
+            return
+        if not self.offered or self.dismissed or self.window.state != "pause":
+            if self.banner is not None:
+                self.banner.hide()
+            return
+        if self.banner is None:
+            self.banner = UpdateBanner(self)
+        self.banner.refresh(self.window.ui, self.offered, self.busy, self.installing)
+        self.banner.show()
+
+    def dismiss(self):
+        if not self.installing:
+            self.dismissed = True
+            self.refresh()
+
+    def can_restart(self):
+        win = self.window
+        engine = win.engine
+        return (
+            win.state == "pause"
+            and not engine.enabled
+            and not engine.running
+            and engine.media is None
+            and not engine.saves.pending()
+            and not win.picker.confirming
+            and QApplication.activeModalWidget() is None
+        )
+
+    def install(self):
+        if self.portable or self.busy or self.window.closing or not self.offered:
+            return
+        if not self.can_restart():
+            self.window.toast("연결과 저장을 마친 뒤 다시 시도하세요.")
+            return
+        if not installed():
+            self.window.toast("앱을 다시 열고 업데이트를 확인하세요.")
+            return
+        self.dismissed = False
+        self.installing = True
+        self.session = self.window.engine.generation
+        self.start(manual=True)
 
     def start(self, manual=False):
         if self.busy or self.window.closing or (self.portable and not manual):
             return
         self.busy = True
+        self.refresh()
         generation = self.generation
-        lookup = available if self.portable else check
-        if manual:
+        lookup = available if self.portable else offer
+        selected = self.offered if self.installing else ""
+        if manual and not selected:
             self.window.toast("확인 중…")
 
         def work():
             try:
-                result = lookup()
+                result = check(expected=selected) if selected else lookup()
                 success = True
             except ExpiredProof:
                 result = "서명이 만료됐습니다. 공식 GitHub에서 새 버전을 확인하세요."
@@ -517,7 +610,11 @@ class Updates(QObject):
                 result = "서명이 아직 유효하지 않습니다. PC의 날짜와 시간을 확인하세요."
                 success = False
             except Exception:  # noqa: BLE001 - updates must not affect the phone session
-                result = "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요."
+                result = (
+                    "다운로드 또는 검증에 실패했습니다. 업데이트를 다시 확인하세요."
+                    if selected
+                    else "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요."
+                )
                 success = False
             try:
                 self.finished.emit(result, success, manual, generation)
@@ -527,6 +624,8 @@ class Updates(QObject):
         threading.Thread(target=work, name="iPhone Desk update", daemon=True).start()
 
     def complete(self, result, success, manual, generation):
+        installing = self.installing
+        self.installing = False
         self.busy = False
         if generation != self.generation or self.window.closing:
             return
@@ -539,15 +638,42 @@ class Updates(QObject):
             else:
                 self.window.toast("새 버전이 없습니다.")
             return
+        if installing:
+            self.refresh()
+            if success:
+                self.restart(result)
+            else:
+                self.window.toast(result)
+            return
         if success:
             self.window.settings.setValue("updates/last", int(time.time()))
             self.window.settings.sync()
-            self.ready = result
-            self.requested = manual and bool(result)
+            self.offered = result
+            self.dismissed = False
+        self.refresh()
         if manual:
-            self.window.toast(
-                result if not success else "앱을 닫으면 업데이트합니다." if result else "새 버전이 없습니다."
-            )
+            if not success:
+                self.window.toast(result)
+            elif not result:
+                self.window.toast("새 버전이 없습니다.")
+            elif self.window.state != "pause":
+                self.window.toast("새 버전이 있습니다. 연결을 마친 뒤 설치하세요.")
+            elif self.window.toast_source == "확인 중…":
+                self.window.message.hide()
+
+    def restart(self, version):
+        # Connecting (even briefly) during the download cancels the restart.
+        if self.session != self.window.engine.generation or not self.can_restart():
+            self.window.toast("연결과 저장을 마친 뒤 다시 시도하세요.")
+            return
+        try:
+            started = version == self.offered and installed() and launch(VERSION, CACHE, INSTALL, version)
+        except Exception:  # noqa: BLE001 - a failed handoff must leave the app usable
+            started = False
+        if started:
+            self.window.close()
+        else:
+            self.window.toast("설치 프로그램을 시작하지 못했습니다. 업데이트를 다시 확인하세요.")
 
     def open_release(self):
         if self.window.closing:
@@ -564,22 +690,20 @@ class Updates(QObject):
         edition = "  " + ui("포터블") if self.portable else ""
         box.addAction(f"iPhone Desk  {VERSION}{edition}").setEnabled(False)
         if not self.portable:
-            option = box.addAction(ui("자동 업데이트"))
+            option = box.addAction(ui("업데이트 자동 확인"))
             option.setCheckable(True)
             option.setChecked(self.enabled)
+            option.setEnabled(not self.installing)
             option.toggled.connect(self.toggle)
-        label = "종료 시 설치 예정" if self.ready else "확인 중…" if self.busy else "지금 확인"
+            if self.offered:
+                label = "다운로드 중…" if self.installing else "설치 및 다시 시작"
+                action = box.addAction(ui(label).replace("&", "&&") + "  v" + self.offered)
+                action.setEnabled(not self.busy)
+                action.triggered.connect(self.install)
+        label = "확인 중…" if self.busy and not self.installing else "지금 확인"
         action = box.addAction(ui(label))
-        action.setEnabled(not self.busy and not self.ready)
+        action.setEnabled(not self.busy)
         action.triggered.connect(lambda: self.start(True))
         if self.portable:
             tag = f"  v{self.offered}" if self.offered else ""
             box.addAction(ui("GitHub에서 보기") + tag, self.open_release)
-
-    def apply_on_exit(self):
-        if self.portable or (not self.enabled and not self.requested) or not installed():
-            return
-        try:
-            launch(VERSION, CACHE, INSTALL)
-        except Exception:  # noqa: BLE001 - retain the current working installation
-            logging.getLogger(__name__).debug("Update postponed")

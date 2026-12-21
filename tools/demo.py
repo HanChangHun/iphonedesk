@@ -32,7 +32,7 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
-from iphonedesk.device import wireless
+from iphonedesk.device import profile, wireless
 from iphonedesk.engine import Engine
 from iphonedesk.ui import window as desk
 from support import ROOT
@@ -631,7 +631,7 @@ def paint_input(p, t, xy, switch, *, wifi=False):
 
 def render_picker(language="ko"):
     """Use the real picker and a detached worker. Keep all names and addresses fictional."""
-    with patch.object(desk, "QSettings") as cfg, patch.object(wireless, "registered", return_value=True):
+    with patch.object(desk, "QSettings") as cfg, patch.object(profile, "registered", return_value=True):
         cfg.return_value.contains.return_value = False
         cfg.return_value.value.side_effect = lambda key, *a, **kw: language if key == "language" else None
         window = desk.Window(Engine())

@@ -107,8 +107,8 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
         e.awake = wait
         e.status.connect(state)
         self.enterContext(patch.object(connection.ConnectionAttempt, "run", connect))
-        self.enterContext(patch("iphonedesk.engine.Mirror", side_effect=make_peer))
-        self.enterContext(patch("iphonedesk.engine.RETRY_DELAYS", (0.01,) * 5))
+        self.enterContext(patch("iphonedesk.device.link.Mirror", side_effect=make_peer))
+        self.enterContext(patch("iphonedesk.recovery.RETRY_DELAYS", (0.01,) * 5))
         worker = asyncio.create_task(e.main())
         try:
             await asyncio.wait_for(first_live.wait(), 3)
@@ -490,7 +490,7 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
 
         video.decoder_failed.side_effect = stop_after_request
         with (
-            patch("iphonedesk.engine.Playback", return_value=video),
+            patch("iphonedesk.video.Playback", return_value=video),
             patch("iphonedesk.engine.clock_ms", side_effect=[1234, 3500]),
         ):
             await asyncio.wait_for(e.pump(m, self.gen, "27"), 1)

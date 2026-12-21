@@ -84,17 +84,18 @@ def check_ui():
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
-    from iphonedesk.device import wireless
+    from iphonedesk.device import profile
     from iphonedesk.engine import Engine
     from iphonedesk.ui import window as desk
 
     app = QApplication.instance() or QApplication(["iPhone Desk"])
     app.setStyle("Fusion")
-    with patch.object(desk, "QSettings") as config, patch.object(wireless, "registered", return_value=False):
+    with patch.object(desk, "QSettings") as config, patch.object(profile, "registered", return_value=False):
         config.return_value.contains.return_value = False
         config.return_value.value.return_value = False
         worker = Engine()
         window = desk.Window(worker)
+        window.picker.prepare_search()
         window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         try:
             window.show()
@@ -110,12 +111,28 @@ def check_ui():
             app.processEvents()
 
 
+def check_services():
+    """Exercise the deferred imports during installation without starting a worker or a scan."""
+    for name in (
+        "iphonedesk.connection",
+        "iphonedesk.commands.control",
+        "iphonedesk.device.clipboard",
+        "iphonedesk.media.session",
+        "iphonedesk.recovery",
+        "iphonedesk.video",
+        "pymobiledevice3.remote.userspace_tunnel",
+        "pymobiledevice3.services.power_assertion",
+    ):
+        importlib.import_module(name)
+    return "CoreDevice"
+
+
 def run():
     logging.disable(logging.CRITICAL)
     checks = {"platform": check_platform}
     if PORTABLE:
         checks["files"] = lambda: check_manifest(ROOT.parent)
-    checks.update(packages=check_packages, video=check_video, ui=check_ui)
+    checks.update(packages=check_packages, video=check_video, ui=check_ui, services=check_services)
     results = {"version": VERSION, "portable": PORTABLE}
     for key, fn in checks.items():
         try:

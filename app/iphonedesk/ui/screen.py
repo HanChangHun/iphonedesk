@@ -5,7 +5,6 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
-from iphonedesk.device.link import hid
 from iphonedesk.device.picture import Picture, fit, output_size, scale_rgb
 from iphonedesk.ui.keyboard import CTRL, SHIFT, K, key_usages, tab_usages
 from iphonedesk.ui.style import ACCENT
@@ -126,6 +125,8 @@ class Screen(QWidget):
         )
 
     def local(self, pos):
+        from iphonedesk.device.link import hid
+
         return hid(*self.norm(pos), self.turn)
 
     def clear_edge(self):
@@ -262,6 +263,8 @@ class Screen(QWidget):
     def gesture(self, paths, duration=0.23, scroll=False):
         if self.pressed:
             return
+        from iphonedesk.device.link import hid
+
         coords = [(*hid(x, y, self.turn), *hid(a, b, self.turn)) for x, y, a, b in paths]
         self.engine.send("scroll" if scroll else "gesture", coords, duration)
 

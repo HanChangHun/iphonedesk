@@ -65,7 +65,7 @@ class WindowTestCase(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(patch("iphonedesk.ui.language.windows_language", return_value="ko"))
-        self.enterContext(patch("iphonedesk.device.wireless.registered", return_value=False))
+        self.enterContext(patch("iphonedesk.device.profile.registered", return_value=False))
         self.settings = self.enterContext(patch("iphonedesk.ui.window.QSettings")).return_value
         self.settings.contains.return_value = False
         self.settings.value.return_value = None

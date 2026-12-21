@@ -6,31 +6,26 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 
 import av
-from pymobiledevice3.exceptions import PyMobileDevice3Exception
-from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
-from pymobiledevice3.services.power_assertion import PowerAssertionService
 from PySide6.QtCore import QObject, Signal
 
-from iphonedesk.commands.control import Commands
-from iphonedesk.connection import ConnectionAttempt
-from iphonedesk.device import pairing, wireless
-from iphonedesk.device.clipboard import Receiver
-from iphonedesk.device.link import LinkLost, Mirror, NotReady, finish_cleanup, pairing_issue
+from iphonedesk.device.profile import NotReady
 from iphonedesk.diagnostics import Code, ConnectionLog, Scan, Stage
 from iphonedesk.inputs import INPUT_TTL, InputQueue
 from iphonedesk.media.capture import Saves
 from iphonedesk.media.diagnostics import clock_ms
-from iphonedesk.media.session import MediaSession
-from iphonedesk.recovery import RETRY_DELAYS, RETRYING, VideoRecovery, next_attempt
-from iphonedesk.video import Playback, StreamInterrupted
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "공유가 끝났는지 iPhone의 기기 허브에서 확인하세요."
 
 
 def failure_code(error):
+    from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
+
+    from iphonedesk.device.link import LinkLost, pairing_issue
+
     if error is None:
         return Code.NO_FRAME
     if isinstance(error, TimeoutError):
@@ -45,6 +40,11 @@ def failure_code(error):
 
 
 def status_for(e, transport="usb"):
+    from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
+
+    from iphonedesk.device import pairing, wireless
+    from iphonedesk.device.link import pairing_issue
+
     if isinstance(e, NotReady):
         return str(e)
     if transport == "pair":
@@ -107,6 +107,7 @@ class Engine(QObject):
         self.inputs = None
         self.received = 0
         self.loop = None
+        self.pool = None
         self.transport = "usb"
         self.target = None
         self.address = None
@@ -294,6 +295,9 @@ class Engine(QObject):
         self.video_changed.emit(gen, True)
 
     async def pump(self, m, gen, version):
+        from iphonedesk.recovery import VideoRecovery
+        from iphonedesk.video import Playback, StreamInterrupted
+
         if not self.current(gen):
             return
         video = Playback(m, time.monotonic())
@@ -384,6 +388,9 @@ class Engine(QObject):
             self.video_changed.emit(gen, False)
 
     async def awake(self, rsd, gen):
+        from pymobiledevice3.exceptions import PyMobileDevice3Exception
+        from pymobiledevice3.services.power_assertion import PowerAssertionService
+
         while self.current(gen):
             try:
                 async with PowerAssertionService(rsd) as service:
@@ -397,6 +404,11 @@ class Engine(QObject):
                 await asyncio.sleep(15)
 
     async def stream(self, rsd, gen, version):
+        from iphonedesk.commands.control import Commands
+        from iphonedesk.device.clipboard import Receiver
+        from iphonedesk.device.link import Mirror
+        from iphonedesk.media.session import MediaSession
+
         with self._selection_lock:
             if not self.current(gen):
                 return
@@ -446,6 +458,8 @@ class Engine(QObject):
             await self._stop_stream(m, gen, target, tasks)
 
     async def _stop_stream(self, mirror, gen, target, tasks):
+        from iphonedesk.device.link import finish_cleanup
+
         self.running = False
         self.paused = False
         self.preview = None
@@ -499,6 +513,8 @@ class Engine(QObject):
             self.scan_task = asyncio.create_task(self.scan(gen))
 
     async def scan(self, gen):
+        from iphonedesk.device import pairing, wireless
+
         def report_usb(phone):
             with self._selection_lock:
                 if self.generation != gen or self.enabled or self.closing:
@@ -521,6 +537,10 @@ class Engine(QObject):
         self.discovered.emit(gen, phones, hint)
 
     async def session(self, gen):
+        from iphonedesk.connection import ConnectionAttempt
+        from iphonedesk.device import pairing
+        from iphonedesk.recovery import RETRY_DELAYS, RETRYING
+
         pairing.require_ready()
         with self._selection_lock:
             request = ConnectionAttempt(self, gen)
@@ -547,6 +567,9 @@ class Engine(QObject):
             self.wakeup.clear()
 
     async def _wait_at_picker(self, gen):
+        # Import the iOS stack on the worker, before the first scan starts its timeout.
+        from iphonedesk.device import pairing
+
         self.last_status = None
         try:
             interrupted = pairing.recover_interrupted()
@@ -561,6 +584,11 @@ class Engine(QObject):
                     self._saved_pairing = None
                     self.reason = notice
         self.say("pause", self.reason or READY, gen)
+        if gen == 0 and self.pool is not None and not self.closing:
+            # Load the tunnel code while discovery waits for USB and Wi-Fi replies.
+            # This idle decoder thread opens no connection. The selected transport
+            # still imports the module itself so any import failure is reported there.
+            self.pool.submit(import_module, "pymobiledevice3.remote.userspace_tunnel")
         try:
             await self._wait_for_change(gen)
         finally:
@@ -570,6 +598,8 @@ class Engine(QObject):
                 self.scan_task = None
 
     async def _run_session(self, gen):
+        from iphonedesk.recovery import next_attempt
+
         failure = None
         error = None
         session = asyncio.create_task(self.session(gen))

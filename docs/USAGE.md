@@ -228,13 +228,17 @@ Compare the app’s last connection time with [paired computers and recent sessi
 
 To open the device picker when you sign in, select **⋯ → Start with Windows** in the installed app. This option is off by default. It affects only your Windows account. The app waits for you to connect and never enables local commands on its own. Clear the option to remove the shortcut from `shell:startup`.
 
-Choose **⋯ → Updates → Check now** to check immediately. The installed app checks daily by default and installs verified updates on exit. Clear **Automatic updates** to check only when you choose.
+The installed app checks for updates daily by default. Under **⋯ → Updates**, clear **Automatically check for updates** to turn off daily checks or select **Check now** to check immediately.
+
+Starting with v1.3.0, the device picker shows a banner when an update is available. End any active screen sharing and wait for recordings to finish saving. Choose **Install & restart** in the banner or under **⋯ → Updates** to download and verify the installer. The app closes, setup shows its progress and iPhone Desk reopens when installation finishes.
+
+To update later, dismiss the banner. Closing the app skips installation. If you’re upgrading from v1.2.0 or earlier, the old app still installs a prepared update on exit.
 
 The portable copy checks GitHub only on request. Choose **View on GitHub** in the same menu, download the latest ZIP and extract it into a new folder. Close your old copy before opening the new one. The ZIP shares the installed app’s preferences and device list but never changes its update schedule or registers a startup shortcut.
 
 ## Uninstall and revoke access
 
-1. Clear **Start with Windows** if enabled and turn off **Updates → Automatic updates**. If you manually requested a pending update, let it finish first. Turn off local commands, stop sharing and close iPhone Desk.
+1. If an update is installing, let it finish first. Clear **Start with Windows** if enabled. Turn off local commands, stop sharing and close iPhone Desk.
 2. To revoke this computer's access, [unpair it on the phone](#remove-a-phone). Review whether you still need Developer Mode. To clear USB trust for **all** computers, follow [Apple’s instructions](https://support.apple.com/en-us/109054) under **Settings → General → Transfer or Reset iPhone → Reset → Reset Location & Privacy**. This also resets location and privacy permissions for apps.
 3. If you registered the tool in Codex under the name `iphonedesk`, run `codex mcp remove iphonedesk` and restart the client. Remove any other registrations from the corresponding clients. Close the shell used for CLI commands.
 4. For an installed copy, inspect `%LOCALAPPDATA%\Programs\iPhone Desk` in File Explorer and remove only that app folder. Delete its **iPhone Desk** shortcut from `shell:programs` and unpin it from the taskbar. For a portable copy, use its extracted folder.

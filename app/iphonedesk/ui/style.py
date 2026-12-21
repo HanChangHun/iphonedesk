@@ -118,6 +118,9 @@ QWidget#caption {
     border-bottom:1px solid #393045;
 }
 QWidget#bottom {border-top:1px solid #302a3d;}
+QWidget#updateBanner {background:#302441;border-bottom:1px solid #513969;}
+QWidget#updateBanner QLabel {color:#e5d4ff;font-weight:600;}
+QPushButton#dismissUpdate {font-size:19px;color:#dfd0f5;}
 QLabel, QLineEdit, QPushButton, QComboBox, QMenu {
     font-family:'Segoe UI','Malgun Gothic'; font-size:13px; color:#eeeaf7;
 }
@@ -164,6 +167,10 @@ QCheckBox::indicator:checked {background:#cfacff;border:1px solid #cfacff;}
 QCheckBox:focus {border-color:#d8baff;}
 QPushButton#inspect {color:#c4a2fa;padding:6px 8px;font-size:12px;}
 QPushButton:focus {border-color:#d8baff;}
+QPushButton#installUpdate {background:#c8a5ff;color:#20152e;font-weight:600;padding:5px 10px;}
+QPushButton#installUpdate:hover {background:#dbc4ff;}
+QPushButton#installUpdate:pressed {background:#b88bf3;}
+QPushButton#installUpdate:disabled {background:#493660;color:#ebdfff;}
 QLabel#description {color:#ccc5da;font-size:13px;}
 QLabel#pairValue, QLineEdit#pairName {color:#f6eeff;background:#302145;border:1px solid #63458d;border-radius:12px;padding:12px;font-size:17px;font-weight:600;}
 QLabel#pairValue[code="true"] {font-family:Consolas;font-size:32px;letter-spacing:4px;}

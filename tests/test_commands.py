@@ -546,7 +546,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         with (
             patch("iphonedesk.device.clipboard.publish") as publish,
-            patch("iphonedesk.ui.window.pc_content") as clipboard,
+            patch("iphonedesk.device.clipboard.pc_content") as clipboard,
             patch.object(self.e, "send") as local,
         ):
             status = await self.request("status")
@@ -752,7 +752,7 @@ class ControlMenuTests(unittest.TestCase):
     def test_user_approval_required_and_indicator_not_persisted(self):
         with (
             patch("iphonedesk.ui.window.QSettings") as prefs,
-            patch("iphonedesk.device.wireless.registered", return_value=False),
+            patch("iphonedesk.device.profile.registered", return_value=False),
             patch("iphonedesk.ui.language.windows_language", return_value="ko"),
         ):
             prefs.return_value.value.return_value = False
@@ -816,7 +816,7 @@ class ControlMenuTests(unittest.TestCase):
     def test_pairing_ui_permissions_activity_and_immediate_windows_revocation(self):
         with (
             patch("iphonedesk.ui.window.QSettings") as prefs,
-            patch("iphonedesk.device.wireless.registered", return_value=False),
+            patch("iphonedesk.device.profile.registered", return_value=False),
             patch("iphonedesk.ui.language.windows_language", return_value="ko"),
             patch.object(local_pipe, "endpoint", return_value=random_endpoint()),
         ):

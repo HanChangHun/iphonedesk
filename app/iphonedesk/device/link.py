@@ -49,14 +49,11 @@ from pymobiledevice3.remote.core_device.screen_stream import (
     _SubState,
 )
 from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
-from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsdTunnel
 from pymobiledevice3.usbmux import list_devices
 
+from iphonedesk.device.profile import NO_WIFI, PIN_REQUIRED, TARGET, NotReady, read_hashes
 from iphonedesk.diagnostics import Code
-from support import STATE
 
-TARGET = STATE / "device.sha256"
-NO_WIFI = "# No Wi-Fi registrations"
 MAX_TEXT = 512 * 1024
 MAX_IMAGE = 8 * 1024 * 1024
 VIDEO_QUEUE_SIZE = 96
@@ -78,35 +75,12 @@ SIDE_BUTTONS = {
 }
 
 
-class NotReady(Exception):
-    def __init__(self, *args, code=Code.NOT_READY):
-        super().__init__(*args)
-        self.code = code
-
-
 class LinkLost(NotReady):
     """The selected transport was lost or is not reachable yet."""
 
 
 def device_hash(serial):
     return hashlib.sha256(serial.encode()).hexdigest()
-
-
-PIN_REQUIRED = TARGET.is_file() or (STATE / "require-device-pin").is_file()
-
-
-def read_hashes(path, *, wifi=False):
-    """Also accepts the original one-phone files. Never interpret bad data as no pin."""
-    try:
-        raw = path.read_text(encoding="ascii")
-    except (OSError, UnicodeError):
-        raise NotReady("등록한 기기 정보를 읽을 수 없습니다.") from None
-    if wifi and raw.strip() == NO_WIFI:
-        return set()
-    data = raw.split()
-    if not data or any(len(h) != 64 or set(h) - set("0123456789abcdef") for h in data):
-        raise NotReady("등록한 기기 정보를 읽을 수 없습니다.")
-    return set(data)
 
 
 def allowed_phones():
@@ -163,6 +137,8 @@ async def find_phone(target=None):
 
 
 def tunnel(serial):
+    from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsdTunnel
+
     async def usb_only():
         ld = await create_using_usbmux(serial=serial, connection_type="USB", autopair=False)
         try:

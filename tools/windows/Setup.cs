@@ -25,6 +25,7 @@ internal sealed class Setup : Form
     const string Digest = "ARCHIVE_SHA256";
     static readonly string Home = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "iPhone Desk");
+    static readonly string Launcher = Path.Combine(Home, "iPhone Desk.exe");
     static readonly bool Korean = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko";
     static string T(string ko, string en) {return Korean ? ko : en;}
 
@@ -57,6 +58,20 @@ internal sealed class Setup : Form
         if (!Mutex.TryOpenExisting(@"Local\"+name, out mutex)) return false;
         mutex.Dispose();
         return true;
+    }
+
+    static bool Installed()
+    {
+        // bootstrap.py validates the active version pointer again under the setup mutex.
+        string marker = Path.Combine(Home,"current.txt");
+        string versions = Path.Combine(Home,"versions");
+        try {
+            if (!File.Exists(Launcher) || !File.Exists(marker) || !Directory.Exists(versions)) return false;
+            foreach (string path in new [] {Home,versions,marker,Launcher})
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint)!=0) return false;
+            return true;
+        } catch (IOException) { return false; }
+          catch (UnauthorizedAccessException) { return false; }
     }
 
     static void Install(Action<int> progress, bool update)
@@ -148,6 +163,7 @@ internal sealed class Setup : Form
     readonly Panel track = new Panel();
     readonly Panel fill = new Panel();
     readonly Button action = new Button();
+    readonly Button reopen = new Button();
     readonly BackgroundWorker worker = new BackgroundWorker();
     bool complete;
     static Color Ink = Color.FromArgb(245,241,253);
@@ -169,7 +185,26 @@ internal sealed class Setup : Form
             value<90 ? T("파일 준비 중","Preparing files") :
             T("시작 검사 중","Running startup checks"))+"    "+value+"%";
     }
-    Setup()
+    void OpenApp()
+    {
+        try {
+            if (Installed()) {
+                var start = new ProcessStartInfo(Launcher) { WorkingDirectory=Home, UseShellExecute=false };
+                using (var child=Process.Start(start)) {
+                    if (child!=null) {
+                        Close();
+                        return;
+                    }
+                }
+            }
+        } catch (Win32Exception) {}
+          catch (InvalidOperationException) {}
+        body.Text=T("iPhone Desk를 열 수 없습니다. 시작 메뉴에서 다시 열어 보세요.",
+            "Could not open iPhone Desk. Try opening it from the Start menu.");
+        detail.Text=T("문제가 계속되면 설치 파일을 다시 실행하세요.",
+            "If this continues, run the installer again.");
+    }
+    Setup(bool restart)
     {
         AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(494,318);
@@ -198,8 +233,9 @@ internal sealed class Setup : Form
         track.Controls.Add(fill);
         Controls.Add(track);
         TextBlock(detail,30,211,437,35,13,Soft,
-            T("앱을 닫으면 자동 업데이트합니다. 메뉴에서 끌 수 있습니다.",
-              "Updates install on close. You can turn them off in the app menu."),false);
+            T("업데이트가 준비되면 앱에서 ‘설치 및 다시 시작’을 누르세요.",
+              "When an update is ready, select “Install & restart” in the app."),false);
+        detail.UseMnemonic=false;
         action.Text=T("설치","Install");
         action.SetBounds(312,250,150,42);
         action.Font=new Font(Korean?"Malgun Gothic":"Segoe UI",15,FontStyle.Bold,GraphicsUnit.Pixel);
@@ -209,6 +245,16 @@ internal sealed class Setup : Form
         action.FlatAppearance.BorderSize=0;
         action.Cursor=Cursors.Hand;
         Controls.Add(action);
+        reopen.Text=T("기존 앱 열기","Open current app");
+        reopen.SetBounds(130,250,170,42);
+        reopen.Font=action.Font;
+        reopen.ForeColor=Ink;
+        reopen.FlatStyle=FlatStyle.Flat;
+        reopen.FlatAppearance.BorderColor=Soft;
+        reopen.Cursor=Cursors.Hand;
+        reopen.Visible=false;
+        reopen.Click+=delegate { OpenApp(); };
+        Controls.Add(reopen);
         AcceptButton=action;
         using (Graphics screen=CreateGraphics()) {
             float scale=screen.DpiX/96f;
@@ -220,16 +266,20 @@ internal sealed class Setup : Form
             }
         }
         worker.WorkerReportsProgress=true;
-        worker.DoWork+=delegate { Install(delegate(int v){worker.ReportProgress(v);},false); };
+        worker.DoWork+=delegate { Install(delegate(int v){worker.ReportProgress(v);},restart); };
         worker.ProgressChanged+=delegate(object sender,ProgressChangedEventArgs e){ ShowProgress(e.ProgressPercentage); };
         worker.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e)
         {
             action.Enabled=true;
             if(e.Error!=null){
-                body.Text=T("설치에 실패했습니다. 인터넷 연결과 남은 공간을 확인하세요.",
-                    "Setup failed. Check your internet connection and free space.");
+                body.Text=e.Error.Message=="busy"
+                    ? T("iPhone Desk 또는 다른 설치 프로그램이 실행 중입니다. 종료한 뒤 다시 시도하세요.",
+                        "Close iPhone Desk or wait for the other installation to finish, then retry.")
+                    : T("설치에 실패했습니다. 인터넷 연결과 남은 공간을 확인하세요.",
+                        "Setup failed. Check your internet connection and free space.");
                 detail.Text=T("연결 설정은 유지됩니다.","Your connection settings are unchanged.");
                 action.Text=T("다시 시도","Retry");
+                reopen.Visible=restart && Installed();
                 return;
             }
             complete=true;
@@ -238,20 +288,27 @@ internal sealed class Setup : Form
             detail.Text=T("앱에서 무선 등록을 선택하거나 USB로 연결하세요.",
                 "Choose Wi-Fi setup in the app or connect by USB.");
             action.Text=T("앱 열기","Open app");
+            if(restart) OpenApp();
         };
         action.Click+=delegate
         {
             if(complete){
-                Process.Start(Path.Combine(Home,"iPhone Desk.exe"));
-                Close();
+                OpenApp();
                 return;
             }
+            reopen.Visible=false;
             action.Enabled=false;
             action.Text=T("설치 중…","Installing…");
-            body.Text=T("설치 파일을 검사하고 있습니다. 잠시만 기다려 주세요.",
-                "Checking files. Keep this window open until setup finishes.");
+            fill.Width=0;
+            detail.Text=restart ? T("앱이 종료되기를 기다리는 중","Waiting for iPhone Desk to close…") : "";
+            body.Text=restart
+                ? T("iPhone Desk를 업데이트하고 있습니다. 설치가 끝나면 앱이 다시 열립니다.",
+                    "Updating iPhone Desk. The app will reopen when the update is complete.")
+                : T("설치 파일을 검사하고 있습니다. 잠시만 기다려 주세요.",
+                    "Checking files. Keep this window open until setup finishes.");
             worker.RunWorkerAsync();
         };
+        if(restart) Shown+=delegate { action.PerformClick(); };
         FormClosing+=delegate(object sender,FormClosingEventArgs e){
             if(worker.IsBusy && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;
         };
@@ -271,11 +328,18 @@ internal sealed class Setup : Form
                 Install(delegate(int progress){},true);
                 return 0;
             }
-            if(args.Length!=0)return 2;
+            bool restart=args.Length==1 && args[0]=="--update-restart";
+            if(args.Length!=0 && !restart)return 2;
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Setup());
+            if(restart && !Installed()){
+                MessageBox.Show(T("설치된 iPhone Desk를 찾을 수 없습니다. 설치 파일을 다시 실행하세요.",
+                    "Could not find an installed copy of iPhone Desk. Please run setup again."),
+                    "iPhone Desk",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                return 1;
+            }
+            Application.Run(new Setup(restart));
             return 0;
         }catch(Exception){return 1;}
     }

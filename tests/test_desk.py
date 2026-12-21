@@ -21,6 +21,53 @@ from tests.fixtures import InputWindowTestCase, app_screen, video_frame
 
 
 class CoreTests(unittest.TestCase):
+    def test_first_window_does_not_import_the_device_stack(self):
+        """Run before test fixtures or the verifier have imported the iOS services."""
+        import os
+        import subprocess
+        import sys
+        from tempfile import TemporaryDirectory
+
+        from support import ROOT
+
+        script = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import support
+support.STATE = Path(sys.argv[2])
+import desk
+import selfcheck
+selfcheck.check_ui()
+if "pymobiledevice3" in sys.modules:
+    raise RuntimeError("The device stack was imported before the connection worker started")
+
+class OfflineEngine(desk.Engine):
+    ready_before_tunnel = False
+
+    def say(self, state, message, gen=None):
+        self.ready_before_tunnel = state == "pause" and "pmd_pytcp" not in sys.modules
+
+    async def _wait_for_change(self, gen):
+        self.closing = True
+
+# No UI slots are connected, so reaching the picker cannot request a scan.
+worker = OfflineEngine()
+worker.thread.start()
+worker.thread.join(30)
+if worker.thread.is_alive() or not worker.closing or "iphonedesk.device.pairing" not in sys.modules:
+    raise RuntimeError("The worker could not prepare the picker")
+if not worker.ready_before_tunnel or "pmd_pytcp" not in sys.modules:
+    raise RuntimeError("The tunnel must warm up after the picker is ready to scan")
+"""
+        with TemporaryDirectory() as state:
+            subprocess.run(
+                [sys.executable, "-I", "-B", "-X", "utf8", "-c", script, str(ROOT), state],
+                env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "LOCALAPPDATA": state},
+                check=True,
+                timeout=60,
+            )
+
     def test_windows_default_and_app_language_override(self):
         from iphonedesk.ui import language
 
@@ -53,6 +100,8 @@ class CoreTests(unittest.TestCase):
             "iphonedesk/device/link.py",
             "iphonedesk/device/pairing.py",
             "iphonedesk/device/probe.py",
+            "iphonedesk/device/profile.py",
+            "iphonedesk/media/__init__.py",
             "iphonedesk/device/wireless.py",
             "iphonedesk/engine.py",
             "iphonedesk/inputs.py",

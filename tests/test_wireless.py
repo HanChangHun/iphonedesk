@@ -134,7 +134,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             patch("iphonedesk.device.wireless.browse_remotepairing", return_value=replies) as browse,
             patch("iphonedesk.device.wireless.validate_auth_tag", side_effect=lambda key, i, tag: key == tag),
             patch("iphonedesk.device.wireless.local_route", return_value=True) as route,
-            patch("iphonedesk.device.wireless.UserspaceRsdTunnel") as tunnel,
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel") as tunnel,
         ):
             phones, hint, scan = await wireless.discover()
             self.assertEqual(scan, Scan(Code.OK, Code.OK))
@@ -179,7 +179,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
     async def test_inspect_only_selected_phone_without_stream(self):
         with (
             patch("iphonedesk.connection.probe", return_value={"sessions": 0, "running": False}) as check,
-            patch("iphonedesk.engine.Mirror") as media,
+            patch("iphonedesk.device.link.Mirror") as media,
         ):
             e = Engine()
             e.change(True, "check_wifi", "selection")
@@ -386,7 +386,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("iphonedesk.device.wireless.selected_phone", return_value="phone"),
             patch("iphonedesk.device.wireless.addresses", candidates),
-            patch("iphonedesk.device.wireless.UserspaceRsdTunnel") as make,
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel") as make,
             patch("iphonedesk.device.wireless.create_using_usbmux") as usb,
         ):
             conn = AsyncMock()

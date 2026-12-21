@@ -205,14 +205,16 @@ class ReleaseTests(unittest.TestCase):
         self.assertIsNone(u.pending("1.0.1", self.dir))
         self.assertEqual({p.name for p in self.dir.iterdir()}, {u.STAGED_FILE, "pending.json"})
         with patch.object(u.subprocess, "Popen") as run:
-            self.assertTrue(u.launch(self.old, self.dir, self.dir.parent))
+            self.assertFalse(u.launch(self.old, self.dir, self.dir.parent, "1.0.0"))
+            run.assert_not_called()
+            self.assertTrue(u.launch(self.old, self.dir, self.dir.parent, self.new))
             run.assert_called_once_with(
-                [str(self.dir / u.STAGED_FILE), "--update"], cwd=self.dir.parent, close_fds=True
+                [str(self.dir / u.STAGED_FILE), "--update-restart"], cwd=self.dir.parent, close_fds=True
             )
             run.reset_mock()
             (self.dir / u.STAGED_FILE).write_bytes(self.data[:-1] + b"?")
             with self.assertRaises(ValueError):
-                u.launch(self.old, self.dir, self.dir.parent)
+                u.launch(self.old, self.dir, self.dir.parent, self.new)
             run.assert_not_called()
             self.assertEqual(u.check(self.old, self.dir, self.get), self.new)
 
@@ -254,14 +256,13 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(u.installed(), ok)
 
     def test_overdue_check_only_starts_when_idle(self):
-        for busy, ready, closing, should_start in (
-            (True, "", False, False),
-            (False, self.new, False, False),
-            (False, "", True, False),
-            (False, "", False, True),
+        for busy, closing, should_start in (
+            (True, False, False),
+            (False, True, False),
+            (False, False, True),
         ):
-            with self.subTest(busy=busy, ready=ready, closing=closing):
-                obj = Mock(enabled=True, busy=busy, ready=ready)
+            with self.subTest(busy=busy, closing=closing):
+                obj = Mock(enabled=True, busy=busy)
                 obj.window.closing = closing
                 obj.window.settings.value.return_value = 50
                 with patch.object(u.time, "time", return_value=2 * u.DAILY + 50):
@@ -272,7 +273,7 @@ class ReleaseTests(unittest.TestCase):
                     obj.start.assert_not_called()
 
     def test_manual_policy_pause_and_daily_check(self):
-        obj = Mock(portable=False, busy=False, enabled=True, ready="", requested=False, generation=0)
+        obj = Mock(portable=False, busy=False, enabled=True, offered="", installing=False, generation=0)
         obj.window.closing = False
         with patch.object(u.time, "time", return_value=u.DAILY + 50):
             obj.window.settings.value.return_value = 51
@@ -283,13 +284,22 @@ class ReleaseTests(unittest.TestCase):
             obj.start.assert_called_once()
         u.Updates.toggle(obj, False)
         u.Updates.complete(obj, self.new, True, True, 0)
-        self.assertFalse(obj.requested or obj.ready)
-        with patch.object(u, "installed", return_value=True), patch.object(u, "launch") as launch:
-            u.Updates.apply_on_exit(obj)
-            launch.assert_not_called()
+        self.assertFalse(obj.offered)
+        with patch.object(u, "launch") as launch:
             u.Updates.complete(obj, self.new, True, True, obj.generation)
-            u.Updates.apply_on_exit(obj)
-            launch.assert_called_once()
+            self.assertEqual(obj.offered, self.new)
+            launch.assert_not_called()
+
+    def test_offer_only_lists_and_changed_selection_does_not_stage(self):
+        get = Mock(side_effect=self.get)
+        self.assertEqual(u.offer(self.old, self.dir, get), self.new)
+        get.assert_called_once_with(u.LIST, u.LIST_LIMIT)
+        self.assertFalse(self.dir.exists())
+        self.urls[u.LIST] = json.dumps([{"tag_name": "v1.0.0", "draft": False}]).encode()
+        with self.assertRaises(ValueError):
+            u.check(self.old, self.dir, get, expected=self.new)
+        self.assertEqual(get.call_count, 2)
+        self.assertFalse(self.dir.exists())
 
 
 class ProofTests(unittest.TestCase):
@@ -377,7 +387,7 @@ class ProofTests(unittest.TestCase):
         with patch.object(u.subprocess, "Popen") as start:
             u.time.time.return_value = self.now + u.PROOF_LIFETIME
             with self.assertRaises(ValueError):
-                u.launch("1.0.0", self.cache, self.cache.parent)
+                u.launch("1.0.0", self.cache, self.cache.parent, self.version)
             start.assert_not_called()
         # Expired history still prevents rollback, but does not block a fresh higher release.
         self.release("1.0.2")
@@ -413,11 +423,11 @@ class ProofTests(unittest.TestCase):
         marker.write_bytes(old)
         with patch.object(u.subprocess, "Popen") as start:
             with self.assertRaises(ValueError):
-                u.launch("1.0.0", self.cache, self.cache.parent)
+                u.launch("1.0.0", self.cache, self.cache.parent, self.version)
             self.assertEqual(marker.read_bytes(), old)
-            self.assertFalse(u.launch(self.version, self.cache, self.cache.parent))
+            self.assertFalse(u.launch(self.version, self.cache, self.cache.parent, self.version))
             self.assertFalse(marker.exists())
-            self.assertFalse(u.launch(self.version, self.cache, self.cache.parent))
+            self.assertFalse(u.launch(self.version, self.cache, self.cache.parent, self.version))
             start.assert_not_called()
         self.assertEqual(staged.read_bytes(), self.urls[self.url])
         history = self.cache / "highest.json"
@@ -433,7 +443,7 @@ class ProofTests(unittest.TestCase):
         self.assertTrue(marker.exists())
 
     def test_expiry_and_wrong_clock_have_distinct_manual_messages(self):
-        obj = Mock(portable=False, busy=False, generation=0, ready="", requested=False)
+        obj = Mock(portable=False, busy=False, generation=0, offered="", installing=False)
         obj.window.closing = False
         obj.finished.emit.side_effect = lambda *args: u.Updates.complete(obj, *args)
         for now, hint in (
@@ -442,7 +452,7 @@ class ProofTests(unittest.TestCase):
         ):
             u.time.time.return_value = now
             with (
-                patch.object(u, "check", side_effect=lambda: u.stage(self.version, self.cache, self.get)),
+                patch.object(u, "offer", side_effect=lambda: u.stage(self.version, self.cache, self.get)),
                 patch.object(u.threading, "Thread", side_effect=lambda **kw: Mock(start=kw["target"])),
             ):
                 u.Updates.start(obj, manual=False)
@@ -452,7 +462,7 @@ class ProofTests(unittest.TestCase):
             self.assertIn(hint, message)
             self.assertNotEqual(Language("en")(message), message)
             obj.window.toast.reset_mock()
-            self.assertFalse(obj.ready or obj.requested or self.cache.exists())
+            self.assertFalse(obj.offered or self.cache.exists())
 
     def test_reject_omitted_older_replaced_or_wrong_generation_releases(self):
         first = self.delegate(1)

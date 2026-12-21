@@ -145,7 +145,9 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(wireless, "selected_phone", return_value="first"),
             patch.object(wireless, "addresses", addresses),
-            patch.object(wireless, "UserspaceRsdTunnel", return_value=AsyncMock()) as make,
+            patch(
+                "pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel", return_value=AsyncMock()
+            ) as make,
             patch.object(wireless, "update_saved_address") as save,
         ):
             rsd = make.return_value.aopen.return_value
@@ -232,7 +234,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             patch.object(attempts, "tunnel", return_value=tunnel),
             patch.object(wireless, "selected_phone", return_value="first"),
             patch.object(wireless, "addresses", addresses),
-            patch.object(wireless, "UserspaceRsdTunnel", return_value=tunnel),
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel", return_value=tunnel),
             patch.object(wireless, "update_saved_address"),
         ):
             task = asyncio.create_task(self.worker.session(gen))
@@ -382,7 +384,7 @@ class WindowSessionTests(WindowTestCase):
         win.wts = False
         with (
             patch.object(desk.ctypes.windll.wtsapi32, "WTSRegisterSessionNotification") as register,
-            patch("iphonedesk.ui.picker.pairing.sources", return_value=["192.168.1.20"]) as sources,
+            patch("iphonedesk.device.pairing.sources", return_value=["192.168.1.20"]) as sources,
             patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted) as prompt,
         ):
             register.return_value = 0

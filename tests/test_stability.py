@@ -71,7 +71,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             return service
 
         context.__aenter__.side_effect = open_service
-        with patch("iphonedesk.engine.PowerAssertionService", return_value=context):
+        with patch("pymobiledevice3.services.power_assertion.PowerAssertionService", return_value=context):
             await asyncio.wait_for(e.awake(None, e.generation), 1)
         context.__aexit__.assert_awaited_once()
         service.create_power_assertion.assert_not_called()
@@ -465,7 +465,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "wifi_listing", radio),
             patch.object(wireless, "registered_phones", return_value={digest}),
             patch.object(wireless, "allowed_phones", return_value={digest}),
-            patch.object(wireless, "UserspaceRsdTunnel") as tunnel,
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel") as tunnel,
         ):
             task = asyncio.create_task(e.scan(0))
             try:
@@ -548,7 +548,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         m.start = AsyncMock(side_effect=lambda: m.on_open())
         e.pump = AsyncMock()
         e.awake = AsyncMock(side_effect=lambda *args: None)
-        with patch("iphonedesk.engine.Mirror", return_value=m):
+        with patch("iphonedesk.device.link.Mirror", return_value=m):
             session_task = asyncio.create_task(e.stream(None, e.generation, "27.2"))
             await asyncio.wait_for(started.wait(), 1)
             session_task.cancel()
@@ -580,7 +580,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         e.pump = AsyncMock()
         e.awake = AsyncMock()
         e.view_only = True
-        with patch("iphonedesk.engine.Mirror", return_value=m):
+        with patch("iphonedesk.device.link.Mirror", return_value=m):
             await e.stream(None, 0, "27.2")
         self.assertIn("기기 허브", e.reason)
         self.assertIsNone(e.inputs)
@@ -666,7 +666,7 @@ class ProfileTests(unittest.TestCase):
     def test_startup_does_not_restore_malformed_geometry(self):
         with (
             patch("iphonedesk.ui.window.QSettings") as prefs,
-            patch("iphonedesk.device.wireless.registered", return_value=False),
+            patch("iphonedesk.device.profile.registered", return_value=False),
         ):
             prefs.return_value.contains.return_value = True
             prefs.return_value.value.return_value = "not a geometry"

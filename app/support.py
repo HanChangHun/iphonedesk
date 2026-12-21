@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 ROOT = Path(__file__).resolve().parent
 
 # Both Windows builds and the isolated verifier share this explicit allowlist.
@@ -24,6 +24,7 @@ APP_MODULES = (
     "iphonedesk.device.pairing",
     "iphonedesk.device.picture",
     "iphonedesk.device.probe",
+    "iphonedesk.device.profile",
     "iphonedesk.device.wifi_address",
     "iphonedesk.device.wireless",
     "iphonedesk.diagnostics",

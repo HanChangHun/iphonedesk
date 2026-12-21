@@ -58,6 +58,7 @@ def run_window(*, local_stats_port=None):
         w.updater = updates.Updates(w)
     elif PORTABLE and INSTALL is None:
         w.updater = updates.Updates(w, portable=True)
+    w.picker.prepare_search()
     # Supply the native identity before the first visible frame reaches the shell.
     if app.platformName() == "windows":
         w.shell_identity = taskbar.WindowIdentity(int(w.winId()))
@@ -75,8 +76,6 @@ def run_window(*, local_stats_port=None):
         engine.closing = True
         engine.change(False)
     engine.thread.join(2)
-    if w.updater is not None and not engine.thread.is_alive() and w.closing:
-        w.updater.apply_on_exit()
 
 
 if __name__ == "__main__":

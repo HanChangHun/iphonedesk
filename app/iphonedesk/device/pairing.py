@@ -16,13 +16,13 @@ from pymobiledevice3.exceptions import PyMobileDevice3Exception
 from pymobiledevice3.remote.tunnel_service import PairableHost, PairableHostInfo
 from PySide6.QtCore import QIODevice, QLockFile, QSaveFile
 
-from iphonedesk.device import link, wifi_address, wireless
+from iphonedesk.device import link, profile, wifi_address, wireless
 from iphonedesk.device.link import NotReady
+from iphonedesk.device.profile import NO_LAN, RECOVERY_FAILED
 from iphonedesk.diagnostics import Code
 
 PAIR_TIMEOUT = 120
 REVIEW_TIMEOUT = 60
-NO_LAN = "무선 등록에 필요한 사설 IPv4 주소가 없습니다."
 UNAVAILABLE = "PC의 네트워크와 방화벽을 확인한 뒤 다시 등록하세요."
 TIMEOUT = "등록 시간이 지났습니다. 개발자 설정을 확인하고 다시 시도하세요."
 FAILED = "등록하지 못했습니다. iPhone에서 페어링 상태를 확인하세요."
@@ -31,8 +31,7 @@ EXISTS = (
     "기존 페어링을 유지했습니다. iPhone에서 새로 추가된 PC를 확인한 뒤 Wi-Fi로 연결하거나 USB로 재등록하세요."
 )
 SAVE_FAILED = "PC에 저장하지 못했습니다. iPhone에서 페어링을 확인하세요."
-INTERRUPTED = "무선 등록이 중단됐습니다. iPhone의 페어링을 확인한 뒤 USB로 다시 등록하세요."
-RECOVERY_FAILED = "무선 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요."
+INTERRUPTED = profile.INTERRUPTED
 
 
 def _pending():

@@ -21,7 +21,7 @@ Browse the [open issues](https://github.com/HanChangHun/iphonedesk/issues) and t
 You can submit a focused, low-risk fix directly. For a new feature or a sensitive change, discuss the scope with a maintainer in an existing issue or [open a proposal](https://github.com/HanChangHun/iphonedesk/issues/new/choose) before implementation. Link that discussion in the pull request.
 
 - **Device access** covers pairing, Wi-Fi discovery, lock and view-only safeguards, and permissions for input, screen capture, clipboard sync or local commands (CLI and MCP).
-- **Software delivery** covers dependency changes, installation, automatic updates, signature verification and the permissions of build or release workflows.
+- **Software delivery** covers dependency changes, the installer and updater, signature verification and the permissions of build or release workflows.
 
 For sensitive changes, explain who gains access, what the app will trust and how it should respond if permission is denied or verification fails.
 

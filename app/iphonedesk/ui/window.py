@@ -19,8 +19,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from iphonedesk.device import clipboard as phone_clipboard
-from iphonedesk.device.clipboard import pc_content
 from iphonedesk.engine import READY
 from iphonedesk.inputs import TRANSFER_ACTIONS
 from iphonedesk.ui import diagnostics, startup
@@ -188,6 +186,8 @@ class Window(QWidget):
         self.pc.update_labels()
         self.view.setAccessibleName(ui("iPhone 화면"))
         self.picker.update_labels(ui)
+        if self.updater is not None:
+            self.updater.refresh()
         self.field.setAccessibleName(ui("iPhone에 입력할 텍스트"))
         self.field.setPlaceholderText(ui("한글·텍스트 입력 후 Enter"))
         self.sync_editor_button()
@@ -374,6 +374,8 @@ class Window(QWidget):
         if self.state != state:
             self.close_menu()
         self.state = state
+        if self.updater is not None:
+            self.updater.refresh()
         self.picker.reset_scan()
         preview = live and self.engine.view_only
         self.update_brand()
@@ -633,6 +635,8 @@ class Window(QWidget):
     def transfer_pc(self, action):
         if not self.engine.running or self.transferring or not self.flush_pc():
             return
+        from iphonedesk.device.clipboard import pc_content
+
         try:
             payload = pc_content(QGuiApplication.clipboard().mimeData())
         except ValueError as e:
@@ -804,6 +808,8 @@ class Window(QWidget):
         receiver = self.engine.receiver
         if receiver is None or receiver.latest != item.started:
             return
+        from iphonedesk.device import clipboard as phone_clipboard
+
         try:
             phone_clipboard.publish(item, int(self.winId()))
         except phone_clipboard.winclip.error:

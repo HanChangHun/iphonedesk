@@ -35,7 +35,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(wireless, "usb_devices", return_value={PRIVATE: PRIVATE}))
         self.enterContext(patch.object(wireless, "wifi_listing", return_value=(set(), {}, {})))
         self.enterContext(patch.object(wireless, "allowed_phones", return_value=None))
-        tunnel = self.enterContext(patch.object(wireless, "UserspaceRsdTunnel"))
+        tunnel = self.enterContext(patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel"))
         save = self.enterContext(patch.object(wireless, "remember"))
         for error, code in [
             (TimeoutError(PRIVATE), Code.TIMEOUT),
@@ -156,7 +156,7 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(connection.ConnectionAttempt, "run", retry),
-            patch("iphonedesk.engine.RETRY_DELAYS", (0,)),
+            patch("iphonedesk.recovery.RETRY_DELAYS", (0,)),
         ):
             await e._run_session(e.generation)
         self.submit.assert_not_called()

@@ -56,6 +56,7 @@
 !/app/iphonedesk/device/pairing.py
 !/app/iphonedesk/device/picture.py
 !/app/iphonedesk/device/probe.py
+!/app/iphonedesk/device/profile.py
 !/app/iphonedesk/device/wifi_address.py
 !/app/iphonedesk/device/wireless.py
 

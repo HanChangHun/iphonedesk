@@ -83,7 +83,7 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.confirm.side_effect = review
         with (
             patch.object(wireless, "create_using_usbmux") as usb,
-            patch.object(wireless, "UserspaceRsdTunnel") as tunnel,
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel") as tunnel,
             patch.object(wireless, "save_address") as address,
         ):
             self.assertEqual(await self.register(), (DIGEST, "Example Phone"))
@@ -674,7 +674,7 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
         self.stream = self.enterContext(patch.object(self.engine, "stream"))
         self.select = self.enterContext(patch.object(wireless, "selected_phone", return_value=SERIAL))
         self.enterContext(patch.object(wireless, "addresses", self.addresses))
-        self.connect = self.enterContext(patch.object(wireless, "UserspaceRsdTunnel"))
+        self.connect = self.enterContext(patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel"))
         self.first, self.second = AsyncMock(), AsyncMock()
         self.connect.side_effect = [self.first, self.second]
         self.missing = self.first.aopen.return_value
@@ -1005,7 +1005,7 @@ class PairingWindowTests(WindowTestCase):
         self.enterContext(patch.object(wireless, "discover", discover))
         self.enterContext(patch.object(pairing, "_receive", receive))
         share = self.enterContext(patch.object(engine, "stream"))
-        tunnel = self.enterContext(patch.object(wireless, "UserspaceRsdTunnel"))
+        tunnel = self.enterContext(patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel"))
         engine.thread.start()
         try:
             wait_until(lambda: scans and not picker.scanning)

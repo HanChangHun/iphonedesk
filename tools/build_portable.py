@@ -198,7 +198,7 @@ def build(output, wheel_dir):
         shutil.copyfile(site / "pywin32_system32" / dll, runtime / dll)
     notice = (
         f"iPhone Desk {VERSION} | GPL-3.0-or-later | Portable edition for Windows x64\n"
-        "Check for updates in the app menu. Install the Windows edition for automatic updates.\n"
+        "Check for updates in the app menu. The installed edition offers automatic checks and in-app installation.\n"
         f"CPython {sys.version.split()[0]} | runtime/LICENSE.txt\n"
         "Third-party package metadata and license files are under runtime/Lib/site-packages.\n"
         "The list below identifies upstream distributions. Some unused tools and examples are omitted.\n\n"

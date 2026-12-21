@@ -358,11 +358,22 @@ ENGLISH = {
     "새 버전이 있습니다. ‘GitHub에서 보기’를 누르세요.": "Update available. Choose View on GitHub.",
     "배포 페이지를 열 수 없습니다. 인터넷 연결을 확인하세요.": "Can’t open the release page. Check your connection.",
     "업데이트": "Updates",
-    "종료 시 설치 예정": "Installs on exit",
-    "자동 업데이트": "Automatic updates",
+    "업데이트 자동 확인": "Automatically check for updates",
+    "새 버전": "Update",
+    "설치 및 다시 시작": "Install & restart",
+    "다운로드 중…": "Downloading…",
+    "나중에": "Later",
+    "연결과 저장을 마친 뒤 다시 시도하세요.": "Finish connecting, sharing or saving before trying again.",
+    "앱을 다시 열고 업데이트를 확인하세요.": "Reopen iPhone Desk and check for updates.",
+    "새 버전이 있습니다. 연결을 마친 뒤 설치하세요.": "Update available. Install after ending your session.",
+    "다운로드 또는 검증에 실패했습니다. 업데이트를 다시 확인하세요.": (
+        "Couldn’t download or verify the update. Check again."
+    ),
+    "설치 프로그램을 시작하지 못했습니다. 업데이트를 다시 확인하세요.": (
+        "Couldn’t start the installer. Check for updates again."
+    ),
     "지금 확인": "Check now",
     "확인 중…": "Checking…",
-    "앱을 닫으면 업데이트합니다.": "The update will install when you close the app.",
     "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요.": "Update check failed. Try again later.",
     "서명이 만료됐습니다. 공식 GitHub에서 새 버전을 확인하세요.": (
         "Update signature expired. Check the official GitHub releases."

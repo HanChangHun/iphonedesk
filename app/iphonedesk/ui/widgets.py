@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from iphonedesk.device import wifi_address
 from iphonedesk.ui.style import FG, icon
 
 
@@ -265,6 +264,7 @@ class DeskDialog(QDialog):
             cancel.setDefault(True)
             cancel.setFocus()
         else:
+            from iphonedesk.device import wifi_address
 
             def update_action(value):
                 # Clearing requires an explicit click. Enter must never erase the preference.

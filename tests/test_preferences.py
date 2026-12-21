@@ -31,7 +31,8 @@ class PreferenceTests(WindowTestCase):
         self.enterContext(patch.object(updates.QTimer, "singleShot"))
         self.open_window((322, 442))
         self.settings.value.side_effect = lambda name, default=None, **_: default
-        self.auto = self.enterContext(patch.object(updates, "check", return_value=""))
+        self.auto = self.enterContext(patch.object(updates, "offer", return_value="1.3.0"))
+        self.download = self.enterContext(patch.object(updates, "check", return_value="1.3.0"))
         self.lookup = self.enterContext(patch.object(updates, "available", return_value="1.2.0"))
         self.launch = self.enterContext(patch.object(updates, "launch"))
         self.browser = self.enterContext(patch.object(updates.QDesktopServices, "openUrl", return_value=True))
@@ -52,7 +53,7 @@ class PreferenceTests(WindowTestCase):
     def test_start_with_windows_defaults_off_and_targets_stable_launcher(self):
         self.controller()
         top, options = self.actions()
-        self.assertTrue(options["자동 업데이트"].isChecked())
+        self.assertTrue(options["업데이트 자동 확인"].isChecked())
         self.assertIn("지금 확인", options)
         self.assertFalse(top["Windows 로그인 시 실행"].isChecked())
         self.assertFalse(self.link.exists())
@@ -114,7 +115,7 @@ class PreferenceTests(WindowTestCase):
         self.lookup.assert_not_called()
         top, options = self.actions()
         self.assertNotIn("Windows 로그인 시 실행", top)
-        self.assertNotIn("자동 업데이트", options)
+        self.assertNotIn("업데이트 자동 확인", options)
         self.assertIn("지금 확인", options)
         self.assertIn("GitHub에서 보기", options)
         self.assertTrue(any("포터블" in name for name in options))
@@ -137,10 +138,11 @@ class PreferenceTests(WindowTestCase):
             self.browser.call_args.args[0].toString(),
             "https://github.com/HanChangHun/iphonedesk/releases/tag/v1.2.0",
         )
-        u.apply_on_exit()
+        u.install()
+        self.download.assert_not_called()
         self.auto.assert_not_called()
         self.launch.assert_not_called()
-        self.assertFalse(u.ready or u.requested)
+        self.assertIsNone(u.banner)
         self.assertNotIn("updates/last", [c.args[0] for c in self.settings.setValue.call_args_list])
 
     def test_portable_handles_no_new_version_and_failure(self):
@@ -179,16 +181,99 @@ class PreferenceTests(WindowTestCase):
             get.assert_called_once_with(updates.LIST, 512 * 1024)
             stage.assert_not_called()
 
-    def test_installed_check_still_verifies_stages_and_applies_on_exit(self):
+    def test_manual_check_only_offers_and_normal_close_never_installs(self):
         u = self.controller()
-        self.auto.return_value = "1.2.0"
+        u.toggle(False)
         with patch.object(updates.threading, "Thread") as thread:
             self.actions()[1]["지금 확인"].trigger()
             thread.call_args.kwargs["target"]()
         self.app.processEvents()
         self.auto.assert_called_once_with()
         self.lookup.assert_not_called()
-        self.assertTrue(u.requested)
-        self.assertIn("종료 시 설치 예정", self.actions()[1])
-        u.apply_on_exit()
-        self.launch.assert_called_once()
+        self.assertTrue(u.banner.isVisible())
+        self.assertIn("v1.3.0", u.banner.version.text())
+        self.assertEqual(u.banner.install.text(), "설치 및 다시 시작")
+        self.assertIn("설치 및 다시 시작  v1.3.0", self.actions()[1])
+        self.window.wts = False
+        self.window.close()
+        self.assertTrue(self.window.closing)
+        u.install()
+        self.download.assert_not_called()
+        self.launch.assert_not_called()
+
+    def test_automatic_offer_dismiss_and_menu_install(self):
+        u = self.controller()
+        with patch.object(updates.threading, "Thread") as thread:
+            u.due()
+            thread.call_args.kwargs["target"]()
+        self.app.processEvents()
+        self.download.assert_not_called()
+        self.assertTrue(u.banner.isVisible())
+        self.window.set_language("en")
+        self.app.processEvents()
+        self.assertEqual(u.banner.install.text(), "Install && restart")
+        self.assertLessEqual(u.banner.install.geometry().right(), u.banner.dismiss.geometry().left())
+        self.assertLessEqual(u.banner.dismiss.geometry().right(), self.window.width())
+        u.banner.dismiss.click()
+        self.assertTrue(u.banner.isHidden())
+        self.window.set_language("ko")
+        with patch.object(updates.threading, "Thread") as thread, patch.object(self.window, "close") as close:
+            self.actions()[1]["설치 및 다시 시작  v1.3.0"].trigger()
+            self.assertTrue(u.installing and u.busy)
+            self.assertFalse(u.banner.install.isEnabled())
+            self.assertFalse(self.actions()[1]["다운로드 중…  v1.3.0"].isEnabled())
+            u.install()
+            thread.assert_called_once()
+            close.assert_not_called()
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.download.assert_called_once_with(expected="1.3.0")
+            self.launch.assert_called_once_with(updates.VERSION, updates.CACHE, updates.INSTALL, "1.3.0")
+            close.assert_called_once()
+
+    def test_active_session_or_pending_export_prevents_restart(self):
+        u = self.controller()
+        u.complete("1.3.0", True, False, 0)
+        self.engine.enabled = self.engine.running = True
+        self.window.status("live", "Wi-Fi")
+        self.assertTrue(u.banner.isHidden())
+        with patch.object(updates.threading, "Thread") as thread:
+            u.install()
+            self.engine.enabled = self.engine.running = False
+            self.window.status("pause", "")
+            self.assertTrue(u.banner.isVisible())
+            with patch.object(self.engine.saves, "pending", return_value=True):
+                u.install()
+            thread.assert_not_called()
+            u.banner.install.click()
+            self.engine.generation += 1
+            thread.call_args.kwargs["target"]()
+        self.app.processEvents()
+        self.launch.assert_not_called()
+        self.assertFalse(self.window.closing)
+
+    def test_download_after_close_never_restarts(self):
+        u = self.controller()
+        u.complete("1.3.0", True, False, 0)
+        with patch.object(updates.threading, "Thread") as thread:
+            u.banner.install.click()
+            self.window.closing = True
+            thread.call_args.kwargs["target"]()
+        self.app.processEvents()
+        self.launch.assert_not_called()
+
+    def test_failed_install_keeps_window_open_and_allows_retry(self):
+        u = self.controller()
+        u.complete("1.3.0", True, False, 0)
+        self.download.side_effect = [ValueError(), "1.3.0", "1.3.0"]
+        self.launch.side_effect = [OSError(), True]
+        with patch.object(updates.threading, "Thread") as thread, patch.object(self.window, "close") as close:
+            for message in ("검증", "설치 프로그램", None):
+                u.banner.install.click()
+                thread.call_args.kwargs["target"]()
+                self.app.processEvents()
+                if message:
+                    close.assert_not_called()
+                    self.assertIn(message, self.window.message.text())
+                    self.assertTrue(u.banner.install.isEnabled())
+            close.assert_called_once()

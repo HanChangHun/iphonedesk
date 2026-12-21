@@ -1,25 +1,16 @@
 """Consent for media belongs to one live generation and one uninterrupted visible app."""
 
 import asyncio
-from dataclasses import dataclass
 
 from pymobiledevice3.remote.core_device.screen_capture_service import ScreenCaptureService
 
-from iphonedesk.media import audio
+from iphonedesk.media import State, audio
 from iphonedesk.media.capture import BUSY, PNG_FAILED, PNG_SAVED, Capture
 from iphonedesk.media.diagnostics import Meter, clock_ms
 from iphonedesk.media.movie import Sample, save_png
 
 UNAVAILABLE = "잠금을 풀고 새 화면이 보이면 다시 시도하세요."
 STOPPED = "녹화와 오디오를 멈추고 미저장 기록을 지웠습니다."
-
-
-@dataclass(frozen=True, slots=True)
-class State:
-    recording: bool = False
-    buffering: bool = False
-    sound: str = "off"
-    frozen: bool = False
 
 
 async def native_png(rsd, valid):

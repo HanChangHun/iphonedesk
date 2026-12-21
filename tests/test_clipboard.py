@@ -510,7 +510,7 @@ class PreferenceTests(WindowTestCase):
         device = wireless.Phone(self.a, "Test", wifi=True, ip="192.0.2.5")
         offline = wireless.Phone(self.a, "Test", wifi=True)
         with (
-            patch("iphonedesk.engine.Mirror", return_value=mirror),
+            patch("iphonedesk.device.link.Mirror", return_value=mirror),
             patch.object(desk_picker, "REDISCOVERY_MS", (20, 40)),
             patch.object(
                 wireless,

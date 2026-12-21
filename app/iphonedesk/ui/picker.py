@@ -13,8 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from iphonedesk.device import pairing, wifi_address, wireless
-from iphonedesk.device.link import NotReady
+from iphonedesk.device import profile
 from iphonedesk.diagnostics import Code
 from iphonedesk.engine import READY, STOP_UNCONFIRMED
 from iphonedesk.ui.style import icon
@@ -47,6 +46,7 @@ class PhonePicker(QWidget):
         self.engine = win.engine
         self.preferred = "wifi"
         self.chosen = None
+        self.preparing = False
         self.scanning = False
         self.keep_selection = False
         self.retry_timer = QTimer(self)
@@ -228,11 +228,17 @@ class PhonePicker(QWidget):
         self.retry_timer.stop()
         self.scan_delay.stop()
 
+    def prepare_search(self):
+        """Show progress while the worker loads the iOS stack and checks pending registrations."""
+        self.preparing = self.scanning = True
+        self.show_hint("iPhone을 찾고 있습니다…")
+        self.connection_choices()
+
     def reset_scan(self):
         self.stop_timers()
         self.retry_count = 0
         self.refresh_on_complete = False
-        self.scanning = self.keep_selection = False
+        self.preparing = self.scanning = self.keep_selection = False
 
     def present(self, state, message):
         self.clear_pairing()
@@ -303,7 +309,7 @@ class PhonePicker(QWidget):
             self.scan_phones()
 
     def cache_name(self, digest, name):
-        name = wireless.display_name(name)
+        name = profile.display_name(name)
         if digest and name and self.win.settings.value("phones/" + digest) != name:
             self.win.settings.setValue("phones/" + digest, name)
             self.win.settings.sync()
@@ -340,13 +346,13 @@ class PhonePicker(QWidget):
     def picker_hint(self, hint=""):
         phone = self.selected_phone()
         pending = self.pending_notice()
-        if self.notice in (pairing.INTERRUPTED, pairing.RECOVERY_FAILED):
+        if self.notice in (profile.INTERRUPTED, profile.RECOVERY_FAILED):
             self.show_hint(self.notice, pending)
         elif phone and phone.allowed and not phone.available:
             # A pending close is a separate, historical fact. Only current
             # reachability determines which connection buttons are available.
             notice = self.notice if self.engine.transport == "address" else ""
-            self.show_hint(notice or phone.wifi_issue or hint or wireless.OFFLINE, pending)
+            self.show_hint(notice or phone.wifi_issue or hint or profile.OFFLINE, pending)
         elif not phone and hint and pending:
             self.show_hint(hint, pending)
         else:
@@ -376,7 +382,7 @@ class PhonePicker(QWidget):
         self.scanning = self.keep_selection = partial
         previous = self.chosen
         names = [
-            p.name or wireless.display_name(self.win.settings.value("phones/" + p.digest)) or "iPhone"
+            p.name or profile.display_name(self.win.settings.value("phones/" + p.digest)) or "iPhone"
             for p in phones
         ]
         pick = self.phones.populate(phones, names, previous, self.win.ui)
@@ -417,13 +423,13 @@ class PhonePicker(QWidget):
         allowed = not phone or phone.allowed
         can_usb = bool(phone and phone.usb)
         can_wifi = bool(phone and phone.ip)
-        registered = phone.wifi if phone else wireless.registered()
+        registered = phone.wifi if phone else profile.registered()
         ui = self.win.ui
         first = idle and not self.phones.count() and not registered and not self.unfinished
         suggest_usb = first and (
-            self.hint_source == pairing.NO_LAN
-            or self.hint_source in wireless.USB_HINTS.values()
-            and self.hint_source != wireless.USB_HINTS[Code.USB_SERVICE]
+            self.hint_source == profile.NO_LAN
+            or self.hint_source in profile.USB_HINTS.values()
+            and self.hint_source != profile.USB_HINTS[Code.USB_SERVICE]
         )
         self.title.setText(ui("첫 연결 준비" if first else "iPhone 선택") if idle else "iPhone Desk")
         if self.pair_step:
@@ -435,7 +441,7 @@ class PhonePicker(QWidget):
             READY,
             "iPhone을 찾고 있습니다…",
             "iPhone의 잠금을 풀고 USB로 연결해 주세요.",
-            wireless.USB_HINTS[Code.USB_SERVICE],
+            profile.USB_HINTS[Code.USB_SERVICE],
         ):
             self.description.hide()
         self.find_btn.setVisible(first)
@@ -443,6 +449,7 @@ class PhonePicker(QWidget):
         self.find_btn.setToolTip(ui("기기 새로고침  ·  F5"))
         self.find_btn.setEnabled(first and not self.scanning)
         self.pair_btn.setVisible(first)
+        self.pair_btn.setEnabled(not self.preparing)
         self.pair_btn.setText(ui("무선 등록"))
         self.approve_pair.setVisible(self.pair_step == "review")
         self.approve_pair.setText(ui("등록"))
@@ -515,16 +522,20 @@ class PhonePicker(QWidget):
 
     def start_pairing(self):
         win = self.win
+        if self.preparing:
+            return
         if win.state != "pause" or self.confirming or win.closing or win.isMinimized() or self.engine.enabled:
             return
         if not win.require_session_monitor():
             return
+        from iphonedesk.device import pairing
+
         try:
             sources = pairing.sources()
         except OSError:
             sources = []
         if not sources:
-            self.show_hint(pairing.NO_LAN)
+            self.show_hint(profile.NO_LAN)
             self.connection_choices()
             return
         steps = [
@@ -640,9 +651,11 @@ class PhonePicker(QWidget):
         if mode != "forget":
             self.win.toggle(mode)
             return
+        from iphonedesk.device import wireless
+
         try:
             wireless.forget_wifi(phone.digest)
-        except NotReady as exc:
+        except profile.NotReady as exc:
             self.show_hint(str(exc))
             return
         self.win.settings.remove("phones/" + phone.digest)
@@ -666,6 +679,8 @@ class PhonePicker(QWidget):
             or not phone.wifi
         ):
             return
+        from iphonedesk.device import wifi_address
+
         saved = wifi_address.read(phone.digest)
         paragraphs = [
             "iPhone 설정 → Wi-Fi → ⓘ에서 IPv4 주소를 확인하세요.",
@@ -751,10 +766,12 @@ class PhonePicker(QWidget):
         phone = self.selected_phone()
         manage = menu.addMenu(ui("Wi-Fi 관리"))
         if phone and phone.allowed and phone.wifi:
+            from iphonedesk.device import wifi_address
+
             if not phone.needs_pairing or wifi_address.read(phone.digest):
                 manage.addAction(ui("IP 주소로 찾기…"), self.edit_address)
             if phone.usb:
                 manage.addAction(ui("USB로 Wi-Fi 다시 등록"), self.register_wifi)
             manage.addAction(ui("Wi-Fi 목록에서 빼기"), self.forget_wifi)
             manage.addSeparator()
-        manage.addAction(ui("케이블 없이 등록…"), self.start_pairing)
+        manage.addAction(ui("케이블 없이 등록…"), self.start_pairing).setEnabled(not self.preparing)

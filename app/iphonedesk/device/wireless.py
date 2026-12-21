@@ -24,9 +24,8 @@ from pymobiledevice3.remote.tunnel_service import (
     PEER_ALT_IRK_KEY,
     RemotePairingLockdownService,
 )
-from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
 
-from iphonedesk.device import wifi_address
+from iphonedesk.device import profile, wifi_address
 from iphonedesk.device.link import (
     TARGET,
     DisplayService,
@@ -46,35 +45,19 @@ from iphonedesk.device.link import (
     verify_usb,
     write_hashes,
 )
+from iphonedesk.device.profile import OFFLINE, USB_HINTS, WIFI_TARGET, display_name
 from iphonedesk.diagnostics import Code, Scan
-from support import STATE
 
-WIFI_TARGET = STATE / "wifi.sha256"
 SETUP_REQUIRED = "Wi-Fi 관리에서 등록하거나 USB를 연결하세요."
 IMAGE_FAILED = "개발자 이미지를 받으려면 인터넷을 확인하거나 USB로 연결하세요."
 NO_ROUTE = "iPhone 잠금을 풀고 같은 네트워크에 연결하세요."
-OFFLINE = "잠금을 풀고 PC와 같은 네트워크에 연결하세요. IP로 찾으려면 ⋯ → Wi-Fi 관리를 여세요."
 PAIRING_MISSING = "무선 등록을 확인할 수 없습니다. USB로 다시 등록하세요."
 LAN_REQUIRED = "PC를 iPhone과 같은 공유기에 연결하세요."
 WIFI_SCAN_LIMIT = 5.25
-USB_HINTS = {
-    Code.TRUST: "본인 PC라면 iPhone에서 ‘신뢰’를 누르고 F5로 다시 찾으세요.",
-    Code.LOCKED: "iPhone 잠금을 풀고 다시 시도하세요.",
-    Code.PAIRING: "USB 페어링 오류입니다. Apple 기기 앱에서 연결을 확인하세요.",
-    Code.IDENTITY: "USB 기기가 바뀌었습니다. 다시 연결하고 새로고침하세요.",
-    Code.DEVICE_TYPE: "USB에 연결한 기기가 iPhone인지 확인해 주세요.",
-    Code.TIMEOUT: "USB 응답이 늦습니다. 잠금을 풀고 다시 찾으세요.",
-    Code.USB_READ: "USB 정보를 읽지 못했습니다. Apple 기기 앱을 확인하세요.",
-    Code.USB_SERVICE: "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요.",
-}
 
 
 def registered():
-    """The library owns the pairing record. A saved address never grants access."""
-    try:
-        return WIFI_TARGET.is_file() and bool(read_hashes(WIFI_TARGET, wifi=True))
-    except NotReady:
-        return False
+    return profile.registered(WIFI_TARGET)
 
 
 def forget_wifi(target):
@@ -157,14 +140,6 @@ def update_saved_address(serial, host, *, check=standalone):
         with contextlib.suppress(NotReady, OSError, ValueError):
             if wifi_address.local_source(host, lan_interfaces()):
                 save_address(digest, host, check=check)
-
-
-def display_name(value):
-    """Device names are labels only. Keep one line and strip direction overrides."""
-    if not isinstance(value, str):
-        return ""
-    clean = "".join(ch for ch in value if ch.isprintable() or ch.isspace())
-    return " ".join(clean.split())[:100]
 
 
 @dataclass(frozen=True, repr=False)
@@ -485,6 +460,8 @@ async def discover(on_usb=None):
 
 @contextlib.asynccontextmanager
 async def _verified_tunnel(serial, check):
+    from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
+
     async with contextlib.aclosing(addresses(serial)) as candidates:
         async for address in candidates:
             check()

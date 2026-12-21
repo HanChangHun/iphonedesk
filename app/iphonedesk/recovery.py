@@ -12,8 +12,6 @@ from iphonedesk.media.session import native_png
 RETRY_DELAYS = (1, 2, 4, 8, 12)
 RETRYING = "같은 iPhone에 재연결 중…"
 DISCONNECTED = "iPhone 연결이 끊겼습니다."
-MEDIA_WAIT = "영상 대기 중 · 입력 일시 중지"
-STILL_VIEW = "대체 화면 · 입력 일시 중지"
 
 
 def next_attempt(engine, error):

@@ -4,7 +4,7 @@ import asyncio
 import time
 from collections import deque
 
-from iphonedesk.device.link import SIDE_BUTTONS, TRANSPORT_ERRORS, LinkLost, NotReady
+from iphonedesk.device.profile import NotReady
 
 MAX_PENDING = 64
 TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
@@ -195,6 +195,8 @@ class InputQueue:
             await m.touch(m.point, False)
 
     async def _send(self, action, args, stamp, late):
+        from iphonedesk.device.link import SIDE_BUTTONS
+
         m = self.mirror
         if action in ("down", "move", "up", "release"):
             await self._touch(action, args, stamp, late)
@@ -224,6 +226,8 @@ class InputQueue:
             self.result(action, True, message)
 
     async def _recover(self, action, exc):
+        from iphonedesk.device.link import TRANSPORT_ERRORS, LinkLost
+
         if not self.active():
             return
         if action in TRANSFER_ACTIONS:

@@ -180,7 +180,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "matching_records", return_value={PHONE: "sample"}),
             patch.object(wireless, "record_key", return_value=KEY),
             patch.object(wifi_address, "resolve", return_value=None) as direct,
-            patch.object(wireless, "UserspaceRsdTunnel") as tunnel,
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel") as tunnel,
             patch.object(wireless, "remember") as remember,
         ):
             phones, hint, _ = await wireless.discover()
@@ -334,7 +334,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "registered_phones", return_value={PHONE}),
             patch.object(wireless, "selected_phone", return_value="sample"),
             patch.object(wireless, "addresses", candidates),
-            patch.object(wireless, "UserspaceRsdTunnel") as make,
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel") as make,
             patch.object(wifi_address, "local_source", return_value=PC),
         ):
             conn = AsyncMock()
@@ -362,7 +362,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "record_key", return_value=KEY),
             patch.object(wifi_address, "local_source", return_value=None) as route,
             patch.object(wifi_address, "resolve", return_value=None) as direct,
-            patch.object(wireless, "UserspaceRsdTunnel") as tunnel,
+            patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel") as tunnel,
         ):
             for value in ("example.com", "127.0.0.1", NEW):
                 with self.assertRaises(NotReady):
