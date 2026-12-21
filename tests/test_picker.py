@@ -22,6 +22,27 @@ from iphonedesk.ui.window import Window
 from tests.fixtures import InputWindowTestCase, WindowTestCase, video_frame
 
 
+class SidebarPreferenceTests(WindowTestCase):
+    def test_saved_hidden_sidebar_can_be_reopened_before_connecting(self):
+        self.settings.value.side_effect = lambda name, default=None, **_: (
+            True if name == "sidebarHidden" else default
+        )
+        self.open_window()
+        w = self.window
+        self.assertTrue(w.sidebar.isHidden() and w.show_sidebar_btn.isVisible())
+        self.assertEqual(w.picker.width(), w.width())
+        self.assertFalse(w.home_btn.isVisible())
+        self.assertEqual(w.show_sidebar_btn.accessibleName(), "사이드바 열기")
+        w.set_language("en")
+        self.assertEqual(w.show_sidebar_btn.toolTip(), "Show sidebar")
+        QTest.mouseClick(w.show_sidebar_btn, LEFT)
+        self.app.processEvents()
+        self.assertTrue(w.sidebar.isVisible() and w.bottom.isHidden())
+        self.assertEqual(w.hide_sidebar_btn.accessibleName(), "Hide sidebar")
+        self.settings.setValue.assert_called_with("sidebarHidden", False)
+        self.assertFalse(self.engine.enabled)
+
+
 class FirstWindowTests(WindowTestCase):
     def setUp(self):
         super().setUp()
@@ -71,6 +92,41 @@ class FirstWindowTests(WindowTestCase):
 
 
 class PickerTests(InputWindowTestCase):
+    def test_hidden_sidebar_survives_connecting_and_stopping_in_both_modes(self):
+        w, e = self.window, self.engine
+        w.resize(322, 442)
+        w.hide_sidebar_btn.click()
+        for preview in (False, True):
+            with self.subTest(view_only=preview):
+                w.picker.view_check.setChecked(preview)
+                self.app.processEvents()
+                area = w.picker.geometry()
+                self.assertEqual(area.width(), w.width())
+                self.assertTrue(w.show_sidebar_btn.isVisible())
+                self.assertFalse(w.home_btn.isVisible())
+                e.change(True, "usb", "phone", view_only=preview)
+                w.status("loading", "USB")
+                self.app.processEvents()
+                self.assertEqual(w.picker.geometry(), area)
+                self.assertTrue(w.show_sidebar_btn.isVisible())
+                e.running = True
+                w.status("live", "USB")
+                self.app.processEvents()
+                self.assertEqual(w.view.geometry(), area)
+                self.assertEqual(w.home_btn.isVisible(), not preview)
+                self.assertTrue(w.sidebar.isHidden() and w.show_sidebar_btn.isVisible())
+                QTest.mouseClick(w.show_sidebar_btn, LEFT)
+                self.assertTrue(w.capture_btn.isVisible() and w.stop_btn.isVisible())
+                self.assertEqual(w.lock_btn.isVisible(), not preview)
+                w.hide_sidebar_btn.click()
+                w.deactivate()
+                w.status("pause", engine.READY)
+                self.app.processEvents()
+                self.assertEqual(w.picker.geometry(), area)
+                self.assertTrue(w.sidebar.isHidden() and w.show_sidebar_btn.isVisible())
+                self.assertFalse(w.home_btn.isVisible())
+        self.assertFalse(self.events)
+
     def test_picker_reserves_the_sidebar_and_video_area_throughout_a_share(self):
         w, e = self.window, self.engine
         for width, height in ((522, 898), (322, 442)):

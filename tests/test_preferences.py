@@ -239,7 +239,7 @@ class PreferenceTests(WindowTestCase):
         self.assertTrue(u.banner.isVisible())
         self.download.assert_not_called()
 
-    def test_setup_steps_fit_with_an_update_banner_and_the_empty_sidebar(self):
+    def test_setup_steps_fit_with_an_update_banner_and_either_sidebar_setting(self):
         from iphonedesk.device import wireless
         from iphonedesk.diagnostics import Code
 
@@ -248,12 +248,15 @@ class PreferenceTests(WindowTestCase):
         u.complete("1.3.0", True, False, 0)
         w.set_language("en")
         w.picker.show_phones(0, [], wireless.USB_HINTS[Code.TRUST])
-        self.app.processEvents()
-        self.assertTrue(u.banner.isVisible() and w.sidebar.isVisible())
-        self.assertTrue(w.picker.intro.isVisible())
-        for label in (*w.picker.intro.steps, w.picker.intro.usb_help, w.picker.description):
-            self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
-        self.assertTrue(w.rect().contains(w.picker.find_btn.mapTo(w, w.picker.find_btn.rect().bottomRight())))
+        for hidden in (False, True, False):
+            self.app.processEvents()
+            self.assertTrue(u.banner.isVisible() and w.picker.intro.isVisible())
+            self.assertEqual(w.sidebar.isHidden(), hidden)
+            for label in (*w.picker.intro.steps, w.picker.intro.usb_help, w.picker.description):
+                self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+            button = w.picker.find_btn
+            self.assertTrue(w.picker.rect().contains(button.mapTo(w.picker, button.rect().bottomRight())))
+            w.toggle_sidebar()
 
     def test_automatic_offer_dismiss_and_menu_install_quits_instead_of_hiding_to_tray(self):
         u = self.controller()

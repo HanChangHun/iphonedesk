@@ -138,6 +138,11 @@ class PhonePicker(QWidget):
         # Keep room for the heading and both connection choices beside the sidebar.
         margin = min(18, max(6, (self.width() - 258) // 2))
         self.layout().setContentsMargins(margin, 8, margin, 8)
+        # Wrapped setup steps can share a short window with the update banner and bottom bar.
+        compact = self.height() < 340
+        padding = 8 if compact else 14
+        self.intro.layout().setContentsMargins(14, padding, 14, padding)
+        self.intro.layout().setSpacing(6 if compact else 12)
 
     def _picker_heading(self):
         heading = QHBoxLayout()

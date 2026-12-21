@@ -1,8 +1,8 @@
-# iPhone Desk 1.4.2 review
+# iPhone Desk 1.4.3 review
 
 [한국어](REVIEW.ko.md)
 
-Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.2)
+Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.3)
 
 ## Start
 
@@ -12,9 +12,9 @@ Use these checks on Windows 11 x64. Finish any work in another copy of iPhone De
 - Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 
-All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.4.2/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.4.3/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
 
-## Startup and updates in v1.4.2
+## Startup and updates in v1.4.3
 
 - Launch the app with no phone attached. Check that the picker opens while the app searches. Try opening the menu and closing the window before the search finishes. Reopen the app and check that discovery completes.
 
@@ -35,7 +35,8 @@ Use a screen without private information. None of these checks need a password, 
 | Address change | Reopen **Find by IP address…** and click **Cancel**. | The address stays saved for this phone alone. Clearing the field and choosing **Delete address** removes it and keeps automatic discovery on. |
 | Device | Verify the name and connection type. | Only the selected iPhone connects. |
 | Language | Choose **⋯ → Language / 언어**. Try both languages, then reopen the app. | The choice persists. Sidebar tooltips and the tray menu follow the language. Windows default selects Korean on Korean Windows and English elsewhere. Your input language stays the same. |
-| Sidebar | Select a phone, connect and stop sharing. | The window and sidebar stay the same size and in the same place. Sidebar buttons appear only while sharing. |
+| Sidebar | Hide the sidebar using the button at its base in the picker. Connect, reopen it from the right end of the bottom bar and stop sharing. | The window keeps its size and position. Screenshot and Stop sharing appear only while sharing. |
+| Sidebar preference | Hide the sidebar, quit the app and reopen it. Connect in View only. | The sidebar stays hidden. Only Show sidebar appears in the bottom bar. |
 | View only | Check **View only** before connecting. Click a digit in Calculator and type another digit. | The title says **View only** and the number stays unchanged. The bottom controls, volume buttons and padlock are hidden. Screenshot and Stop sharing remain available. |
 | Control | Stop sharing, clear the checkbox and reconnect. Click `2 + 3 =` in Calculator. | The result is `5`. |
 | First tap after a pause | Clear Calculator, wait two seconds and click 7. Wait 30 seconds without touching the phone, then click 3. | The session stays open. On a healthy connection the display reads 7, then 73. |

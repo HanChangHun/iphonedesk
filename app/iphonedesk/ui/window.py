@@ -116,9 +116,11 @@ class Window(QWidget):
         if isinstance(saved, QByteArray) and self.restoreGeometry(saved):
             return
         available = QApplication.primaryScreen().availableGeometry()
-        # Start with the same footprint as a portrait share, including the sidebar.
+        # Start with the same footprint as a portrait share.
         height = min(1100, int(available.height() * 0.87))
-        width = max(364, int((height - 108) * 402 / 874) + 12) + self.sidebar.width()
+        width = max(364, int((height - 108) * 402 / 874) + 12)
+        if not self.sidebar.isHidden():
+            width += self.sidebar.width()
         self.resize(min(width, available.width()), height)
         self.move(
             max(available.left(), available.right() - self.width() - 44),
@@ -216,6 +218,7 @@ class Window(QWidget):
         self._build_sidebar()
         self._build_input_bar()
         self._build_controls()
+        self.sidebar.setHidden(self.settings.value("sidebarHidden", False, type=bool) is True)
         self.picker.view_check.toggled.connect(self.update_controls)
         self.message = QLabel(self)
         self.message.setObjectName("toast")
@@ -223,6 +226,7 @@ class Window(QWidget):
         self.message.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.message.hide()
+        self.picker.installEventFilter(self)
 
     def _build_title_bar(self):
         self.head = TitleBar(self)
@@ -268,7 +272,7 @@ class Window(QWidget):
         self.sidebar.setObjectName("sidebar")
         self.sidebar.setFixedWidth(52)
         tools = QVBoxLayout(self.sidebar)
-        tools.setContentsMargins(0, 10, 0, 10)
+        tools.setContentsMargins(0, 10, 0, 7)
         tools.setSpacing(8)
         self.capture_btn = button(
             "camera",
@@ -300,7 +304,18 @@ class Window(QWidget):
             b.setIconSize(QSize(22, 22))
             tools.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         tools.addStretch()
+        self.hide_sidebar_btn = button("hideSidebar", "사이드바 숨기기", self.toggle_sidebar, color=SUBTLE)
+        self.hide_sidebar_btn.setFixedSize(38, 38)
+        self.hide_sidebar_btn.setIconSize(QSize(22, 22))
+        tools.addWidget(self.hide_sidebar_btn, 0, Qt.AlignmentFlag.AlignHCenter)
         self.content.addWidget(self.sidebar, 0, 1, 2, 1)
+
+    def toggle_sidebar(self):
+        hidden = not self.sidebar.isHidden()
+        self.sidebar.setHidden(hidden)
+        self.update_controls()
+        self.settings.setValue("sidebarHidden", hidden)
+        self.settings.sync()
 
     def _build_input_bar(self):
         # A sibling of the video surface, deliberately outside the window layout.
@@ -338,10 +353,19 @@ class Window(QWidget):
         self.bottom = QWidget()
         self.bottom.setObjectName("bottom")
         self.bottom.setFixedHeight(52)
-        controls = QWidget()
-        controls.setMaximumWidth(516)
-        row(self.bottom).addWidget(controls)
-        bottom = row(controls, (8, 6, 8, 6), 0)
+        bar = row(self.bottom, gap=0)
+        # Keep the navigation buttons in place and the toggle at the same corner.
+        area = QWidget()
+        bar.addWidget(area, 1)
+        self.navigation = QWidget()
+        self.navigation.setMaximumWidth(516)
+        row(area).addWidget(self.navigation)
+        self.show_sidebar_btn = button("showSidebar", "사이드바 열기", self.toggle_sidebar, color=ACCENT)
+        self.show_sidebar_btn.setObjectName("showSidebar")
+        self.show_sidebar_btn.setFixedSize(self.sidebar.width(), self.bottom.height())
+        self.show_sidebar_btn.setIconSize(QSize(22, 22))
+        bar.addWidget(self.show_sidebar_btn)
+        bottom = row(self.navigation, (8, 6, 8, 6), 0)
         self.bell_btn = button("bell", "알림 센터  ·  Ctrl+↓", self.notifications, True)
         self.full_btn = button("full", "전체 화면  ·  F11", self.full, True)
         self.home_btn = button("home", "홈  ·  휠 클릭 / Ctrl+H", self.home, True, "#d6b9ff")
@@ -358,6 +382,8 @@ class Window(QWidget):
         self.content.addItem(self.navigation_space, 1, 0)
 
     def eventFilter(self, obj, event):
+        if obj is self.picker and event.type() == QEvent.Type.Resize and not self.message.isHidden():
+            self.position_toast()
         if obj is self.view and event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show):
             if not self.media_ui.badge.isHidden():
                 self.media_ui.position_badge()
@@ -480,7 +506,10 @@ class Window(QWidget):
         height = 0 if view_only else self.bottom.height()
         self.navigation_space.changeSize(0, height, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Maximum)
         self.content.invalidate()
-        self.bottom.setVisible(ready and not view_only)
+        navigate = ready and not view_only
+        self.navigation.setVisible(navigate)
+        self.show_sidebar_btn.setVisible(self.sidebar.isHidden())
+        self.bottom.setVisible(navigate or self.sidebar.isHidden())
 
     def _show_session(self, message, preview):
         target = self.engine.target

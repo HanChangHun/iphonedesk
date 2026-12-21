@@ -78,6 +78,8 @@ ENGLISH = {
     "화면 공유를 재개했습니다.": "Screen sharing resumed.",
     "녹화 및 스크린샷": "Recording and screenshots",
     "화면 캡처  ·  원본 크기 PNG 저장": "Screenshot  ·  Save full-resolution PNG",
+    "사이드바 숨기기": "Hide sidebar",
+    "사이드바 열기": "Show sidebar",
     "iPhone 음량 높이기": "Turn up iPhone volume",
     "iPhone 음량 낮추기": "Turn down iPhone volume",
     "원본 크기 PNG 저장": "Save full-resolution PNG",

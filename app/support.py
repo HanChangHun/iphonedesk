@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 ROOT = Path(__file__).resolve().parent
 
 # Both Windows builds and the isolated verifier share this explicit allowlist.

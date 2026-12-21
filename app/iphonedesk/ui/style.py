@@ -40,6 +40,11 @@ def icon(symbol, color=FG):
     elif symbol in ("expand", "collapse"):
         dy = 3 if symbol == "expand" else -3
         line((5, 12 - dy), (12, 12 + dy), (19, 12 - dy))
+    elif symbol in ("hideSidebar", "showSidebar"):
+        box(2, 3.5, 20, 17, 3)
+        line((15.5, 4), (15.5, 20))
+        dx = 1.6 if symbol == "hideSidebar" else -1.6
+        line((9 - dx, 8.8), (9 + dx, 12), (9 - dx, 15.2))
     elif symbol == "apps":
         box(7, 3, 10, 18, 2.4)
         line((3, 6), (3, 18))
@@ -174,6 +179,7 @@ QPushButton#close:pressed {background:#ac2541;}
 QPushButton#pin:checked {background:#51387a;}
 QWidget#sidebar {background:#1c1827;border-left:1px solid #393045;}
 QWidget#sidebar QPushButton {border-radius:11px;}
+QPushButton#showSidebar {margin:7px;border-radius:11px;}
 QPushButton#stopSharing {background:#40212f;}
 QPushButton#stopSharing:hover {background:#61283f;}
 QPushButton#stopSharing:pressed {background:#7c2f4b;}

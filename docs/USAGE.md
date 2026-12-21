@@ -69,7 +69,9 @@ Open **Clock → World Clock → +** in the Windows window. Click the city searc
 
 ## Mouse and keyboard
 
-The right sidebar is empty in the device picker. When sharing starts, the buttons appear in place and the window keeps its size.
+Click **Hide sidebar** at the bottom of the right sidebar. To bring it back, click **Show sidebar** at the right end of the bottom bar. This works in the device picker and in **View only** too. The app remembers your choice when you reopen it.
+
+When sharing starts, the screenshot and stop sharing buttons appear in the sidebar and the window keeps its size.
 
 From left to right, the bottom row has **Notification Center**, **Full screen**, **Home**, **App switcher**, and **Keyboard**. The bell opens and closes Notification Center. The keyboard opens the draft editor.
 

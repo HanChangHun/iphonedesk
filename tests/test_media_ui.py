@@ -63,6 +63,61 @@ class MediaMenuTests(InputWindowTestCase):
         self.assertTrue(w.composer.isHidden())
         self.assertEqual(self.events, [("lock",)])
 
+    def test_sidebar_toggles_in_place_without_moving_navigation_or_interrupting_input(self):
+        w = self.window
+        w.compose()
+        w.field.setText("작성 중")
+        buttons = (w.bell_btn, w.full_btn, w.home_btn, w.switch_btn, w.text_btn)
+
+        def center(button):
+            return button.mapTo(w, button.rect().center())
+
+        for width, height in ((322, 442), (446, 969), (1100, 520)):
+            with self.subTest(width=width):
+                w.resize(width, height)
+                self.app.processEvents()
+                window, video = w.geometry(), self.view.geometry()
+                positions = [center(b) for b in buttons]
+                corner = center(w.hide_sidebar_btn)
+                self.assertIs(w.childAt(corner), w.hide_sidebar_btn)
+                QTest.mouseClick(w.hide_sidebar_btn, LEFT)
+                self.app.processEvents()
+                self.assertTrue(w.sidebar.isHidden() and w.show_sidebar_btn.isVisible())
+                self.assertIs(w.childAt(corner), w.show_sidebar_btn)
+                self.assertEqual(w.geometry(), window)
+                self.assertEqual(self.view.width(), width)
+                self.assertEqual(self.view.height(), video.height())
+                self.assertEqual([center(b) for b in buttons], positions)
+                self.assertTrue(w.bottom.isAncestorOf(w.show_sidebar_btn))
+                self.assertTrue(self.view.geometry().contains(w.input_bar.geometry()))
+                self.assertEqual(w.field.text(), "작성 중")
+                self.settings.setValue.assert_called_with("sidebarHidden", True)
+                QTest.mouseClick(w.show_sidebar_btn, LEFT)
+                self.app.processEvents()
+                self.assertTrue(w.sidebar.isVisible() and w.show_sidebar_btn.isHidden())
+                self.assertEqual(self.view.geometry(), video)
+                self.settings.setValue.assert_called_with("sidebarHidden", False)
+        self.assertTrue(w.composer.isVisible() and self.engine.running)
+        self.assertFalse(self.events)
+        self.engine.media_request.assert_not_called()
+
+    def test_interruption_keeps_only_the_sidebar_opener_in_the_bottom_bar(self):
+        w = self.window
+        w.hide_sidebar_btn.click()
+        self.engine.paused = True
+        self.engine.video_changed.emit(self.gen, True)
+        self.assertTrue(w.show_sidebar_btn.isVisible())
+        self.assertFalse(w.home_btn.isVisible() or w.text_btn.isVisible())
+        QTest.mouseClick(w.show_sidebar_btn, LEFT)
+        self.assertTrue(w.stop_btn.isVisible() and w.stop_btn.isEnabled())
+        self.assertFalse(w.lock_btn.isEnabled() or w.capture_btn.isEnabled())
+        w.hide_sidebar_btn.click()
+        self.engine.paused = False
+        self.engine.video_changed.emit(self.gen, False)
+        self.assertTrue(w.show_sidebar_btn.isVisible() and w.home_btn.isVisible())
+        self.assertTrue(w.sidebar.isHidden())
+        self.assertFalse(self.events)
+
     def test_sidebar_in_view_only_and_during_video_interruption(self):
         w, e = self.window, self.engine
         e.paused = True
