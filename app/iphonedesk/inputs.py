@@ -84,22 +84,18 @@ class InputQueue:
             self.pending.append((action, args, stamp))
         self.available.set()
 
-    def discard(self, *, keep_commands=False):
+    def discard(self):
         self.queued_origin = None
-        for _ in range(len(self.pending)):
-            item = self.pending.popleft()
-            action, args, _stamp = item
+        while self.pending:
+            action, args, _stamp = self.pending.popleft()
             if action == "command":
-                if keep_commands:
-                    self.pending.append(item)
-                else:
-                    args[0].cancel()
+                args[0].cancel()
             elif action in TRANSFER_ACTIONS:
                 self.result(action, False, RESET_QUEUE)
 
-    def suspend(self, *, keep_commands=True):
+    def suspend(self):
         if self.active():
-            self.discard(keep_commands=keep_commands)
+            self.discard()
             # Release the last contact, even on an immediate restore.
             self.pending.appendleft(("release", (), 0.0))
             self.available.set()

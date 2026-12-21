@@ -10,7 +10,7 @@ from iphonedesk.device import wireless
 from iphonedesk.device.link import DisplayService, Mirror, NotReady, device_hash
 from iphonedesk.engine import Engine
 from iphonedesk.ui import window as desk
-from tests.fixtures import WindowTestCase, service_context, stop_task
+from tests.fixtures import WindowTestCase, service_context, stop_task, video_frame
 
 FIRST = device_hash("first")
 SECOND = device_hash("second")
@@ -376,6 +376,104 @@ class WindowSessionTests(WindowTestCase):
     def setUp(self):
         super().setUp()
         self.open_window()
+
+    def install_tray(self):
+        # Use the real Qt actions and signals without adding an icon to the user's desktop.
+        tray = desk.QSystemTrayIcon
+        available = self.enterContext(patch.object(tray, "isSystemTrayAvailable", return_value=True))
+        self.enterContext(patch.object(tray, "isVisible", return_value=True))
+        with patch.object(tray, "show") as show:
+            self.window.install_tray()
+            self.window.install_tray()
+            show.assert_called_once()
+        return available
+
+    def test_close_to_tray_stops_sharing_and_reopening_only_refreshes_devices(self):
+        self.install_tray()
+        win, engine = self.window, self.engine
+        engine.change(True, "usb", FIRST)
+        engine.running = True
+        win.status("live", "USB")
+        win.view.frame(video_frame())
+        previous = engine.generation
+        with patch.object(engine, "request_scan", return_value=True) as scan:
+            win.close_btn.click()
+            self.assertFalse(win.isVisible() or win.closing or engine.closing)
+            self.assertTrue(win.wts and engine.minimized)
+            self.assertFalse(engine.enabled or engine.running)
+            self.assertIsNone(win.view.history)
+            engine.status.emit(previous, "live", "USB")
+            engine.status.emit(engine.generation, "pause", "Stopped")
+            win.picker.rescan_after_change()
+            scan.assert_not_called()
+            reason = desk.QSystemTrayIcon.ActivationReason
+            win.tray.activated.emit(reason.Context)
+            self.assertFalse(win.isVisible())
+            win.tray.activated.emit(reason.Trigger)
+            self.app.processEvents()
+            scan.assert_called_once()
+        self.assertTrue(win.isVisible() and win.picker.isVisible())
+        self.assertFalse(engine.enabled or engine.minimized)
+        self.assertEqual(win.state, "pause")
+
+    def test_tray_menu_restores_a_minimized_window_and_quits_through_save_cleanup(self):
+        self.install_tray()
+        win = self.window
+        menu = win.tray.contextMenu()
+        self.assertEqual([a.text() for a in menu.actions() if not a.isSeparator()], ["열기", "종료"])
+        win.set_language("en")
+        self.assertEqual([a.text() for a in menu.actions() if not a.isSeparator()], ["Open", "Quit"])
+        self.assertEqual(win.close_btn.accessibleName(), "Hide in system tray")
+        win.showMinimized()
+        self.app.processEvents()
+        win.tray_open.trigger()
+        self.app.processEvents()
+        self.assertTrue(win.isVisible() and not win.isMinimized())
+        self.assertFalse(self.engine.minimized)
+        win.close()
+        with (
+            patch.object(win.tray, "hide") as hide,
+            patch.object(win.activity, "close") as cleanup,
+            patch.object(desk.QTimer, "singleShot") as later,
+        ):
+            win.tray_quit.trigger()
+            win.quit_app()
+            self.assertTrue(win.closing and self.engine.closing)
+            hide.assert_called_once()
+            cleanup.assert_called_once()
+            later.assert_any_call(12000, win.quit_when_saved)
+            win.restore_window()
+            self.assertFalse(win.isVisible())
+
+    def test_relaunch_message_restores_hidden_qt_window_without_reconnecting(self):
+        self.install_tray()
+        win = self.window
+        win.close()
+        event = desk.wintypes.MSG()
+        event.message = desk.taskbar.RESTORE_MESSAGE
+        self.assertTrue(event.message)
+        self.assertEqual(win.nativeEvent(b"windows_generic_MSG", desk.ctypes.addressof(event)), (True, 1))
+        self.assertTrue(win.isVisible() and win.picker.isVisible())
+        self.assertFalse(self.engine.minimized or self.engine.enabled)
+
+    def test_missing_tray_at_close_falls_back_to_quit(self):
+        self.install_tray().return_value = False
+        with patch.object(desk.QTimer, "singleShot") as later:
+            self.window.close()
+            self.assertTrue(self.window.closing and self.engine.closing)
+            later.assert_any_call(12000, self.window.quit_when_saved)
+
+    def test_windows_shutdown_bypasses_tray_and_accepts_close(self):
+        self.install_tray()
+        event = Mock()
+        with (
+            patch.object(self.app, "isSavingSession", return_value=True),
+            patch.object(desk.QTimer, "singleShot"),
+        ):
+            self.window.closeEvent(event)
+        self.assertTrue(self.window.closing and self.engine.closing)
+        event.accept.assert_called_once()
+        event.ignore.assert_not_called()
 
     def test_missing_lock_notifications_block_pairing_and_connections_until_retry(self):
         win = self.window

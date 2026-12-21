@@ -30,7 +30,7 @@ Invoke-Item -LiteralPath $demo
 
 ## Try the source app
 
-Close any running copy of iPhone Desk. Prepare the [development environment](DEVELOPMENT.md) and choose a private location outside the repository for the database.
+Quit any running copy of iPhone Desk. Prepare the [development environment](DEVELOPMENT.md) and choose a private location outside the repository for the database.
 
 ```powershell
 $db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-activity-trial.sqlite'
@@ -38,9 +38,9 @@ $db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-activity-trial.sqlite'
 ```
 
 1. Open **⋯ → Connection settings → Share usage statistics → Show details** to review the fields and destination. The trial uses `http://127.0.0.1` on a temporary port. Only time after **Agree** counts.
-2. Connect an iPhone and keep the video visible for just over five minutes. Close the app to see daily totals in PowerShell. Reconnecting that day produces no additional report.
-3. Closing the app stops the receiver and ends trial consent. Opt in again on the next run to resume the minutes and qualifying days saved in this checkout. Keep using the same database.
-4. Turning **Share usage statistics** off stops counting and clears your local progress and qualifying days. It cannot recall a request already being sent or change earlier aggregates. The database and exported charts are separate. Delete them after closing the app when you no longer need them.
+2. Connect an iPhone and keep the video visible for just over five minutes. Choose **⋯ → Quit** or right-click the system tray icon and choose **Quit** to see daily totals in PowerShell. Reconnecting that day produces no additional report.
+3. The receiver stays active while the app is in the tray. Quitting stops the receiver and ends trial consent. Opt in again on the next run to resume the minutes and qualifying days saved in this checkout. Keep using the same database.
+4. Turning **Share usage statistics** off stops counting and clears your local progress and qualifying days. It cannot recall a request already being sent or change earlier aggregates. The database and exported charts are separate. Delete them after quitting the app when you no longer need them.
 
 ## Review daily activity
 
@@ -55,7 +55,7 @@ Choose 1 to 30 days including today with `--days`. Add `--by-version` to split t
 ## Storage and delivery
 
 - The local usage entry in `window.ini` holds a reference day, today's progress capped at five minutes and seven daily qualification bits. The window advances on day changes while enabled and on the next opt-in. An unexpected exit can lose up to about 30 seconds of progress.
-- Once the profile qualifies, the app saves the daily marker first. It then sends the version and one regular-use flag to the [receiver](../tools/connection_stats.py) at `POST /v1/activity`. A sample body is `{"version":"1.1.0","regular":true}`. Failed deliveries are never retried.
+- Once the profile qualifies, the app saves the daily marker first. It then sends the version and one regular-use flag to the [receiver](../tools/connection_stats.py) at `POST /v1/activity`. A sample body is `{"version":"1.4.0","regular":true}`. Failed deliveries are never retried.
 - SQLite stores the two counts by UTC receipt day and version. The receiver keeps no individual records, identifiers, precise timestamps, IP addresses or request bodies. There is no HTTP read endpoint. Startup and new writes remove rows outside the last 30 days. Files persist while the receiver is stopped. The report command opens the database read-only.
 - Past consent to connection counts and earlier aggregates are excluded. Connection attempts and failure reasons remain in the manual **Connection report** below. No screen, input, clipboard, device details or diagnostic report enter usage statistics.
 

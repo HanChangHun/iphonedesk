@@ -221,9 +221,6 @@ class PhonePicker(QWidget):
     def device_changed(self):
         self.scan_delay.start(750)
 
-    def pause_retries(self):
-        self.retry_timer.stop()
-
     def stop_timers(self):
         self.retry_timer.stop()
         self.scan_delay.stop()
@@ -280,7 +277,7 @@ class PhonePicker(QWidget):
             self.win.state == "pause"
             and not self.scanning
             and not self.win.closing
-            and not self.win.isMinimized()
+            and not self.engine.minimized
             and self.retry_count < len(REDISCOVERY_MS)
             and phone is not None
             and phone.allowed
@@ -318,7 +315,7 @@ class PhonePicker(QWidget):
         if (
             self.win.state != "pause"
             or self.win.closing
-            or self.win.isMinimized()
+            or self.engine.minimized
             or self.scanning
             or self.confirming
         ):

@@ -248,7 +248,7 @@ class GuiTests(InputWindowTestCase):
         self.assertEqual(self.window.ui.code, "en")
         self.window.settings.setValue.assert_called_with("language", "en")
         self.assertEqual(self.window.bell_btn.accessibleName(), "Notification Center")
-        self.assertEqual(self.window.min_btn.toolTip(), "Minimize  ·  Stay connected")
+        self.assertEqual(self.window.min_btn.toolTip(), "Minimize  ·  Stop sharing")
         self.assertEqual(self.window.view.accessibleName(), "iPhone screen")
         self.assertEqual((kb.text(), kb.preedit), ("서", "울"))
         self.assertEqual((self.engine.generation, self.engine.target, self.window.pc_mode), state)
@@ -332,6 +332,7 @@ class GuiTests(InputWindowTestCase):
         menu.deleteLater()
 
     def test_click_and_drag(self):
+        self.window.resize(520, 969)
         self.live()
         r = self.view.rect_on_screen
         self.assertAlmostEqual(r.width() / r.height(), 402 / 874)
@@ -346,6 +347,7 @@ class GuiTests(InputWindowTestCase):
         self.assertGreater(self.events[-1][1][0], self.events[-3][1][0])
         self.assertGreater(self.events[-1][1][1], self.events[-3][1][1])
         n = len(self.events)
+        self.assertGreater(r.left(), 1)
         QTest.mouseClick(self.view, LEFT, pos=QPoint(1, 51))
         self.assertEqual(n, len(self.events))
 
@@ -906,29 +908,28 @@ class GuiTests(InputWindowTestCase):
         self.assertFalse(self.engine.enabled)
         self.assertIsNone(self.view.history)
 
-    def test_minimize_button_keeps_session_and_restores_latest_frame(self):
+    def test_minimize_button_ends_share_and_restore_does_not_replay_frames(self):
         self.live()
-        first = self.window.started
         gen = self.engine.generation
+        self.assertIsNotNone(self.view.history)
+        self.engine.frames.append(video_frame())
         QTest.mouseClick(self.window.min_btn, LEFT)
         self.app.processEvents()
-        self.assertTrue(self.engine.enabled and self.engine.running and self.engine.minimized)
+        self.assertTrue(self.engine.minimized)
+        self.assertFalse(self.engine.enabled or self.engine.running)
+        self.assertNotEqual(self.engine.generation, gen)
+        self.assertFalse(self.engine.frames)
+        self.assertIsNone(self.view.history)
         self.assertFalse(self.window.tick.isActive())
-        # A still phone may have no new frame to replace the last picture.
-        prior = self.view.history
-        self.assertIsNotNone(prior)
-        self.engine.frames.append(video_frame())
-        latest = video_frame()
-        self.engine.frames.append(latest)
-        self.window.refresh()
-        self.assertIs(self.view.history, prior)
+        self.engine.status.emit(self.engine.generation, "pause", "Stopped")
         self.window.showNormal()
         self.app.processEvents()
         self.assertFalse(self.engine.minimized)
-        self.assertEqual(self.engine.generation, gen)
-        self.assertEqual(self.window.started, first)
-        self.assertTrue(self.window.tick.isActive())
-        self.assertIs(self.view.history[1], latest[0])
+        self.assertFalse(self.engine.enabled or self.engine.running)
+        self.assertIsNone(self.window.started)
+        self.assertTrue(self.window.picker.isVisible())
+        self.assertFalse(self.window.tick.isActive())
+        self.assertIsNone(self.view.history)
 
     def test_maximize_and_fullscreen(self):
         self.live()
@@ -947,25 +948,33 @@ class GuiTests(InputWindowTestCase):
         self.assertFalse(self.window.isMaximized())
         self.assertTrue(self.engine.enabled)
 
-    def test_minimized_while_connecting_and_windows_lock(self):
-        self.engine.enabled = True
-        self.window.status("loading", "Wi-Fi")
-        self.window.showMinimized()
-        self.app.processEvents()
-        self.engine.running = True
-        self.window.status("live", "Wi-Fi")
-        self.assertTrue(self.engine.enabled and self.engine.minimized)
-        self.assertFalse(self.window.tick.isActive())
-        self.window.deactivate()  # Windows lock, logoff or sleep still stops the session.
-        self.assertFalse(self.engine.enabled or self.engine.running)
-        self.assertIsNone(self.view.history)
-        self.window.showNormal()
-        self.app.processEvents()
-        self.assertFalse(self.engine.enabled or self.engine.running)
+    def test_minimize_cancels_connection_and_retries_even_if_live_status_is_queued(self):
+        self.engine.auto_reconnect = True
+        for retry in (0, 1):
+            with self.subTest(retry=retry):
+                self.engine.change(True, "wifi", device_hash("test"))
+                self.engine.retry = retry
+                gen = self.engine.generation
+                self.window.status("loading", "Wi-Fi")
+                self.window.showMinimized()
+                self.app.processEvents()
+                self.assertTrue(self.engine.minimized)
+                self.assertFalse(self.engine.enabled or self.engine.running)
+                self.assertEqual(self.engine.retry, 0)
+                self.engine.status.emit(gen, "live", "Wi-Fi")
+                self.assertNotEqual(self.window.state, "live")
+                self.assertFalse(self.window.tick.isActive())
+                self.assertIsNone(self.view.history)
+                self.window.revoke_session()  # A Windows lock during shutdown is harmless.
+                self.window.showNormal()
+                self.app.processEvents()
+                self.assertFalse(self.engine.enabled or self.engine.running)
+                self.assertTrue(self.engine.auto_reconnect)
 
-    def test_minimized_blocks_shortcuts_and_holds_drafts(self):
+    def test_minimize_blocks_shortcuts_and_discards_drafts(self):
         kb = self.pc_focus()
-        self.ime("서울")
+        self.ime("서울", "ㅅ")
+        self.assertTrue(kb.text() and kb.preedit)
         self.window.showMinimized()
         self.app.processEvents()
         with patch("iphonedesk.ui.window.QGuiApplication") as gui:
@@ -976,14 +985,14 @@ class GuiTests(InputWindowTestCase):
             self.window.reset_input()
             kb.auto_send()
             gui.clipboard.assert_not_called()
-        self.assertTrue(kb.paused)
+        self.assertFalse(kb.text() or kb.preedit)
         self.assertFalse(kb.timer.isActive())
         self.window.showNormal()
         self.app.processEvents()
         kb.auto_send()
-        self.assertEqual(kb.text(), "서울")
+        self.assertFalse(kb.text() or kb.preedit)
         self.assertEqual(self.events, [])
-        self.assertTrue(self.engine.enabled)
+        self.assertFalse(self.engine.enabled)
 
 
 if __name__ == "__main__":

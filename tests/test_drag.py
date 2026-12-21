@@ -95,7 +95,6 @@ class DragTests(unittest.IsolatedAsyncioTestCase):
         async def minimize(delay):
             self.now += delay
             self.engine.set_minimized(True)
-            self.queue.suspend()
             self.engine.set_minimized(False)
 
         self.enqueue("down", START)
@@ -103,6 +102,8 @@ class DragTests(unittest.IsolatedAsyncioTestCase):
         self.enqueue("up", END)
         with patch("iphonedesk.inputs.asyncio.sleep", minimize):
             await self.drain()
+        self.assertFalse(self.engine.enabled or self.engine.running)
+        self.assertFalse(self.queue.active())
         self.assertEqual(
             [(state, p) for state, p, _ in self.reports],
             [(TOUCHSCREEN_STATE_CONTACT, START), (TOUCHSCREEN_STATE_RELEASE, START)],

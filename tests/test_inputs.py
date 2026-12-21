@@ -95,24 +95,42 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m.key.assert_awaited_once_with(42)
         self.m.transfer.assert_not_awaited()
 
-    async def test_minimize_releases_touch_and_discards_old_commands(self):
+    async def test_video_pause_releases_touch_and_discards_old_commands(self):
         self.e.loop = asyncio.get_running_loop()
         self.m.point = (5, 8)
         self.enqueue("move", (20, 40))
         self.enqueue("typing", "pending")
-        self.e.set_minimized(True)
-        await asyncio.sleep(0)
+        before_pause = time.monotonic()
+        self.e.pause_video(self.e.generation)
         self.e.send("key", 80)
-        self.enqueue("key", 81)
-        self.e.set_minimized(False)
+        self.e.paused = False
+        self.queue.enqueue("key", (81,), before_pause)
         self.enqueue("key", 82)
+        await asyncio.sleep(0)
         await self.drain()
         self.assertEqual(self.e.generation, 0)
         self.m.touch.assert_awaited_once_with((5, 8), False)
         self.m.transfer.assert_not_awaited()
         self.m.key.assert_awaited_once_with(82)
 
-    async def test_fast_restore_cancels_inflight_command_without_stopping_video(self):
+    async def test_minimize_invalidates_pending_input_and_restore_does_not_resume_it(self):
+        gen = self.e.generation
+        self.enqueue("typing", "pending")
+        self.e.set_minimized(True)
+        self.assertTrue(self.e.minimized)
+        self.assertNotEqual(self.e.generation, gen)
+        self.assertFalse(self.queue.active())
+        self.e.change(True, "wifi", "second")
+        self.assertFalse(self.e.enabled)
+        self.e.set_minimized(False)
+        self.assertFalse(self.e.minimized or self.e.enabled or self.e.running)
+        self.enqueue("key", 82)
+        await self.drain()
+        self.assertFalse(self.queue.pending)
+        self.m.transfer.assert_not_awaited()
+        self.m.key.assert_not_awaited()
+
+    async def test_fast_restore_cannot_revive_inflight_command(self):
         self.e.loop = asyncio.get_running_loop()
 
         async def interrupted(_):
@@ -124,7 +142,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m.prepare_input.side_effect = interrupted
         self.enqueue("key", 81)
         await self.drain()
-        self.assertTrue(self.e.running)
+        self.assertFalse(self.e.enabled or self.e.running)
         self.m.key.assert_not_awaited()
 
     async def test_late_usb_failure_does_not_reattach_input_to_the_previous_phone(self):

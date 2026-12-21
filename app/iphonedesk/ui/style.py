@@ -54,6 +54,33 @@ def icon(symbol, color=FG):
         box(5.5, 2, 13, 20, 3.5)
         line((10, 5), (14, 5))
         line((10, 19), (14, 19))
+    elif symbol == "camera":
+        body = QPainterPath(QPointF(5, 6.5))
+        body.lineTo(8, 6.5)
+        body.lineTo(10, 3.5)
+        body.lineTo(14, 3.5)
+        body.lineTo(16, 6.5)
+        body.lineTo(19, 6.5)
+        body.quadTo(22, 6.5, 22, 9.5)
+        body.lineTo(22, 17.5)
+        body.quadTo(22, 20.5, 19, 20.5)
+        body.lineTo(5, 20.5)
+        body.quadTo(2, 20.5, 2, 17.5)
+        body.lineTo(2, 9.5)
+        body.quadTo(2, 6.5, 5, 6.5)
+        p.drawPath(body)
+        p.drawEllipse(QPointF(12, 13), 4, 4)
+    elif symbol == "stopSharing":
+        box(2, 3.5, 20, 14, 2.5)
+        line((12, 17.5), (12, 21))
+        line((8, 21), (16, 21))
+        line((9.5, 8), (14.5, 13))
+        line((14.5, 8), (9.5, 13))
+    elif symbol in ("volume_down", "volume_up"):
+        line((2, 9), (6, 9), (12, 4), (12, 20), (6, 15), (2, 15), (2, 9))
+        line((15.5, 12), (22.5, 12))
+        if symbol == "volume_up":
+            line((19, 8.5), (19, 15.5))
     elif symbol == "refresh":
         p.drawArc(QRectF(4, 4, 16, 16), 92 * 16, 304 * 16)
         line((18.5, 3), (18.5, 8), (13.5, 8))
@@ -105,7 +132,14 @@ def icon(symbol, color=FG):
         line((19, 5), (19, 14), (4, 14))
         line((9, 9), (4, 14), (9, 19))
     p.end()
-    return QIcon(canvas)
+    result = QIcon(canvas)
+    if symbol in ("camera", "volume_up", "volume_down"):
+        p = QPainter(canvas)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        p.fillRect(canvas.rect(), QColor("#797188"))
+        p.end()
+        result.addPixmap(canvas, QIcon.Mode.Disabled)
+    return result
 
 
 WINDOW_STYLE = """
@@ -132,6 +166,11 @@ QPushButton:pressed {background:#483960;}
 QPushButton#close:hover {background:#c93757;}
 QPushButton#close:pressed {background:#ac2541;}
 QPushButton#pin:checked {background:#51387a;}
+QWidget#sidebar {background:#1c1827;border-left:1px solid #393045;}
+QWidget#sidebar QPushButton {border-radius:11px;}
+QPushButton#stopSharing {background:#40212f;}
+QPushButton#stopSharing:hover {background:#61283f;}
+QPushButton#stopSharing:pressed {background:#7c2f4b;}
 QPushButton#home {background:#352751; border-radius:16px;}
 QPushButton#home:hover {background:#513679;}
 QPushButton#home:pressed {background:#654594;}

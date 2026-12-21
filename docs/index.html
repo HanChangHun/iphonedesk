@@ -46,13 +46,13 @@
     <section class="hero" aria-labelledby="headline">
       <div class="wrap hero-inner">
         <div class="intro">
-          <a class="version" href="https://github.com/HanChangHun/iphonedesk/releases/tag/v1.3.0">
-            <strong>v1.3.0</strong> Stable release <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#chevron"></use></svg>
+          <a class="version" href="https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.0">
+            <strong>v1.4.0</strong> Stable release <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#chevron"></use></svg>
           </a>
           <h1 id="headline">Your iPhone,<br>on <span>Windows.</span></h1>
           <p class="lead">Control your iPhone <strong>over Wi-Fi</strong> with your PC mouse and keyboard. Pair over USB or on the same trusted network.</p>
           <div class="actions">
-            <a class="button primary" href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.3.0/iPhoneDesk-1.3.0-Setup-x64.exe"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#windows"></use></svg>Download for Windows</a>
+            <a class="button primary" href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.4.0/iPhoneDesk-1.4.0-Setup-x64.exe"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#windows"></use></svg>Download for Windows</a>
             <a class="text-link" href="#setup">Wi-Fi setup<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#down"></use></svg></a>
           </div>
           <p class="requirements">Windows 11 x64 · iOS 27+ · Developer Mode required</p>
@@ -99,7 +99,7 @@
         <ol role="list">
           <li>
             <h3>Connect your iPhone by USB</h3>
-            <p>Install <a href="https://apps.microsoft.com/detail/9np83lwlpz9k">Apple Devices</a> and <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.3.0/iPhoneDesk-1.3.0-Setup-x64.exe">iPhone Desk</a> on Windows. Connect your unlocked iPhone with a USB data cable. Tap <b>Trust</b> only for your own PC.</p>
+            <p>Install <a href="https://apps.microsoft.com/detail/9np83lwlpz9k">Apple Devices</a> and <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.4.0/iPhoneDesk-1.4.0-Setup-x64.exe">iPhone Desk</a> on Windows. Connect your unlocked iPhone with a USB data cable. Tap <b>Trust</b> only for your own PC.</p>
             <p>Already have Developer Mode on? Try <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#pair-without-a-cable">pairing without a cable</a>.</p>
             <details id="first-setup">
               <summary>Turn on Developer Mode<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
@@ -151,9 +151,14 @@
             <summary>Can I control a locked iPhone?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
             <p>Unlock it on the phone itself. Some apps ignore remote input. Stop sharing before entering passwords or making payments directly on your iPhone.</p>
           </details>
+          <details id="sidebar">
+            <summary>How do I take a screenshot or adjust the volume?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
+            <p>Click the camera in the right sidebar to save a full-resolution PNG under <b>iPhone Desk</b> in Pictures. Click or hold the <b>+</b> or <b>−</b> speaker button to adjust iPhone volume. The volume buttons are hidden in <b>View only</b>.</p>
+          </details>
           <details id="stop">
             <summary>How do I stop sharing?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Minimizing keeps sharing active. Choose <b>⋯ → Stop sharing</b> or close the window. If the app cannot confirm that sharing ended, check <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#device-hub">Device Hub</a> on your iPhone.</p>
+            <p>Click the monitor with an <b>×</b> in the right sidebar or choose <b>⋯ → Stop sharing</b>. Minimizing or closing the window also ends sharing. If the app cannot confirm that sharing ended, check <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#device-hub">Device Hub</a> on your iPhone.</p>
+            <p>Closing the window leaves the app in the Windows system tray. Click its tray icon or launch iPhone Desk again to return to the device picker. To exit, choose <b>Quit</b> from the app or tray menu.</p>
           </details>
           <details id="clipboard">
             <summary>How do typing and the clipboard work?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
@@ -161,13 +166,13 @@
           </details>
           <details id="mcp">
             <summary>Can I use local Codex while I work on my PC?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Yes. Turn on <b>⋯ → Input settings → Allow local commands · MCP</b> and match the six-digit codes in your tool and the app. The approved tool can control the iPhone while the window is minimized. Any images you request go to the tool. <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/COMMANDS.md">Set up local commands and MCP</a></p>
+            <p>Yes. Turn on <b>⋯ → Input settings → Allow local commands · MCP</b> and match the six-digit codes in your tool and the app. Leave iPhone Desk open while working in another app. Minimizing or closing the window revokes access. Any images you request go to the tool. <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/COMMANDS.md">Set up local commands and MCP</a></p>
           </details>
           <details id="updates">
             <summary>How do installation and updates work?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
             <p>First setup downloads about 154 MiB of dependencies. The installer has no Windows code signature, so you may see an unknown publisher warning. <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/SECURITY.md">Verify your download</a></p>
             <p>The installed app checks daily. Open <b>⋯ → Updates</b> to check now or turn off automatic checks. When a new version appears, choose <b>Install &amp; restart</b> to download and verify the installer. The app reopens after installation. Enable <b>Start with Windows</b> to open the picker at sign-in.</p>
-            <p>For a copy you can run without installing, extract the <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.3.0/iPhoneDesk-1.3.0-windows-x64.zip">portable ZIP</a> into a new folder and open iPhone Desk.exe. It checks for new releases only when you choose <b>⋯ → Updates → Check now</b>.</p>
+            <p>For a copy you can run without installing, extract the <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.4.0/iPhoneDesk-1.4.0-windows-x64.zip">portable ZIP</a> into a new folder and open iPhone Desk.exe. It checks for new releases only when you choose <b>⋯ → Updates → Check now</b>.</p>
           </details>
         </div>
       </div>

@@ -42,8 +42,16 @@ def run_window(*, local_stats_port=None):
             if prev:
                 break
         if prev:
-            user32.ShowWindow(ctypes.c_void_p(prev), 9)
-            user32.SetForegroundWindow(ctypes.c_void_p(prev))
+            hwnd = ctypes.c_void_p(prev)
+            # Let Qt restore its own hidden widget. Older versions only understand SW_RESTORE.
+            handled = ctypes.c_size_t()
+            if taskbar.RESTORE_MESSAGE:
+                user32.SendMessageTimeoutW(
+                    hwnd, taskbar.RESTORE_MESSAGE, 0, 0, 2, 1000, ctypes.byref(handled)
+                )
+            if not handled.value:
+                user32.ShowWindow(hwnd, 9)
+            user32.SetForegroundWindow(hwnd)
         return
     app = QApplication(sys.argv)
     app.setApplicationName("iPhone Desk")
@@ -63,6 +71,8 @@ def run_window(*, local_stats_port=None):
     if app.platformName() == "windows":
         w.shell_identity = taskbar.WindowIdentity(int(w.winId()))
         app.aboutToQuit.connect(w.shell_identity.close)
+        app.commitDataRequest.connect(w.revoke_session)
+        w.install_tray()
     w.show()
     w.monitor_session()
     dark = ctypes.c_int(1)

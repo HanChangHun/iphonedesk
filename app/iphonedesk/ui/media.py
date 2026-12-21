@@ -95,26 +95,35 @@ class MediaControls(QObject):
             parts.append(win.ui("이전 영상만 보관 · F9" if state.frozen else "최근 30초 보관 중"))
         if state.sound != "off":
             parts.append(win.ui("오디오 연결 중" if state.sound == "starting" else "오디오 켜짐"))
-        if self.engine.paused and win.state == "live":
+        paused = self.engine.paused and win.state == "live"
+        if paused:
             parts = [win.ui(STILL_VIEW if self.preview else MEDIA_WAIT)]
             if state.frozen:
                 parts.append("F9")
         if not parts:
             self.badge.hide()
             return
-        color = "#8c1f3d" if state.recording else "#432b72"
-        self.badge.setStyleSheet(
-            f"background:{color};color:white;border-radius:9px;padding:5px 10px;font-weight:600;font-size:12px;"
-        )
+        if paused:
+            style = "background:#211d2b;color:#e1d9ef;border:1px solid #443952;border-radius:14px;"
+        else:
+            color = "#8c1f3d" if state.recording else "#432b72"
+            style = f"background:{color};color:white;border-radius:9px;"
+        self.badge.setStyleSheet(style + "padding:5px 10px;font-weight:600;font-size:12px;")
         text = "   ".join(parts)
         self.badge.setText(text)
         self.badge.setAccessibleName(text)
         self.badge.adjustSize()
-        self.badge.move(9, 9)
+        self.position_badge()
         self.badge.show()
         self.badge.raise_()
         if not win.message.isHidden():
             win.position_toast()
+
+    def position_badge(self):
+        if self.engine.paused and not self.preview:
+            self.badge.move(self.win.view.rect().center() - self.badge.rect().center())
+        else:
+            self.badge.move(9, 9)
 
     def interrupted(self, gen, paused):
         w = self.win
@@ -128,7 +137,7 @@ class MediaControls(QObject):
         w.field.setReadOnly(False)
         w.transferring = False
         w.hide_editor()
-        w.bottom.setVisible(not paused and not self.engine.view_only)
+        w.update_controls()
         w.update_brand()
         self.update()
         if not paused:

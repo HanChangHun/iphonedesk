@@ -77,6 +77,9 @@ ENGLISH = {
     "공유 전에 영상에 개인 정보가 있는지 확인하세요.": "Check the video for private information before sharing.",
     "화면 공유를 재개했습니다.": "Screen sharing resumed.",
     "녹화 및 스크린샷": "Recording and screenshots",
+    "화면 캡처  ·  원본 크기 PNG 저장": "Screenshot  ·  Save full-resolution PNG",
+    "iPhone 음량 높이기": "Turn up iPhone volume",
+    "iPhone 음량 낮추기": "Turn down iPhone volume",
     "원본 크기 PNG 저장": "Save full-resolution PNG",
     "최근 30초 보관": "Buffer the last 30 seconds",
     "진단 옵션": "Diagnostics",
@@ -107,8 +110,8 @@ ENGLISH = {
     ),
     "이 PC의 시험용 수신기로만 보냅니다.": "The test sends data only to this PC.",
     "전송 주소": "Destination",
-    "앱을 닫으면 집계가 멈추고 동의가 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다.": (
-        "Closing the app stops the trial and ends your consent. You can delete the totals file."
+    "앱을 종료하면 집계가 멈추고 동의가 만료됩니다. 집계 파일은 직접 삭제할 수 있습니다.": (
+        "Quitting the app stops the trial and ends your consent. You can delete the totals file."
     ),
     "서버는 접속 IP를 볼 수 있습니다. 일별 합계만 30일간 보관합니다.": (
         "The server can see your IP address. It keeps only daily totals for 30 days."
@@ -243,7 +246,10 @@ ENGLISH = {
     "메뉴 및 단축키": "Menu and shortcuts",
     "연결 중": "Connecting",
     "연결 안 됨": "Not connected",
-    "최소화  ·  연결 유지": "Minimize  ·  Stay connected",
+    "최소화  ·  공유 종료": "Minimize  ·  Stop sharing",
+    "트레이로 보내기  ·  Alt+F4": "Hide in system tray  ·  Alt+F4",
+    "열기": "Open",
+    "종료": "Quit",
     "최대화": "Maximize",
     "닫기  ·  Alt+F4": "Close  ·  Alt+F4",
     "iPhone 선택": "Choose an iPhone",
@@ -341,11 +347,11 @@ ENGLISH = {
         "Approve only if the path and 6-digit code match the tool you started."
     ),
     "AI 도구가 요청한 화면은 대화에 전달됩니다.": "Screens requested by an AI tool go to its chat.",
-    "최소화해도 이 도구가 화면을 보고 터치와 글 입력을 할 수 있습니다.": (
-        "This tool can view your screen, tap and type even when minimized."
+    "공유 중에 이 도구가 화면을 보고 터치와 글 입력을 할 수 있습니다.": (
+        "While sharing, this tool can view your screen, tap and type."
     ),
-    "최소화해도 이 도구가 화면을 볼 수 있습니다. 터치와 글 입력은 차단됩니다.": (
-        "This tool can view your screen even when minimized. It can’t tap or type."
+    "공유 중에 이 도구가 화면을 볼 수 있습니다. 터치와 글 입력은 차단됩니다.": (
+        "While sharing, this tool can view your screen. It can’t tap or type."
     ),
     "Windows를 잠그거나 5분간 도구 입력이 없으면 권한이 해제됩니다.": (
         "Access ends when you lock Windows or after 5 minutes without input from the tool."
@@ -389,8 +395,8 @@ ENGLISH = {
         "minutes without input."
     ),
     "iPhone → PC 자동 복사": "Auto-copy from iPhone",
-    "이 iPhone에서 새로 복사한 내용을 최소화 중에도 PC로 가져옵니다.": (
-        "New copies from this iPhone will reach the PC even when minimized."
+    "공유 중에 이 iPhone에서 새로 복사한 내용을 PC로 가져옵니다.": (
+        "While sharing, new copies from this iPhone will reach the PC."
     ),
     "iPhone에서 PC로 자동 복사를 껐습니다.": "Auto-copy from iPhone is off.",
     "iPhone 클립보드에 재연결 중…": "Reconnecting to the iPhone clipboard…",
@@ -429,9 +435,11 @@ ENGLISH = {
     "iPhone 입력란을 클릭하고 PC로 입력하세요. 잠시 멈추면 iPhone 클립보드를 통해 붙여넣습니다.": (
         "Click a field on your iPhone and type on your PC. Pause to paste via the iPhone clipboard."
     ),
-    "최소화해도 공유는 계속됩니다. 끝내려면 ⋯ → 화면 공유 종료를 누르거나 창을 닫으세요.": (
-        "Sharing continues when minimized. Choose ⋯ → Stop sharing or close the window to end it."
+    "창을 최소화하거나 닫으면 화면 공유가 끝납니다.": "Minimizing or closing the window stops screen sharing.",
+    "창을 닫은 뒤에는 시스템 트레이의 iPhone Desk 아이콘을 우클릭해 열거나 종료할 수 있습니다.": (
+        "After closing the window, right-click iPhone Desk in the system tray to reopen it or quit."
     ),
+    "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.": "You can stop sharing from the right sidebar.",
     "암호 입력과 결제는 iPhone에서 직접 처리하세요.": "Enter passwords and make payments on your iPhone.",
     "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.": (
         "USB and Wi-Fi require Developer Mode. This PC may appear as a Mac."

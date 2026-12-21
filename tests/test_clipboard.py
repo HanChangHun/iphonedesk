@@ -457,7 +457,7 @@ class PreferenceTests(WindowTestCase):
         self.live(self.a)
         self.assertIsNone(self.engine.receive_token)
 
-    def test_real_worker_and_qt_timer_recover_then_sync_through_minimize_and_lock(self):
+    def test_real_worker_resumes_clipboard_after_unlock_and_stops_on_minimize(self):
         from types import SimpleNamespace
 
         from PySide6.QtTest import QTest
@@ -536,8 +536,6 @@ class PreferenceTests(WindowTestCase):
                 subscribe.assert_not_called()
                 w.set_receiving(True)
                 wait_until(lambda: e.receiver and e.receiver.last == (31, 1))
-                w.showMinimized()
-                wait_until(lambda: e.minimized)
                 e.loop.call_soon_threadsafe(copy, 2)
                 wait_until(lambda: self.send.call_count == 1)
                 self.assertEqual(self.send.call_args.args[0].text, "example")
@@ -549,13 +547,18 @@ class PreferenceTests(WindowTestCase):
                 self.assertEqual(self.send.call_count, 1)
                 e.loop.call_soon_threadsafe(copy, 4)
                 wait_until(lambda: self.send.call_count == 2)
-                w.showNormal()
-                w.toggle()
-                wait_until(lambda: w.state == "pause")
+                w.showMinimized()
+                wait_until(lambda: e.minimized and w.state == "pause")
+                self.assertFalse(e.enabled or e.running)
                 self.assertIsNone(e.receiver)
                 self.assertIsNone(e.receive_token)
                 self.assertEqual(seen.__aexit__.await_count, 2)
                 mirror.close.assert_awaited_once()
+                w.showNormal()
+                wait_until(lambda: not e.minimized and w.picker.wifi_btn.isEnabled())
+                self.assertFalse(e.enabled or e.running)
+                self.assertIsNone(e.receiver)
+                self.assertEqual(self.send.call_count, 2)
             finally:
                 e.closing = True
                 e.change(False)
@@ -574,12 +577,25 @@ class PreferenceTests(WindowTestCase):
         self.send.assert_called_once()
         self.assertEqual(self.send.call_args.args[0].text, "new")
 
-    def test_only_fresh_unlocked_copies_pass_even_while_minimized(self):
+    def test_minimize_revokes_queued_clipboard_copies_even_after_restore(self):
         self.live(self.a)
         self.window.set_receiving(True)
+        sample = sync.Copy(self.engine.receiver.scope(), 12, time.monotonic(), text="new")
+        self.engine.receiver.latest = sample.started
+        self.assertTrue(self.window.accepts_copy(sample.scope))
         self.window.showMinimized()
         self.app.processEvents()
         self.assertTrue(self.engine.minimized)
+        self.assertIsNone(self.engine.receive_token)
+        self.engine.phone_copy.emit(sample)
+        self.window.showNormal()
+        self.app.processEvents()
+        self.engine.phone_copy.emit(sample)
+        self.send.assert_not_called()
+
+    def test_only_fresh_unlocked_copies_pass_in_the_current_share(self):
+        self.live(self.a)
+        self.window.set_receiving(True)
         sample = sync.Copy(self.engine.receiver.scope(), 12, time.monotonic(), text="new")
         self.engine.receiver.latest = sample.started
         self.engine.phone_copy.emit(sample)

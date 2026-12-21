@@ -201,7 +201,7 @@ class PreferenceTests(WindowTestCase):
         self.download.assert_not_called()
         self.launch.assert_not_called()
 
-    def test_automatic_offer_dismiss_and_menu_install(self):
+    def test_automatic_offer_dismiss_and_menu_install_quits_instead_of_hiding_to_tray(self):
         u = self.controller()
         with patch.object(updates.threading, "Thread") as thread:
             u.due()
@@ -217,19 +217,24 @@ class PreferenceTests(WindowTestCase):
         u.banner.dismiss.click()
         self.assertTrue(u.banner.isHidden())
         self.window.set_language("ko")
-        with patch.object(updates.threading, "Thread") as thread, patch.object(self.window, "close") as close:
+        with (
+            patch.object(updates.threading, "Thread") as thread,
+            patch.object(self.window, "close") as close,
+            patch.object(self.window, "quit_app") as quit_app,
+        ):
             self.actions()[1]["설치 및 다시 시작  v1.3.0"].trigger()
             self.assertTrue(u.installing and u.busy)
             self.assertFalse(u.banner.install.isEnabled())
             self.assertFalse(self.actions()[1]["다운로드 중…  v1.3.0"].isEnabled())
             u.install()
             thread.assert_called_once()
-            close.assert_not_called()
+            quit_app.assert_not_called()
             thread.call_args.kwargs["target"]()
             self.app.processEvents()
             self.download.assert_called_once_with(expected="1.3.0")
             self.launch.assert_called_once_with(updates.VERSION, updates.CACHE, updates.INSTALL, "1.3.0")
-            close.assert_called_once()
+            close.assert_not_called()
+            quit_app.assert_called_once_with()
 
     def test_active_session_or_pending_export_prevents_restart(self):
         u = self.controller()
@@ -267,13 +272,16 @@ class PreferenceTests(WindowTestCase):
         u.complete("1.3.0", True, False, 0)
         self.download.side_effect = [ValueError(), "1.3.0", "1.3.0"]
         self.launch.side_effect = [OSError(), True]
-        with patch.object(updates.threading, "Thread") as thread, patch.object(self.window, "close") as close:
+        with (
+            patch.object(updates.threading, "Thread") as thread,
+            patch.object(self.window, "quit_app") as quit_app,
+        ):
             for message in ("검증", "설치 프로그램", None):
                 u.banner.install.click()
                 thread.call_args.kwargs["target"]()
                 self.app.processEvents()
                 if message:
-                    close.assert_not_called()
+                    quit_app.assert_not_called()
                     self.assertIn(message, self.window.message.text())
                     self.assertTrue(u.banner.install.isEnabled())
-            close.assert_called_once()
+            quit_app.assert_called_once_with()

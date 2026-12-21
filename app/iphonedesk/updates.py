@@ -566,6 +566,7 @@ class Updates(QObject):
         engine = win.engine
         return (
             win.state == "pause"
+            and not engine.minimized
             and not engine.enabled
             and not engine.running
             and engine.media is None
@@ -671,7 +672,7 @@ class Updates(QObject):
         except Exception:  # noqa: BLE001 - a failed handoff must leave the app usable
             started = False
         if started:
-            self.window.close()
+            self.window.quit_app()
         else:
             self.window.toast("설치 프로그램을 시작하지 못했습니다. 업데이트를 다시 확인하세요.")
 

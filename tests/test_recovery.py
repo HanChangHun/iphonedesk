@@ -309,7 +309,7 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
         e.media.captures["record"] = capture
         e.pause_video(self.gen)
         self.assertTrue(e.paused)
-        self.assertFalse(e.can_control(self.gen, background=True))
+        self.assertFalse(e.can_control(self.gen))
         self.assertFalse(control.enabled or control.gate or control.pairing or control.permission)
         self.assertFalse(e.frames or e.receive_token or e.media.latest)
         self.assertEqual([item[0] for item in e.inputs.pending], ["release"])

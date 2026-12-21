@@ -36,6 +36,68 @@ class MediaMenuTests(InputWindowTestCase):
         self.addCleanup(menu.deleteLater)
         return menu
 
+    def test_sidebar_saves_png_adjusts_phone_volume_and_stops_without_closing(self):
+        w = self.window
+        with patch.object(media, "folder_for", return_value=Path("Pictures")):
+            QTest.mouseClick(w.capture_btn, LEFT)
+        self.engine.media_request.assert_called_once_with(self.gen, "png", True, Path("Pictures"), Options())
+        QTest.mouseClick(w.volume_down_btn, LEFT)
+        QTest.mouseClick(w.volume_up_btn, LEFT)
+        self.assertEqual(self.events, [("volume_down",), ("volume_up",)])
+        QTest.mouseClick(w.stop_btn, LEFT)
+        self.assertFalse(self.engine.enabled)
+        self.assertFalse(w.closing)
+        self.assertTrue(w.sidebar.isHidden())
+        self.assertIsNone(self.view.history)
+
+    def test_sidebar_in_view_only_and_during_video_interruption(self):
+        w, e = self.window, self.engine
+        e.paused = True
+        e.video_changed.emit(self.gen, True)
+        self.assertTrue(w.stop_btn.isEnabled() and w.stop_btn.isVisible())
+        for b in (w.capture_btn, w.volume_down_btn, w.volume_up_btn):
+            self.assertFalse(b.isEnabled())
+            b.click()
+        e.media_request.assert_not_called()
+        self.assertFalse(self.events)
+        e.paused = False
+        e.video_changed.emit(self.gen, False)
+        self.assertTrue(w.capture_btn.isEnabled() and w.volume_up_btn.isEnabled())
+
+        w.status("loading", "USB")
+        self.assertTrue(w.sidebar.isHidden())
+        e.change(True, "usb", "other", view_only=True)
+        e.running = True
+        w.status("live", "USB")
+        self.app.processEvents()
+        self.assertFalse(w.volume_down_btn.isVisible() or w.volume_up_btn.isVisible())
+        self.assertTrue(w.capture_btn.isVisible() and w.stop_btn.isVisible())
+        with patch.object(media, "folder_for", return_value=Path("Pictures")):
+            QTest.mouseClick(w.capture_btn, LEFT)
+        e.media_request.assert_called_once_with(e.generation, "png", True, Path("Pictures"), Options())
+
+    def test_sidebar_preserves_spacing_and_keeps_toasts_over_the_video(self):
+        w = self.window
+        buttons = (w.capture_btn, w.volume_up_btn, w.volume_down_btn, w.stop_btn)
+        positions = [b.geometry() for b in buttons]
+        w.toast(media.PRIVACY)
+        for lang, capture, stop in (("ko", "화면 캡처", "화면 공유 종료"), ("en", "Screenshot", "Stop sharing")):
+            w.set_language(lang)
+            w.resize(322, 442)
+            self.app.processEvents()
+            self.assertEqual((w.capture_btn.accessibleName(), w.stop_btn.accessibleName()), (capture, stop))
+            self.assertEqual(w.width(), 322)
+            self.assertEqual(self.view.y(), w.head.height())
+            self.assertEqual(self.view.width(), w.bottom.width())
+            self.assertEqual(w.sidebar.x(), self.view.geometry().right() + 1)
+            self.assertTrue(self.view.geometry().contains(w.message.geometry()))
+            self.assertEqual([b.geometry() for b in buttons], positions)
+            bottom = 0
+            for b in buttons:
+                self.assertTrue(b.isVisible() and w.sidebar.rect().contains(b.geometry()))
+                self.assertGreater(b.y() - bottom, 6)
+                bottom = b.geometry().bottom()
+
     def test_default_recording_and_png_are_explicit_and_independent(self):
         capture = item(self.menu(), "녹화 및 스크린샷").menu()
         self.assertTrue(self.controls.badge.isHidden())

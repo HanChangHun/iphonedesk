@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.3.0/iPhoneDesk-1.3.0-Setup-x64.exe">Download v1.3.0 for Windows</a></strong>
-  &ensp;<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.3.0/iPhoneDesk-1.3.0-windows-x64.zip">Portable ZIP</a>
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.4.0/iPhoneDesk-1.4.0-Setup-x64.exe">Download v1.4.0 for Windows</a></strong>
+  &ensp;<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.4.0/iPhoneDesk-1.4.0-windows-x64.zip">Portable ZIP</a>
   &ensp;<a href="docs/README.ko.md">한국어</a>
 </p>
 
@@ -45,7 +45,7 @@ You need Windows 11 x64 and an iPhone running iOS 27 or later with Developer Mod
 
 The installer is not code-signed, so Windows may show an unknown publisher warning. [Verify the download](docs/SECURITY.md) before running it.
 
-1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) on Windows. Run `iPhoneDesk-1.3.0-Setup-x64.exe` and click **Install**. The installer includes Python and downloads about 154 MiB of dependencies from PyPI on first setup.
+1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) on Windows. Run `iPhoneDesk-1.4.0-Setup-x64.exe` and click **Install**. The installer includes Python and downloads about 154 MiB of dependencies from PyPI on first setup.
 2. Connect your unlocked iPhone with a USB data cable. [Trust the computer](https://support.apple.com/en-us/109054) only if you recognize it.
 3. The [screen service](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/) requires **Developer Mode** even for viewing. This reduces some security protections. Read [Apple’s guide](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) first. On your iPhone, open **Settings → Privacy & Security → Developer Mode**, turn it on, restart and confirm. [Switch missing?](docs/USAGE.md#developer-mode)
 4. Open **iPhone Desk** from Start. Click **Find USB** or press `F5` to refresh, select your iPhone, then click **Use USB**. The first connection may need internet access.
@@ -71,10 +71,11 @@ See the [Wi-Fi guide](docs/USAGE.md#wi-fi) if the phone stays offline or you wan
 - Click a search field and type `서울숲` or `Seoul`. Switch languages in Windows and pause briefly to send the text.
 - To bring a link over from your iPhone, turn on **⋯ → Input settings → [Auto-copy from iPhone](docs/USAGE.md#clipboard)**. Copy the link on the phone and paste it into a Windows app.
 - Click the bell at the bottom left or press `Ctrl + ↓` to open and close Notification Center.
+- In the right sidebar, click the camera to save a full-resolution PNG. Click or hold the **+** or **−** speaker button to adjust iPhone volume. The monitor with an **×** ends sharing and returns to the device picker.
 
 ## Keep working on your PC
 
-With Calculator open on your iPhone, minimize iPhone Desk and ask local Codex to check a sum. [Local commands and MCP](docs/COMMANDS.md) use the phone’s video and input directly. Your Windows pointer and keyboard stay with the app you are using.
+With Calculator open on your iPhone, leave iPhone Desk open and ask local Codex to check a sum. [Local commands and MCP](docs/COMMANDS.md) use the phone’s video and input directly. Your Windows pointer and keyboard stay with the app you are using.
 
 Choose **⋯ → Input settings → Allow local commands · MCP**. Compare the six-digit codes in the app and your tool, then approve screen access or control for that tool. Any image you request goes to the tool. Access expires after five minutes without input or when sharing ends. [Revoke access](docs/USAGE.md#uninstall-and-revoke-access) at any time.
 
@@ -84,7 +85,9 @@ To watch without sending touch, keyboard or clipboard input, check **View only**
 
 Unlock the iPhone itself. Some apps ignore remote input. Enter passwords and handle payments on the phone. PC typing temporarily uses the iPhone clipboard.
 
-**Minimizing keeps the connection open.** Choose **⋯ → Stop sharing** or close the window to end it. If the app cannot confirm shutdown, check Device Hub on your iPhone. If clicks stop working across apps while the picture still moves, press `F5` to reconnect input.
+**Minimizing or closing the window ends sharing.** Closing leaves iPhone Desk in the Windows system tray. Click its icon or launch iPhone Desk again to [reopen the window](docs/USAGE.md#window-controls). Sharing stays off until you reconnect. To exit, choose **⋯ → Quit** or right-click the tray icon and choose **Quit**.
+
+If the app cannot confirm shutdown, check Device Hub on your iPhone. If clicks stop working across apps while the picture still moves, press `F5` to reconnect input.
 
 Device Hub may [show this PC as a Mac](docs/USAGE.md#device-hub). A Bluetooth connection is not required.
 
@@ -96,4 +99,4 @@ The [contributing guide](docs/CONTRIBUTING.md) explains how to run the tests wit
 
 ## Source and license
 
-iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.3.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](docs/SECURITY.md)
+iPhone Desk is licensed under [GPL-3.0-or-later](LICENSE). The [source for this version](https://github.com/HanChangHun/iphonedesk/tree/v1.4.0) includes the app and installer build scripts. Dependencies retain their own licenses. [Report a security issue](docs/SECURITY.md)

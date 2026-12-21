@@ -2,7 +2,7 @@
 
 [한국어](COMMANDS.ko.md) · [Review checklist](REVIEW.md)
 
-iPhone Desk accepts commands through the same iPhone connection the window uses. You can minimize the window and keep typing in another Windows app. The commands use the phone video and input channels directly. They leave desktop focus, the pointer, keystrokes and the Windows clipboard alone.
+iPhone Desk accepts commands through the same iPhone connection the window uses. Leave its window open while you type in another Windows app. The commands use the phone video and input channels directly. They leave desktop focus, the pointer, keystrokes and the Windows clipboard alone.
 
 If you still use [v1.0.0](https://github.com/HanChangHun/iphonedesk/blob/v1.0.0/docs/COMMANDS.md), upgrade before enabling local commands. Access in that version extends to other programs in your Windows session.
 
@@ -11,10 +11,12 @@ If you still use [v1.0.0](https://github.com/HanChangHun/iphonedesk/blob/v1.0.0/
 1. Start `iPhone Desk.exe`, select your iPhone and connect over USB or Wi-Fi with **View only** unchecked. Unlock the phone yourself. Open Calculator for a first test.
 2. Choose **⋯ → Input settings → Allow local commands · MCP → Listen for requests**. Within a minute, call `iphone_status` in the tool you intend to use or run `status` in a private shell as shown below.
 3. Compare the six digits returned by that tool with the number at the top of iPhone Desk. Within a minute, go back to **Input settings** and confirm **Allow screen only** or **Allow screen and control**. Turn the switch off if you see an unexpected request or a different code. Always approve it yourself.
-4. Check status again. `access` allows screen reads. Input also requires `control`. You can minimize the window. The title bar shows the waiting state, permission or most recent operation. When minimized, the app can briefly flash its taskbar button after a screen read or input.
+4. Check status again. `access` allows screen reads. Input also requires `control`. The title bar shows the waiting state, permission or most recent operation.
 5. Turn off the switch when done. To change clients or permissions, start again. Access ends on disconnect, Windows lock, sleep or end of sharing. It also ends **five minutes after approval or the last successful tool input**. Status and screen reads never extend it, so screen-only access always lasts at most five minutes.
 
 In v1.2.0 and later, the approval dialog also shows the process ID and executable path that Windows reported for the pairing request. A packaged client normally shows its bundled `runtime\python.exe`. Several tools can use the same interpreter, so always compare the six digits. If the path cannot be displayed safely, the request is refused. These details stay in the app.
+
+Minimizing or closing the window ends sharing and revokes tool access, even if the app stays in the system tray. To resume, reopen iPhone Desk, reconnect and approve the tool again.
 
 The Windows named pipe is local to your sign-in session. One approved MCP process or CLI key signs each request. Restarting the MCP adapter requires a fresh approval. Conversations sharing one MCP process also share its access. These controls cannot protect you from malware on your PC or a misbehaving approved tool.
 

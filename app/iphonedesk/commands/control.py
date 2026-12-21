@@ -114,7 +114,7 @@ class Commands:
     @property
     def enabled(self):
         # The GUI timer is only for prompt teardown and display. Every request,
-        # queued input and gesture checks its own deadline even when minimized.
+        # queued input and gesture checks its own deadline.
         with self.guard:
             if self.listener is None:
                 return False
@@ -216,7 +216,7 @@ class Commands:
             and not m.s._active_recv_task.done()
             and m.q in m.s._subscribers
             and not m.s._subscribers[m.q].needs_key
-            and e.can_control(self.generation, background=True)
+            and e.can_control(self.generation)
         )
 
     def changed(self):
@@ -224,7 +224,7 @@ class Commands:
         self.view = None
 
     def observe(self, frame, moving, revision):
-        # Keep one reference to the current decoder result, including while minimized.
+        # Keep one reference to the current decoder result.
         if moving or self.revision != revision or self.latest is None or self.latest[1:] != frame[1:]:
             self.changed()
         self.latest = frame

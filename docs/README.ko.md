@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.3.0/iPhoneDesk-1.3.0-Setup-x64.exe">Windows용 v1.3.0 다운로드</a></strong>
-  &ensp;<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.3.0/iPhoneDesk-1.3.0-windows-x64.zip">포터블 ZIP</a>
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.4.0/iPhoneDesk-1.4.0-Setup-x64.exe">Windows용 v1.4.0 다운로드</a></strong>
+  &ensp;<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v1.4.0/iPhoneDesk-1.4.0-windows-x64.zip">포터블 ZIP</a>
   &ensp;<a href="../README.md">English</a>
 </p>
 
@@ -45,7 +45,7 @@ Windows 11 x64와 iOS 27 이상이 필요합니다. iPhone에서 개발자 모�
 
 설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 실행 전 [파일 확인 방법](SECURITY.md#한국어)을 참고하세요.
 
-1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-1.3.0-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
+1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-1.4.0-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
 2. iPhone의 잠금을 풀고 USB 데이터 케이블로 연결하세요. [신뢰 요청](https://support.apple.com/ko-kr/109054)이 뜨면 본인 PC인지 확인하고 승인하세요.
 3. [화면 공유](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/)에는 보기 전용도 **개발자 모드**가 필요합니다. 일부 보안 보호 수준이 낮아지므로 [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 먼저 확인하세요. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**에서 켜고 재시동한 뒤 다시 승인합니다. [메뉴가 보이지 않을 때](USAGE.ko.md#개발자-모드)
 4. 시작 메뉴에서 **iPhone Desk**를 엽니다. **USB 찾기** 또는 `F5`로 목록을 갱신하고, 본인 iPhone을 골라 **USB 연결**을 누르세요. 첫 연결에는 인터넷이 필요할 수 있습니다.
@@ -71,10 +71,11 @@ v1.2.0 이하에서 업데이트하려면 **⋯ → 업데이트 → 지금 확�
 - 검색란을 클릭하고 PC 한/영 키로 `서울숲`이나 `Seoul`을 입력해 보세요. 잠시 멈추면 글자가 iPhone에 들어갑니다.
 - iPhone의 링크를 PC에서 쓰려면 **⋯ → 입력 설정**에서 [**iPhone → PC 자동 복사**](USAGE.ko.md#클립보드)를 켜고, iPhone에서 링크를 복사한 뒤 Windows 앱에 붙여넣으세요.
 - 왼쪽 아래 종 버튼이나 `Ctrl + ↓`로 알림 센터를 열고 닫을 수 있습니다.
+- 오른쪽 사이드바의 카메라 버튼을 누르면 원본 크기의 PNG를 저장합니다. 스피커 **+** 또는 **−** 버튼을 누르거나 길게 눌러 iPhone 음량을 조절하세요. **×**가 표시된 모니터 버튼을 누르면 공유를 끝내고 기기 선택 화면으로 돌아갑니다.
 
 ## PC에서 다른 일을 하면서 조작하기
 
-iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에 계산을 맡겨 보세요. [로컬 명령과 MCP](COMMANDS.ko.md)는 iPhone에서 화면을 받아 기기로 직접 입력을 보냅니다. PC에서는 쓰던 앱에서 마우스와 키보드를 계속 사용할 수 있습니다.
+iPhone에서 계산기를 열고 iPhone Desk 창을 열어 둔 채 로컬 Codex에 계산을 맡겨 보세요. [로컬 명령과 MCP](COMMANDS.ko.md)는 iPhone에서 화면을 받아 기기로 직접 입력을 보냅니다. PC에서는 쓰던 앱에서 마우스와 키보드를 계속 사용할 수 있습니다.
 
 **⋯ → 입력 설정 → 로컬 명령 허용 · MCP**를 켜고 앱과 도구에 표시된 여섯 자리 번호를 대조하세요. 해당 도구에 화면만 허용하거나 조작까지 허용할 수 있습니다. 요청한 화면은 도구에 전달됩니다. 5분간 입력이 없거나 공유가 끝나면 권한이 꺼집니다. [직접 권한을 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제)할 수도 있습니다.
 
@@ -84,7 +85,9 @@ iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에
 
 잠금은 iPhone에서 직접 풀어야 합니다. 일부 앱은 PC 입력에 반응하지 않을 수 있습니다. 암호 입력과 결제는 iPhone에서 직접 하세요. PC로 글을 입력할 때는 iPhone 클립보드를 잠시 사용합니다.
 
-**최소화해도 연결이 유지됩니다.** 공유를 끝내려면 **⋯ → 화면 공유 종료**를 누르거나 창을 닫으세요. 종료를 확인하지 못했다는 안내가 뜨면 iPhone의 기기 허브를 확인하세요. 화면은 움직이는데 여러 앱에서 클릭이 안 되면 `F5`로 입력을 다시 연결하세요.
+**창을 최소화하거나 닫으면 공유가 끝납니다.** 창을 닫아도 iPhone Desk는 Windows 시스템 트레이에 남습니다. 트레이 아이콘을 클릭하거나 앱을 다시 실행하면 [창이 다시 열립니다](USAGE.ko.md#창-조작). 공유하려면 직접 연결하세요. 앱을 완전히 종료하려면 **⋯ → 종료**를 누르거나 트레이 아이콘을 우클릭한 뒤 **종료**를 선택하세요.
+
+공유 종료를 확인하지 못했다는 안내가 뜨면 iPhone의 기기 허브를 확인하세요. 화면은 움직이는데 여러 앱에서 클릭이 안 되면 `F5`로 입력을 다시 연결하세요.
 
 기기 허브에는 [이 PC가 Mac으로 표시될 수 있습니다](USAGE.ko.md#기기-허브). 블루투스 연결은 필요하지 않습니다.
 
@@ -96,4 +99,4 @@ iPhone에서 계산기를 열고 iPhone Desk를 최소화한 뒤 로컬 Codex에
 
 ## 소스와 라이선스
 
-iPhone Desk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v1.3.0)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)
+iPhone Desk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v1.4.0)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)

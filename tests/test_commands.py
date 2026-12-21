@@ -472,9 +472,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.m.transfer.assert_not_awaited()
         self.m.home.assert_not_awaited()
 
-    async def test_only_successful_input_refreshes_five_minute_timeout_while_minimized(self):
-        self.e.set_minimized(True)
-        await asyncio.sleep(0)
+    async def test_only_successful_input_refreshes_five_minute_timeout(self):
         self.c.deadline = deadline = time.monotonic() + 12
         view = await self.view()
         self.assertEqual(self.c.view.expires, deadline)
@@ -540,17 +538,14 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.c.approve(self.c.pairing, control=True))
         self.assertFalse(self.c.enabled)
 
-    async def test_real_local_pipe_minimized_tap_and_type_no_desktop_use(self):
-        self.e.set_minimized(True)
-        await asyncio.sleep(0)
-        await asyncio.sleep(0)
+    async def test_real_local_pipe_tap_and_type_no_desktop_use(self):
         with (
             patch("iphonedesk.device.clipboard.publish") as publish,
             patch("iphonedesk.device.clipboard.pc_content") as clipboard,
             patch.object(self.e, "send") as local,
         ):
             status = await self.request("status")
-            self.assertTrue(status["ready"] and status["minimized"])
+            self.assertTrue(status["ready"])
             current = await self.request("screen")
             self.assertEqual((current["width"], current["height"]), (240, 480))
             point = {"view": current["view"], "x": 50, "y": 90}
@@ -565,8 +560,20 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             publish.assert_not_called()
             clipboard.assert_not_called()
             local.assert_not_called()
+
+    async def test_minimize_revokes_access_and_restore_cannot_reuse_the_grant(self):
+        view = await self.view()
+        self.e.set_minimized(True)
         self.assertTrue(self.e.minimized)
-        self.assertFalse(self.e.can_control(self.e.generation))
+        self.assertFalse(self.e.enabled or self.e.running)
+        self.assertIsNone(self.c.permission)
+        self.assertIsNone(self.c.view)
+        self.assertTrue(self.listener.stop.is_set())
+        self.assertFalse((await self.command("screen"))["ok"])
+        self.e.set_minimized(False)
+        self.assertFalse(self.c.permitted(self.token))
+        self.assertFalse((await self.command("tap", view=view, x=50, y=90))["ok"])
+        self.assertFalse(self.m.trace)
 
     async def test_once_per_share_off_for_reconnect_view_only_and_closed_window(self):
         view = await self.view()
@@ -868,13 +875,6 @@ class ControlMenuTests(unittest.TestCase):
                 self.assertIn("화면", w.brand.text())
                 self.assertIn("background", w.brand.styleSheet())
                 self.assertEqual(w.windowTitle(), "iPhone Desk · MCP")
-                with (
-                    patch.object(w, "isMinimized", return_value=True),
-                    patch.object(desk.QApplication, "alert") as alert,
-                ):
-                    w.update_brand()
-                    w.update_brand()
-                    alert.assert_called_once_with(w, 1500)
                 with patch.object(desk.QTimer, "singleShot") as later:
                     w.revoke_session()
                     self.assertIsNone(c.permission)

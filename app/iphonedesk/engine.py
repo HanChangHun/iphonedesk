@@ -181,6 +181,8 @@ class Engine(QObject):
 
     def change(self, enabled, transport=None, target=None, *, view_only=False, address=None):
         with self._selection_lock:
+            if enabled and (self.minimized or self.closing):
+                return
             self.generation += 1
             self.running = False
             self.paused = False
@@ -224,17 +226,10 @@ class Engine(QObject):
         return None
 
     def set_minimized(self, value):
-        """Keep the media session alive, but invalidate input from the previous window state."""
-        if self.minimized == value:
-            return
+        """Minimizing or hiding the window ends the share and cancels any pending reconnect."""
         self.minimized = value
-        if not value:
-            return
-        self.input_cutoff = time.monotonic()
-        queue = self.inputs
-        if self.running and queue is not None and self.loop and not self.loop.is_closed():
-            with contextlib.suppress(RuntimeError):
-                self.loop.call_soon_threadsafe(queue.suspend)
+        if value and self.enabled:
+            self.change(False)
 
     def send(self, action, *args):
         queue = self.inputs
@@ -248,13 +243,13 @@ class Engine(QObject):
             with contextlib.suppress(RuntimeError):
                 self.loop.call_soon_threadsafe(queue.enqueue, action, args, time.monotonic())
 
-    def can_control(self, gen, stamp=None, *, background=False):
+    def can_control(self, gen, stamp=None):
         if (
             not self.current(gen)
             or not self.running
             or self.paused
             or self.view_only
-            or (self.minimized and not background)
+            or self.minimized
             or (stamp is not None and stamp <= self.input_cutoff)
         ):
             return False
@@ -289,7 +284,7 @@ class Engine(QObject):
             self.control.disable()
             self.control.latest = None
         if self.inputs is not None:
-            self.inputs.suspend(keep_commands=False)
+            self.inputs.suspend()
         if self.media is not None:
             self.media.revoke(stall=True)
         self.video_changed.emit(gen, True)
@@ -303,7 +298,7 @@ class Engine(QObject):
         video = Playback(m, time.monotonic())
         self.idle_frame = video.idle
         while self.current(gen):
-            viewing = not self.minimized or (self.control is not None and self.control.enabled)
+            viewing = not self.minimized
             now = time.monotonic()
             if (
                 self.media is not None
@@ -498,7 +493,7 @@ class Engine(QObject):
         await finish_cleanup(finish())
 
     def request_scan(self):
-        if self.enabled or self.closing or not self.loop or self.loop.is_closed():
+        if self.enabled or self.closing or self.minimized or not self.loop or self.loop.is_closed():
             return False
         try:
             self.loop.call_soon_threadsafe(self.begin_scan, self.generation)

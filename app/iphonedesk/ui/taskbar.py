@@ -26,6 +26,7 @@ KEYS = (
 )
 ERRORS = (OSError, ValueError, pywintypes.error, pythoncom.com_error)
 API = ctypes.WinDLL("user32", use_last_error=True)
+RESTORE_MESSAGE = API.RegisterWindowMessageW(APP_ID + ".Restore")
 API.GetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
 API.GetClassLongPtrW.restype = ctypes.c_size_t
 API.SetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_size_t]
