@@ -69,6 +69,8 @@ Open **Clock → World Clock → +** in the Windows window. Click the city searc
 
 ## Mouse and keyboard
 
+The right sidebar is empty in the device picker. When sharing starts, the buttons appear in place and the window keeps its size.
+
 From left to right, the bottom row has **Notification Center**, **Full screen**, **Home**, **App switcher**, and **Keyboard**. The bell opens and closes Notification Center. The keyboard opens the draft editor.
 
 | Action | Windows input |
@@ -78,6 +80,7 @@ From left to right, the bottom row has **Notification Center**, **Full screen**,
 | Back | Right click or `Alt + ←` for the left-edge gesture in compatible apps |
 | Notification Center | With the iPhone unlocked, click the bell or press `Ctrl + ↓` to open or close it. Home also closes it. |
 | Home | Middle click, `Ctrl + H`, or a quick drag up from the bottom center |
+| Dismiss the Lock Screen after Face ID | During sharing, wait for the padlock on your iPhone to open. Press `Ctrl + H` on the PC or drag up from the bottom center. Once iPhone Desk confirms the phone is unlocked, the swipe returns you to the Home Screen or your last app. |
 | App switcher | `Ctrl + ↑` or drag up from the bottom center, pause until **App Switcher** appears and release |
 | Type | Click a phone text field and type. A preview appears over the bottom of the phone image. Pause to insert the text. |
 | Write a longer message | `Ctrl + K` opens an editor. Press Enter to paste into the selected field. |
@@ -87,6 +90,7 @@ From left to right, the bottom row has **Notification Center**, **Full screen**,
 | Rotate the view or toggle full screen | **⋯ → Rotate screen** or `Ctrl + R` rotates the view on your PC. `F11` toggles full screen. |
 | Screenshot | Click the camera in the right sidebar to save a [full-resolution PNG](#recording-and-diagnostics). |
 | iPhone volume | Click a **+** or **−** speaker button in the sidebar for one step. Hold it to keep adjusting. These buttons are hidden in **View only**. |
+| Lock iPhone | Click the padlock below the volume buttons. Unlock the phone on the device itself. The padlock is hidden in **View only**. |
 | Stop sharing | Click the monitor with an **×** in the sidebar or choose **⋯ → Stop sharing** to return to the device picker. |
 
 ### Window controls
@@ -210,10 +214,10 @@ Consent stays in effect while the app is in the system tray and ends when you qu
 | The picture stays still | Reading a stationary screen does not end the session. A stalled connection or a stream that cannot be decoded can still end sharing. |
 | Text looks soft | Stop scrolling briefly, then compare at the same window size over USB and Wi-Fi. The app scales the decoded frame for your display and requests a fresh image after movement settles. The phone controls the detail available in the stream. |
 | Video freezes or input is delayed | Stale commands are discarded. Check the screen before trying again. Select the phone and connection type again after a disconnect. |
-| A black screen or an unlock prompt | Wake and unlock the iPhone itself. Return to the Home Screen or an app. |
+| A black screen or an unlock prompt | Wake and unlock the iPhone. If the Lock Screen is still visible on the PC, press `Ctrl + H`. The app never replays a key pressed before authentication. If it cannot verify the screen state, swipe up on the iPhone. |
 | The picture updates, but no app responds | Press `F5` to reconnect touch and keyboard input. If necessary, stop sharing and reconnect. |
 | Only one app ignores clicks | Try a harmless control in Calculator. If it works there, use the phone directly for the affected app. The phone can receive an input even when the app ignores it. |
-| Notification Center is open | If the phone was unlocked when you opened the panel, click the bell again or press Home. Text and clipboard commands are disabled here. If the phone went to sleep or the app cannot confirm its lock state, close the panel on the phone. |
+| Notification Center is open | Click the bell or Home to dismiss it. This also works if the panel was open when you connected and iPhone Desk can confirm the phone is awake and unlocked. Text and clipboard commands remain unavailable until you close the panel. |
 | The camera or microphone is unavailable | Stop screen sharing before using them. |
 
 ### Developer Mode

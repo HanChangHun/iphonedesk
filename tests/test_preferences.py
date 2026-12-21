@@ -201,6 +201,22 @@ class PreferenceTests(WindowTestCase):
         self.download.assert_not_called()
         self.launch.assert_not_called()
 
+    def test_setup_steps_fit_with_an_update_banner_and_the_empty_sidebar(self):
+        from iphonedesk.device import wireless
+        from iphonedesk.diagnostics import Code
+
+        w = self.window
+        u = self.controller()
+        u.complete("1.3.0", True, False, 0)
+        w.set_language("en")
+        w.picker.show_phones(0, [], wireless.USB_HINTS[Code.TRUST])
+        self.app.processEvents()
+        self.assertTrue(u.banner.isVisible() and w.sidebar.isVisible())
+        self.assertTrue(w.picker.intro.isVisible())
+        for label in (*w.picker.intro.steps, w.picker.intro.usb_help, w.picker.description):
+            self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+        self.assertTrue(w.rect().contains(w.picker.find_btn.mapTo(w, w.picker.find_btn.rect().bottomRight())))
+
     def test_automatic_offer_dismiss_and_menu_install_quits_instead_of_hiding_to_tray(self):
         u = self.controller()
         with patch.object(updates.threading, "Thread") as thread:

@@ -1,8 +1,8 @@
-# iPhone Desk 1.4.0 review
+# iPhone Desk 1.4.1 review
 
 [한국어](REVIEW.ko.md)
 
-Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.0)
+Use these checks on Windows 11 x64. Finish any work in another copy of iPhone Desk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v1.4.1)
 
 ## Start
 
@@ -12,9 +12,9 @@ Use these checks on Windows 11 x64. Finish any work in another copy of iPhone De
 - Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
 - The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
 
-All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.4.0/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v1.4.1/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
 
-## Startup and updates in v1.4.0
+## Startup and updates in v1.4.1
 
 - Launch the app with no phone attached. Check that the picker opens while the app searches. Try opening the menu and closing the window before the search finishes. Reopen the app and check that discovery completes.
 
@@ -34,7 +34,8 @@ Use a screen without private information. None of these checks need a password, 
 | Address change | Reopen **Find by IP address…** and click **Cancel**. | The address stays saved for this phone alone. Clearing the field and choosing **Delete address** removes it and keeps automatic discovery on. |
 | Device | Verify the name and connection type. | Only the selected iPhone connects. |
 | Language | Choose **⋯ → Language / 언어**. Try both languages, then reopen the app. | The choice persists. Sidebar tooltips and the tray menu follow the language. Windows default selects Korean on Korean Windows and English elsewhere. Your input language stays the same. |
-| View only | Check **View only** before connecting. Click a digit in Calculator and type another digit. | The title says **View only**, the number stays unchanged and the bottom controls and volume buttons are hidden. Screenshot and Stop sharing remain available. |
+| Sidebar | Select a phone, connect and stop sharing. | The window and sidebar stay the same size and in the same place. Sidebar buttons appear only while sharing. |
+| View only | Check **View only** before connecting. Click a digit in Calculator and type another digit. | The title says **View only** and the number stays unchanged. The bottom controls, volume buttons and padlock are hidden. Screenshot and Stop sharing remain available. |
 | Control | Stop sharing, clear the checkbox and reconnect. Click `2 + 3 =` in Calculator. | The result is `5`. |
 | First tap after a pause | Clear Calculator, wait two seconds and click 7. Wait 30 seconds without touching the phone, then click 3. | The session stays open. On a healthy connection the display reads 7, then 73. |
 | Switch apps | Press `Ctrl + ↑` and choose an app. Click the bell twice. | Notification Center opens and closes on the unlocked phone. The next tap works. |
@@ -63,6 +64,8 @@ Use a test screen without personal data. Keep recording and buffering off when c
 | Open the menu with `F6`. Try `F7` and `F8` at normal window size. | Window size changes. Right-click inside the phone still goes back. **iPhone buttons** is hidden in View only. |
 | Resize the window to its minimum size, then rotate. Click the camera in the right sidebar. | Buttons keep their spacing without covering the phone. A full-resolution PNG appears in Pictures under `iPhone Desk`. |
 | Set a low volume. Click **+** and **−** once, then briefly hold each speaker button. | Each click changes iPhone volume by one step. Holding repeats until release. |
+| Briefly hold the padlock below the volume buttons, then release. | The iPhone locks once. Unlock it on the device itself. |
+| On a Face ID phone, wake the screen while sharing. Press `Ctrl + H` before authenticating, then again after the padlock opens. | The first press leaves the Lock Screen in place. Only the second press dismisses it. If the app cannot confirm the phone is unlocked, it shows a message and sends no input. |
 | Start recording and buffering. Minimize, then restore. Repeat with **×**. | The recording is saved, the unsaved replay is cleared and neither restarts on reconnect. |
 | Under **Recording and screenshots**, save a PNG at two window sizes. Start recording, rotate, then stop. Repeat with a disconnect and on quit. | PNG dimensions follow the phone. A red **REC** is visible during recording. Each silent MP4 plays through the end, including rotation. |
 | Enable diagnostics and buffering. Scroll and move a test item. After 35 seconds, press `F9`. | **Saved files** opens a clip of at most 30 seconds. In the optional ZIP, `ms` in `timeline.jsonl` corresponds to playback time in `screen.mp4`. Review both files privately. |

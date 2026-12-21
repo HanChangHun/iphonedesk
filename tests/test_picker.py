@@ -36,13 +36,16 @@ class FirstWindowTests(WindowTestCase):
         self.window.status("live", "USB")
         self.app.processEvents()
 
-    def test_only_the_first_live_session_expands_an_untouched_picker(self):
+    def test_first_connection_keeps_the_picker_footprint(self):
         win = self.window
-        self.assertEqual(win.size(), QSize(374, 496))
-        win.status("loading", "USB")
-        self.assertEqual(win.size(), QSize(374, 496))
-        self.connect()
         self.assertEqual(win.size(), QSize(374 + win.sidebar.width(), 897))
+        before = win.geometry()
+        self.assertEqual(win.picker.width(), 374)
+        win.status("loading", "USB")
+        self.app.processEvents()
+        self.assertEqual(win.geometry(), before)
+        self.connect()
+        self.assertEqual(win.geometry(), before)
         self.assertEqual(win.view.width(), 374)
         win.resize(342, 580)
         win.status("pause", engine.READY)
@@ -68,6 +71,40 @@ class FirstWindowTests(WindowTestCase):
 
 
 class PickerTests(InputWindowTestCase):
+    def test_picker_reserves_the_sidebar_and_video_area_throughout_a_share(self):
+        w, e = self.window, self.engine
+        for width, height in ((522, 898), (322, 442)):
+            for preview in (False, True):
+                with self.subTest(width=width, preview=preview):
+                    w.resize(width, height)
+                    w.picker.view_check.setChecked(preview)
+                    self.app.processEvents()
+                    window, area, sidebar = w.geometry(), w.picker.geometry(), w.sidebar.geometry()
+                    self.assertEqual(area.right() + 1, sidebar.left())
+                    self.assertEqual(sidebar.right(), width - 1)
+                    self.assertEqual(sidebar.width(), 52)
+                    self.assertTrue(w.sidebar.isVisible())
+                    for item in (w.capture_btn, *w.phone_buttons, w.stop_divider, w.stop_btn):
+                        self.assertFalse(item.isVisible())
+                    e.change(True, "usb", "phone", view_only=preview)
+                    w.status("loading", "USB")
+                    self.app.processEvents()
+                    self.assertEqual(w.picker.geometry(), area)
+                    self.assertEqual(w.sidebar.geometry(), sidebar)
+                    e.running = True
+                    w.status("live", "USB")
+                    self.app.processEvents()
+                    self.assertEqual(w.geometry(), window)
+                    self.assertEqual(w.view.geometry(), area)
+                    self.assertEqual(w.sidebar.geometry(), sidebar)
+                    self.assertTrue(w.capture_btn.isVisible() and w.stop_btn.isVisible())
+                    self.assertEqual(w.lock_btn.isVisible(), not preview)
+                    w.stop_btn.click()
+                    w.status("pause", engine.READY)
+                    self.app.processEvents()
+                    self.assertEqual(w.picker.geometry(), area)
+                    self.assertEqual(w.sidebar.geometry(), sidebar)
+
     def test_initial(self):
         self.assertFalse(self.engine.enabled)
         self.assertTrue(self.window.view.isHidden())

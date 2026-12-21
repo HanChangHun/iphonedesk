@@ -47,30 +47,45 @@ class MediaMenuTests(InputWindowTestCase):
         QTest.mouseClick(w.stop_btn, LEFT)
         self.assertFalse(self.engine.enabled)
         self.assertFalse(w.closing)
-        self.assertTrue(w.sidebar.isHidden())
+        self.assertTrue(w.sidebar.isVisible())
+        self.assertFalse(w.stop_btn.isVisible() or w.stop_divider.isVisible())
         self.assertIsNone(self.view.history)
+
+    def test_sidebar_lock_sends_one_press_and_closes_the_editor(self):
+        w = self.window
+        self.assertFalse(w.lock_btn.autoRepeat())
+        self.assertEqual(w.lock_btn.accessibleName(), "iPhone 잠그기")
+        w.set_language("en")
+        self.assertEqual(w.lock_btn.accessibleName(), "Lock iPhone")
+        w.compose()
+        self.assertTrue(w.composer.isVisible())
+        QTest.mouseClick(w.lock_btn, LEFT)
+        self.assertTrue(w.composer.isHidden())
+        self.assertEqual(self.events, [("lock",)])
 
     def test_sidebar_in_view_only_and_during_video_interruption(self):
         w, e = self.window, self.engine
         e.paused = True
         e.video_changed.emit(self.gen, True)
         self.assertTrue(w.stop_btn.isEnabled() and w.stop_btn.isVisible())
-        for b in (w.capture_btn, w.volume_down_btn, w.volume_up_btn):
+        for b in (w.capture_btn, w.volume_down_btn, w.volume_up_btn, w.lock_btn):
             self.assertFalse(b.isEnabled())
             b.click()
         e.media_request.assert_not_called()
         self.assertFalse(self.events)
         e.paused = False
         e.video_changed.emit(self.gen, False)
-        self.assertTrue(w.capture_btn.isEnabled() and w.volume_up_btn.isEnabled())
+        self.assertTrue(w.capture_btn.isEnabled() and w.volume_up_btn.isEnabled() and w.lock_btn.isEnabled())
 
         w.status("loading", "USB")
-        self.assertTrue(w.sidebar.isHidden())
+        self.assertTrue(w.sidebar.isVisible())
+        self.assertFalse(w.stop_btn.isVisible() or w.capture_btn.isVisible() or w.lock_btn.isVisible())
         e.change(True, "usb", "other", view_only=True)
         e.running = True
         w.status("live", "USB")
         self.app.processEvents()
         self.assertFalse(w.volume_down_btn.isVisible() or w.volume_up_btn.isVisible())
+        self.assertFalse(w.lock_btn.isVisible())
         self.assertTrue(w.capture_btn.isVisible() and w.stop_btn.isVisible())
         with patch.object(media, "folder_for", return_value=Path("Pictures")):
             QTest.mouseClick(w.capture_btn, LEFT)
@@ -78,7 +93,7 @@ class MediaMenuTests(InputWindowTestCase):
 
     def test_sidebar_preserves_spacing_and_keeps_toasts_over_the_video(self):
         w = self.window
-        buttons = (w.capture_btn, w.volume_up_btn, w.volume_down_btn, w.stop_btn)
+        buttons = (w.capture_btn, w.volume_up_btn, w.volume_down_btn, w.lock_btn, w.stop_btn)
         positions = [b.geometry() for b in buttons]
         w.toast(media.PRIVACY)
         for lang, capture, stop in (("ko", "화면 캡처", "화면 공유 종료"), ("en", "Screenshot", "Stop sharing")):

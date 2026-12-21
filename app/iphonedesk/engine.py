@@ -386,17 +386,37 @@ class Engine(QObject):
         from pymobiledevice3.exceptions import PyMobileDevice3Exception
         from pymobiledevice3.services.power_assertion import PowerAssertionService
 
-        while self.current(gen):
-            try:
-                async with PowerAssertionService(rsd) as service:
-                    if not self.current(gen):
-                        return
-                    async with service.create_power_assertion(
-                        "PreventUserIdleSystemSleep", "iPhone Desk", 35, "Screen mirroring"
-                    ):
-                        await asyncio.sleep(27)
-            except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError):
-                await asyncio.sleep(15)
+        async def request(stack):
+            async with asyncio.timeout(4):
+                service = await stack.enter_async_context(PowerAssertionService(rsd))
+                if not self.current(gen):
+                    return False
+                assertion = service.create_power_assertion(
+                    "PreventUserIdleSystemSleep", "iPhone Desk", 35, "Screen mirroring"
+                )
+                await stack.enter_async_context(assertion)
+                return self.current(gen)
+
+        async with contextlib.AsyncExitStack() as active:
+            retry_soon = False
+            while self.current(gen):
+                try:
+                    # Keep the previous connection open until the next assertion is in place.
+                    async with contextlib.AsyncExitStack() as pending:
+                        if not await request(pending):
+                            return
+                        await active.aclose()
+                        active.push_async_exit(pending.pop_all())
+                    # Leave time for one failed renewal and a quick retry before expiry.
+                    delay = 23
+                    retry_soon = True
+                except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError, KeyError, ValueError):
+                    if not retry_soon:
+                        await active.aclose()
+                    delay = 2 if retry_soon else 15
+                    retry_soon = False
+                if self.current(gen):
+                    await asyncio.sleep(delay)
 
     async def stream(self, rsd, gen, version):
         from iphonedesk.commands.control import Commands

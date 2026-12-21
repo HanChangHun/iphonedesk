@@ -125,6 +125,10 @@ class InputQueue:
         await m.prepare_input(action)
         if not self.active() or self.engine.minimized or stamp <= self.engine.input_cutoff:
             raise NotReady(RESET_QUEUE)
+        # A queued dismissal must not become a Home press or reopen the
+        # panel if it disappeared while another input or HID setup ran.
+        if stamp < m.cover.changed_at:
+            raise NotReady("화면이 바뀌었습니다. 다시 시도해 주세요.")
         if not self.engine.can_control(self.generation, stamp):
             raise NotReady(STALE_FRAME)
         if time.monotonic() - stamp > INPUT_TTL:
@@ -191,15 +195,15 @@ class InputQueue:
             await m.touch(m.point, False)
 
     async def _send(self, action, args, stamp, late):
-        from iphonedesk.device.link import SIDE_BUTTONS
+        from iphonedesk.device.link import COVER_BUTTONS, SIDE_BUTTONS
 
         m = self.mirror
         if action in ("down", "move", "up", "release"):
             await self._touch(action, args, stamp, late)
         elif action == "key":
             await m.key(*args)
-        elif action == "notifications" or (action in ("home", "switcher") and m.cover.visible):
-            # Home and the switcher only dismiss Notification Center.
+        elif action == "notifications" or (action in COVER_BUTTONS and m.cover.visible):
+            # All cover buttons perform the same dismissal after unlock.
             if m.point is None:
                 await m.swipe_cover(opening=not m.cover.visible)
         elif action == "home":

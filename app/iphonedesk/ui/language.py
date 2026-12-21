@@ -535,7 +535,7 @@ ENGLISH = {
     "알림 센터를 닫고 잠금이 해제된 앱에서 입력해 주세요.": "Close Notification Center and type in an unlocked app.",
     "iPhone 화면 상태를 확인하지 못했습니다. 다시 연결해 주세요.": "Couldn’t check the iPhone display. Please reconnect.",
     "iPhone 화면을 켜고 잠금을 풀어 주세요.": "Wake and unlock your iPhone.",
-    "iPhone에서 잠금을 풀거나 알림 센터를 닫아 주세요.": "Unlock your iPhone or close Notification Center.",
+    "iPhone에서 잠금을 푼 뒤 PC에서 Ctrl+H를 누르세요.": "Unlock your iPhone, then press Ctrl+H on your PC.",
     "화면이 바뀌었습니다. 다시 시도해 주세요.": "The screen changed. Try again.",
     "iPhone에서 잠금을 풀어 주세요.": "Unlock your iPhone.",
     "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요.": "Couldn’t check the lock status. Look at your iPhone.",

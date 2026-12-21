@@ -18,12 +18,12 @@ END = hid(0.5, 0.5 + 50 / 874, 0)
 
 class DragTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.now = time.monotonic()
         self.reports = []
         self.engine = Engine()
         self.engine.enabled = self.engine.running = True
         m = self.mirror = object.__new__(Mirror)
         m.cover = app_screen()
+        self.now = time.monotonic()
         m.input_revision = m.cover.revision
         m.prepare_input = AsyncMock()
         m.s = NS(_ensure_hid=AsyncMock(), _uhs=NS(send_touchscreen=self.send), _touch_service_id=1)

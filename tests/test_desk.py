@@ -296,7 +296,7 @@ class GuiTests(InputWindowTestCase):
                     self.window.picker.phones.mapTo(
                         self.window, self.window.picker.phones.rect().center()
                     ).x()
-                    - width / 2
+                    - self.window.picker.geometry().center().x()
                 ),
                 2,
             )

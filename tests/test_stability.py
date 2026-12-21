@@ -63,18 +63,68 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_late_power_service_does_not_keep_an_old_phone_awake(self):
         e, _ = self.prepare()
-        service = Mock()
-        context = AsyncMock()
+        connection = AsyncMock()
 
-        async def open_service():
+        async def open_service(*args, **kwargs):
             e.change(False)
-            return service
+            return connection
 
-        context.__aenter__.side_effect = open_service
-        with patch("pymobiledevice3.services.power_assertion.PowerAssertionService", return_value=context):
-            await asyncio.wait_for(e.awake(None, e.generation), 1)
-        context.__aexit__.assert_awaited_once()
-        service.create_power_assertion.assert_not_called()
+        rsd = NS(start_lockdown_service=open_service)
+        await asyncio.wait_for(e.awake(rsd, e.generation), 1)
+        connection.close.assert_awaited_once()
+        connection.send_recv_plist.assert_not_awaited()
+
+    async def test_power_renewal_holds_previous_connection_through_one_retry(self):
+        e, _ = self.prepare()
+        first, failed, replacement = AsyncMock(), AsyncMock(), AsyncMock()
+        failed.send_recv_plist.side_effect = ConnectionError()
+        rsd = NS(start_lockdown_service=AsyncMock(side_effect=[first, failed, replacement]))
+
+        async def renew(request):
+            first.close.assert_not_awaited()
+            failed.close.assert_awaited_once()
+            self.assertEqual(request["AssertionTypeKey"], "PreventUserIdleSystemSleep")
+
+        replacement.send_recv_plist.side_effect = renew
+        with patch.object(engine.asyncio, "sleep", side_effect=[None, None, asyncio.CancelledError]) as sleep:
+            with self.assertRaises(asyncio.CancelledError):
+                await e.awake(rsd, e.generation)
+        first.close.assert_awaited_once()
+        replacement.close.assert_awaited_once()
+        timeout = first.send_recv_plist.await_args.args[0]["AssertionTimeoutKey"]
+        refresh, retry, next_refresh = (call.args[0] for call in sleep.await_args_list)
+        self.assertLess(refresh + retry, timeout)
+        self.assertEqual(refresh, next_refresh)
+
+    async def test_cancel_during_power_renewal_releases_both_connections(self):
+        e, _ = self.prepare()
+        first, pending = AsyncMock(), AsyncMock()
+        rsd = NS(start_lockdown_service=AsyncMock(side_effect=[first, pending]))
+        started = asyncio.Event()
+
+        async def wait_for_reply(request):
+            started.set()
+            await asyncio.Event().wait()
+
+        pending.send_recv_plist.side_effect = wait_for_reply
+        with patch.object(engine.asyncio, "sleep", new_callable=AsyncMock):
+            task = asyncio.create_task(e.awake(rsd, e.generation))
+            try:
+                await asyncio.wait_for(started.wait(), 1)
+                first.close.assert_not_awaited()
+            finally:
+                await stop_task(task)
+        self.assertTrue(task.cancelled())
+        first.close.assert_awaited_once()
+        pending.close.assert_awaited_once()
+
+    async def test_late_assertion_releases_connection_without_waiting(self):
+        e, _ = self.prepare()
+        connection = AsyncMock()
+        connection.send_recv_plist.side_effect = lambda request: e.change(False)
+        rsd = NS(start_lockdown_service=AsyncMock(return_value=connection))
+        await asyncio.wait_for(e.awake(rsd, e.generation), 1)
+        connection.close.assert_awaited_once()
 
     async def test_first_frame_decoded_after_switch_cannot_make_the_new_phone_live(self):
         e, m = self.prepare()

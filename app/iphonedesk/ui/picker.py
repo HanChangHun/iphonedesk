@@ -133,6 +133,12 @@ class PhonePicker(QWidget):
         bounds.addLayout(align)
         bounds.addStretch(6)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Keep room for the heading and both connection choices beside the sidebar.
+        margin = min(18, max(6, (self.width() - 258) // 2))
+        self.layout().setContentsMargins(margin, 8, margin, 8)
+
     def _picker_heading(self):
         heading = QHBoxLayout()
         heading.setSpacing(10)

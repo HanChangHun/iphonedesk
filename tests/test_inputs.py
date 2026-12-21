@@ -6,9 +6,10 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
+from iphonedesk.device.link import Mirror
 from iphonedesk.engine import Engine
 from iphonedesk.inputs import MAX_PENDING, InputQueue
-from tests.fixtures import stop_task
+from tests.fixtures import app_screen, stop_task
 
 
 class QueueTests(unittest.IsolatedAsyncioTestCase):
@@ -22,7 +23,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             key=AsyncMock(),
             reset_input=AsyncMock(),
             transfer=AsyncMock(),
-            cover=NS(visible=False),
+            cover=app_screen(),
             swipe_cover=AsyncMock(),
             home=AsyncMock(),
             switcher=AsyncMock(),
@@ -258,3 +259,51 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             self.m.prepare_input.reset_mock()
         self.m.home.assert_not_awaited()
         self.m.switcher.assert_not_awaited()
+
+    async def test_home_after_face_id_only_dismisses_on_a_new_request(self):
+        m = object.__new__(Mirror)
+        m.cover = app_screen()
+        m.cover.display({"backlightState": "off"})
+        m.cover.update({"lockScreenVisible": True})
+        m.cover.display({"backlightState": "activeOn"})
+        m.last_input = asyncio.get_running_loop().time()
+        m.need_refresh = False
+        m.reset_input = AsyncMock()
+        m.home = AsyncMock()
+        m.key = AsyncMock()
+        protection = AsyncMock(side_effect=[True, False])
+        drag = AsyncMock(side_effect=lambda *args, **kwargs: m.cover.update({"lockScreenVisible": False}))
+        m.s = NS(
+            _rsd=NS(get_value=protection),
+            _uhs=NS(),
+            _touch_service_id=1,
+            _display_rotation=0,
+            _ensure_hid=AsyncMock(),
+            _indigo=NS(drag=drag),
+        )
+        self.queue.mirror = m
+        self.enqueue("home")
+        await self.drain()
+        drag.assert_not_awaited()
+        protection.assert_awaited_once_with(key="PasswordProtected")
+
+        self.enqueue("home")
+        self.enqueue("notifications")
+        self.enqueue("key", 80)
+        await self.drain()
+        self.assertEqual(protection.await_count, 2)
+        drag.assert_awaited_once()
+        self.assertGreater(drag.await_args.args[1], 0.99)
+        m.home.assert_not_awaited()
+        m.key.assert_not_awaited()
+        self.enqueue("key", 81)
+        await self.drain()
+        m.key.assert_awaited_once_with(81)
+
+    async def test_home_cannot_reach_the_next_app_during_hid_setup(self):
+        self.m.cover.update({"lockScreenVisible": True})
+        self.m.prepare_input.side_effect = lambda action: self.m.cover.update({"lockScreenVisible": False})
+        self.enqueue("home")
+        await self.drain()
+        self.m.home.assert_not_awaited()
+        self.m.swipe_cover.assert_not_awaited()

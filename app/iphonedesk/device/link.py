@@ -73,6 +73,9 @@ SIDE_BUTTONS = {
     "lock": (0x30, 0.05),
     "siri": (0xCF, 1.0),
 }
+COVER_BUTTONS = ("home", "switcher", "notifications")
+UNLOCK_HINT = "iPhone에서 잠금을 푼 뒤 PC에서 Ctrl+H를 누르세요."
+UNKNOWN_LOCK = "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요."
 
 
 class LinkLost(NotReady):
@@ -245,13 +248,18 @@ class CoverState:
         self.standby = False
         self.from_app = False
         self.revision = 0
+        self.changed_at = 0.0
         self.on_change = None
         self.on_media = None
+        # Older developer images omit backlight events. Keep normal app
+        # input working, but require an observed wake for a new cover.
         self.awake = True
+        self.wake_confirmed = False
         self.slept = False
 
     def changed(self):
         self.revision += 1
+        self.changed_at = time.monotonic()
         if self.on_media:
             self.on_media()
         if self.on_change:
@@ -274,6 +282,7 @@ class CoverState:
         # continuity with the previously interactive foreground app.
         state = display.get("backlightState")
         if state == "activeOn":
+            self.wake_confirmed = True
             if not self.awake:
                 self.awake = True
                 self.changed()
@@ -281,6 +290,7 @@ class CoverState:
                 self.from_app = True
         elif state in ("off", "alwaysOn", "inactive", "inactiveOn"):
             self.awake = False
+            self.wake_confirmed = False
             self.slept = True
             self.from_app = False
             self.changed()
@@ -296,14 +306,19 @@ class CoverState:
             raise NotReady("iPhone 화면을 켜고 잠금을 풀어 주세요.")
         if not self.visible:
             return
-        if action not in ("down", "scroll", "gesture", "home", "switcher", "notifications"):
+        # Face ID can unlock the phone while the cover is still visible.
+        # Without an uninterrupted app-to-cover transition, only allow a
+        # single edge swipe. Never promote a successful check to touch access.
+        if action in COVER_BUTTONS:
+            if not self.from_app and not self.wake_confirmed:
+                raise NotReady(UNKNOWN_LOCK)
+        elif action in ("down", "scroll", "gesture"):
+            if not self.from_app:
+                raise NotReady(UNLOCK_HINT)
+        else:
             self.allow_text()
-        # Both lockScreenVisible and springboard.lockstate become true when
-        # pulling down Notification Center on an unlocked iPhone. Never infer
-        # unlock from a single flag. Require an uninterrupted app-to-cover
-        # transition and a fresh, explicit negative protection result.
-        if not self.from_app:
-            raise NotReady("iPhone에서 잠금을 풀거나 알림 센터를 닫아 주세요.")
+        # Notification Center also sets lockScreenVisible. Always read
+        # protection from the device for this action, even after a denial.
         revision = self.revision
         try:
             protected = await asyncio.wait_for(rsd.get_value(key="PasswordProtected"), 0.8)
@@ -311,12 +326,12 @@ class CoverState:
             protected = None
         if revision != self.revision:
             raise NotReady("화면이 바뀌었습니다. 다시 시도해 주세요.")
+        if protected is True:
+            self.from_app = False
+            self.slept = True
+            raise NotReady(UNLOCK_HINT)
         if protected is not False:
-            if protected is True:
-                self.from_app = False
-                self.slept = True
-                raise NotReady("iPhone에서 잠금을 풀어 주세요.")
-            raise NotReady("잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요.")
+            raise NotReady(UNKNOWN_LOCK)
 
 
 class VideoReports:

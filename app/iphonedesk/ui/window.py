@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QMenu,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
+    QSpacerItem,
     QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
@@ -110,23 +112,18 @@ class Window(QWidget):
         self.activity = diagnostics.Activity(self, local_stats_port)
 
     def _restore_geometry(self):
-        self._initial_picker = None
         saved = self.settings.value("geometry") if self.settings.contains("geometry") else None
         if isinstance(saved, QByteArray) and self.restoreGeometry(saved):
             return
         available = QApplication.primaryScreen().availableGeometry()
-        live = self._default_live_size(available)
-        self.resize(min(400, live.width()), min(496, live.height()))
+        # Start with the same footprint as a portrait share, including the sidebar.
+        height = min(1100, int(available.height() * 0.87))
+        width = max(364, int((height - 108) * 402 / 874) + 12) + self.sidebar.width()
+        self.resize(min(width, available.width()), height)
         self.move(
             max(available.left(), available.right() - self.width() - 44),
             max(available.top(), available.center().y() - self.height() // 2),
         )
-        self._initial_picker = self.geometry()
-
-    @staticmethod
-    def _default_live_size(available):
-        height = min(1100, int(available.height() * 0.87))
-        return QSize(max(364, int((height - 108) * 402 / 874) + 12), height)
 
     def _connect_engine(self):
         self.engine.status.connect(self.engine_status)
@@ -215,10 +212,11 @@ class Window(QWidget):
         self.view = Screen(self)
         self.content.addWidget(self.view, 0, 0)
         self.picker = PhonePicker(self)
-        self.content.addWidget(self.picker, 0, 0, 1, 2)
+        self.content.addWidget(self.picker, 0, 0)
         self._build_sidebar()
         self._build_input_bar()
         self._build_controls()
+        self.picker.view_check.toggled.connect(self.update_controls)
         self.message = QLabel(self)
         self.message.setObjectName("toast")
         self.message.setWordWrap(True)
@@ -279,22 +277,25 @@ class Window(QWidget):
             color="#d6b9ff",
         )
 
-        def volume_button(action, tip):
+        def phone_button(action, tip, *, repeat=False):
             b = button(action, tip, lambda: self.media_ui.side_button(self.engine.generation, action))
-            b.setAutoRepeat(True)
-            b.setAutoRepeatInterval(160)
+            if repeat:
+                b.setAutoRepeat(True)
+                b.setAutoRepeatInterval(160)
             return b
 
-        self.volume_up_btn = volume_button("volume_up", "iPhone 음량 높이기")
-        self.volume_down_btn = volume_button("volume_down", "iPhone 음량 낮추기")
+        self.volume_up_btn = phone_button("volume_up", "iPhone 음량 높이기", repeat=True)
+        self.volume_down_btn = phone_button("volume_down", "iPhone 음량 낮추기", repeat=True)
+        self.lock_btn = phone_button("lock", "iPhone 잠그기")
+        self.phone_buttons = (self.volume_up_btn, self.volume_down_btn, self.lock_btn)
         self.stop_btn = button("stopSharing", "화면 공유 종료", self.deactivate, color="#ff99ae")
         self.stop_btn.setObjectName("stopSharing")
-        for b in (self.capture_btn, self.volume_up_btn, self.volume_down_btn, self.stop_btn):
+        for b in (self.capture_btn, *self.phone_buttons, self.stop_btn):
             if b is self.stop_btn:
-                divider = QLabel()
-                divider.setObjectName("divider")
-                divider.setFixedSize(26, 1)
-                tools.addWidget(divider, 0, Qt.AlignmentFlag.AlignHCenter)
+                self.stop_divider = QLabel()
+                self.stop_divider.setObjectName("divider")
+                self.stop_divider.setFixedSize(26, 1)
+                tools.addWidget(self.stop_divider, 0, Qt.AlignmentFlag.AlignHCenter)
             b.setFixedSize(38, 38)
             b.setIconSize(QSize(22, 22))
             tools.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -352,6 +353,9 @@ class Window(QWidget):
         for b in (self.bell_btn, self.full_btn, self.home_btn, self.switch_btn, self.text_btn):
             bottom.addWidget(b, 1, Qt.AlignmentFlag.AlignCenter)
         self.content.addWidget(self.bottom, 1, 0)
+        # Reserve the navigation row in the picker. Long setup instructions can borrow the space.
+        self.navigation_space = QSpacerItem(0, 0)
+        self.content.addItem(self.navigation_space, 1, 0)
 
     def eventFilter(self, obj, event):
         if obj is self.view and event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show):
@@ -466,20 +470,19 @@ class Window(QWidget):
     def update_controls(self):
         live = self.state == "live"
         ready = live and not self.engine.paused
-        can_control = ready and not self.engine.view_only
-        self.sidebar.setVisible(live)
+        view_only = self.engine.view_only if live else self.picker.view_check.isChecked()
+        for item in (self.capture_btn, self.stop_divider, self.stop_btn):
+            item.setVisible(live)
         self.capture_btn.setEnabled(ready)
-        for b in (self.volume_down_btn, self.volume_up_btn):
-            b.setVisible(not self.engine.view_only)
-            b.setEnabled(can_control)
-        self.bottom.setVisible(can_control)
+        for b in self.phone_buttons:
+            b.setVisible(live and not view_only)
+            b.setEnabled(ready and not view_only)
+        height = 0 if view_only else self.bottom.height()
+        self.navigation_space.changeSize(0, height, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Maximum)
+        self.content.invalidate()
+        self.bottom.setVisible(ready and not view_only)
 
     def _show_session(self, message, preview):
-        # Expand only the untouched first-run picker. Respect saved, snapped and manually placed windows.
-        initial, self._initial_picker = self._initial_picker, None
-        if initial == self.geometry() and self.windowState() == Qt.WindowState.WindowNoState:
-            size = self._default_live_size(self.screen().availableGeometry())
-            self._resize_centered(size + QSize(self.sidebar.width(), 0))
         target = self.engine.target
         self.engine.set_receiving(
             not preview
@@ -1237,8 +1240,7 @@ class Window(QWidget):
             self.tray.hide()
         self.picker.clear_pairing()
         if not self.isFullScreen() and not self.isMinimized():
-            if self._initial_picker != self.geometry() or self.isMaximized():
-                self.settings.setValue("geometry", self.saveGeometry())
+            self.settings.setValue("geometry", self.saveGeometry())
             self.settings.sync()
         self.activity.close()
         self.picker.stop_timers()

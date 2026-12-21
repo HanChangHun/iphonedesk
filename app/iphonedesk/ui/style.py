@@ -81,6 +81,12 @@ def icon(symbol, color=FG):
         line((15.5, 12), (22.5, 12))
         if symbol == "volume_up":
             line((19, 8.5), (19, 15.5))
+    elif symbol == "lock":
+        p.drawArc(QRectF(7, 2.5, 10, 10), 0, 180 * 16)
+        line((7, 7.5), (7, 10))
+        line((17, 7.5), (17, 10))
+        box(4, 10, 16, 11.5, 2.5)
+        line((12, 14.5), (12, 17))
     elif symbol == "refresh":
         p.drawArc(QRectF(4, 4, 16, 16), 92 * 16, 304 * 16)
         line((18.5, 3), (18.5, 8), (13.5, 8))
@@ -133,7 +139,7 @@ def icon(symbol, color=FG):
         line((9, 9), (4, 14), (9, 19))
     p.end()
     result = QIcon(canvas)
-    if symbol in ("camera", "volume_up", "volume_down"):
+    if symbol in ("camera", "volume_up", "volume_down", "lock"):
         p = QPainter(canvas)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
         p.fillRect(canvas.rect(), QColor("#797188"))
@@ -143,7 +149,7 @@ def icon(symbol, color=FG):
 
 
 WINDOW_STYLE = """
-QWidget#Desk, QWidget#bottom {background:#17151f;}
+QWidget#Desk {background:#111017;}
 SaveNotice {background:#201b2b;}
 SaveNotice QProgressBar {min-height:6px;max-height:6px;border:0;border-radius:3px;background:#493b61;}
 SaveNotice QProgressBar::chunk {background:#c6a2ff;width:16px;}
@@ -151,7 +157,7 @@ QWidget#caption {
     background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2e2242,stop:0.6 #201b2d,stop:1 #1b1824);
     border-bottom:1px solid #393045;
 }
-QWidget#bottom {border-top:1px solid #302a3d;}
+QWidget#bottom {background:#17151f;border-top:1px solid #302a3d;}
 QWidget#updateBanner {background:#302441;border-bottom:1px solid #513969;}
 QWidget#updateBanner QLabel {color:#e5d4ff;font-weight:600;}
 QPushButton#dismissUpdate {font-size:19px;color:#dfd0f5;}
