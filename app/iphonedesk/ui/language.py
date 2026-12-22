@@ -53,6 +53,84 @@ ERROR_PREFIXES = (
 
 ENGLISH = {
     "AI 대화": "AI chat",
+    "메모리 및 맞춤 설정": "Memory and personalization",
+    "메모리": "Memory",
+    "저장한 메모리": "Saved memories",
+    "맞춤 설정": "Personalization",
+    "메모리 검색": "Search memories",
+    "전체 삭제": "Delete all",
+    "총 {count}개": "{count} saved",
+    "직접 저장": "Added manually",
+    "자동 저장": "Saved automatically",
+    "{date} 삭제 예정": "Expires {date}",
+    "검색 결과가 없습니다.": "No matches",
+    "다른 단어로 검색해 보세요.": "Try another search.",
+    "아직 저장한 메모리가 없습니다.": "No saved memories yet",
+    "직접 추가하거나 맞춤 설정에서 자동 저장을 켜세요.": (
+        "Add a memory or turn on automatic saving in Personalization."
+    ),
+    "추가 버튼을 눌러 취향이나 자주 쓰는 앱을 알려 주세요.": (
+        "Click Add to save a preference or an app you use often."
+    ),
+    "메모리 설정": "Memory settings",
+    "답변 스타일": "Response style",
+    "나를 부를 호칭": "What to call me",
+    "호칭 입력 (선택)": "Name (optional)",
+    "한국어로 답할 때 존댓말 쓰기": "Use polite Korean",
+    "핵심부터 간결하게 답하기": "Keep answers concise and lead with the main point",
+    "이모지 쓰지 않기": "Avoid emoji",
+    "메모리를 꺼도 호칭과 답변 스타일은 두 AI에 공통으로 적용됩니다.": (
+        "Your name and style apply to both providers even when memory is off."
+    ),
+    "이 PC에 호칭과 메모리를 암호화하지 않고 저장합니다.": (
+        "Your name and memories are saved unencrypted on this PC."
+    ),
+    "메모리 사용": "Use memories",
+    "현재 질문과 관련 있는 항목만 AI에 보냅니다.": "Only send memories relevant to your current question.",
+    "대화에서 자동 저장": "Save automatically from chats",
+    "내가 보낸 메시지에서 취향과 근황을 골라 저장합니다.": (
+        "Save preferences and recent changes from messages you send."
+    ),
+    "Codex와 Claude Code 간 공유": "Share between Codex and Claude Code",
+    "두 AI가 서로의 메모리도 참고할 수 있습니다.": "Each provider can use memories saved with the other.",
+    "메모리 사용이 꺼져 있습니다. 맞춤 설정에서 켤 수 있습니다.": (
+        "Memory is off. You can turn it on in Personalization."
+    ),
+    "이 PC에 저장하고, 질문과 관련된 메모리만 최대 4개까지 AI에 보냅니다.": (
+        "Saved on this PC. Only up to four relevant memories go to the AI."
+    ),
+    "두 AI의 메모리에서 관련 항목을 최대 4개까지 골라 보냅니다.": (
+        "Up to four relevant memories are selected from both providers."
+    ),
+    "메모리 추가": "Add memory",
+    "메모리 수정": "Edit memory",
+    "메모리 삭제": "Delete memory",
+    "메모리 내용": "Memory text",
+    "저장한 날부터 30일 뒤에 삭제": "Delete 30 days after saving",
+    "자주 쓰는 앱이나 선호하는 설정을 한 가지씩 적어 주세요.": (
+        "Add one detail at a time, such as an app you use or a setting you prefer."
+    ),
+    "예를 들어, 광고 알림만 끄고 주문이나 답글 알림은 받고 싶어요.": (
+        "For example, mute ads but keep notifications about orders and replies."
+    ),
+    "비밀번호나 인증번호 등 민감한 정보는 입력하지 마세요.": (
+        "Keep passwords, verification codes and other sensitive data out."
+    ),
+    "이 메모리를 삭제할까요?": "Delete this memory?",
+    "메모리를 모두 삭제할까요?": "Delete all memories for this AI?",
+    "{provider}에 저장한 메모리 {count}개": "{provider} · {count} saved memories",
+    "대화 기록은 그대로 유지됩니다. 삭제한 메모리는 복구할 수 없습니다.": (
+        "Your chat history will stay intact. You can’t undo this deletion."
+    ),
+    "저장할 수 없는 내용입니다. 민감한 정보를 빼고 다시 시도하세요.": (
+        "This text can’t be saved. Remove sensitive information and try again."
+    ),
+    "메모리를 저장하지 못했습니다.": "Couldn’t save changes to memory.",
+    "메모리를 삭제하지 못했습니다.": "Couldn’t delete memories.",
+    "메모리를 불러오지 못했습니다.": "Couldn’t load memories.",
+    "메모리를 저장했습니다. 대화창 위의 메모리에서 확인하세요.": (
+        "Memory saved. Click Memory at the top of the chat to review it."
+    ),
     "AI 대화에서 iPhone 접근 끄기": "Turn off iPhone access in AI chat",
     "AI 제공자 선택": "Choose AI provider",
     "설치되지 않음": "Not installed",
@@ -79,7 +157,6 @@ ENGLISH = {
     "이 모델에서는 추론 강도를 선택할 수 없습니다.": "Effort is fixed for this model.",
     "선택한 내용 복사": "Copy selection",
     "메시지 전체 복사": "Copy entire message",
-    "다음부터 허용 여부 다시 묻기": "Ask for confirmation again next time",
     "iPhone 연결 확인 중…": "Checking iPhone connection…",
     "화면 확인 중…": "Reading the screen…",
     "화면 탭 중…": "Tapping…",
@@ -110,7 +187,9 @@ ENGLISH = {
     "작업 일시 정지": "Pause task",
     "작업 중단": "Stop task",
     "메시지 보내기": "Send message",
-    "이번 화면 공유에서 iPhone 접근을 허용할까요?": "Allow iPhone access during this share?",
+    "이 iPhone에 대한 권한을 기억할까요?": "Remember access for this iPhone?",
+    "다음 메시지를 보내면 저장한 권한을 적용합니다.": "Your saved access applies when you send a message.",
+    "iPhone 화면을 보며 도와드릴 수 있어요.": "I can help with what’s on your iPhone screen.",
     "대화 이름 변경": "Rename chat",
     "무엇을 도와드릴까요?": "How can I help?",
     "아래에서 iPhone 접근을 허용하면\n화면을 함께 보며 도와드릴 수 있어요.": (
@@ -120,6 +199,10 @@ ENGLISH = {
     "설정에서 배터리 사용량을 찾아 줘": "Find battery usage in Settings",
     "{provider}에 메시지 보내기": "Message {provider}",
     "대화와 허용한 화면은 AI 모델에 전송됩니다.": "Chats and approved screens go to the AI model.",
+    "대화와 허용한 화면, 관련 메모리를 AI에 보냅니다.": "Chats, approved screens and relevant memories go to the AI.",
+    "이 PC에 메모리를 자동 저장합니다.\n대화와 허용한 화면, 관련 메모리를 AI에 보냅니다.": (
+        "Memories are saved automatically on this PC.\nChats, approved screens and relevant memories go to the AI."
+    ),
     "보관함": "Archived",
     "제목과 메시지 검색": "Search titles and messages",
     "대화가 없습니다.": "No chats found.",
@@ -135,14 +218,12 @@ ENGLISH = {
     "요청한 화면은 {provider} 모델에 전송됩니다. 민감한 정보가 보이면 허용하지 마세요.": (
         "Requested screens go to the {provider} model. Decline if sensitive information is visible."
     ),
-    "다음부터는 {provider}에서 같은 권한을 선택하면 확인창 없이 적용됩니다.": (
-        "Next time you choose the same access in {provider}, it will apply without this confirmation."
+    "이 PC에서 {provider}로 이 iPhone을 사용할 때 선택한 권한을 기억합니다.": (
+        "This PC will remember your choice for this iPhone and {provider}."
     ),
-    "이번 공유에서는 {provider}의 다른 대화로 옮겨도 권한이 유지됩니다.": (
-        "Access carries over when you switch chats with {provider} during this share."
-    ),
-    "제공자를 바꾸거나 대화창을 닫으면 권한이 해제됩니다. 5분 동안 조작이 없어도 해제됩니다.": (
-        "Access ends when you switch providers, close the panel or go five minutes without a control action."
+    "다시 연결하거나 앱을 다시 열어도 메시지를 보내면 적용됩니다. 입력란 아래에서 언제든지 끌 수 있습니다.": (
+        "After you reconnect or reopen the app, access resumes when you send a message. "
+        "Turn it off at any time below the message box."
     ),
     "확인된 부분부터 이어서 진행해 줘. 이미 한 동작은 반복하지 마.": (
         "Check the current state and continue. Do not repeat previous actions."

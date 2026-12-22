@@ -29,8 +29,9 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Do this | Expected result |
 | --- | --- |
 | Without an iPhone, pick a model, Effort and Fast, then restart the app. Start a new chat, then open one you've sent a message in. | Your choices are still there. New chats use your last settings, and earlier chats keep their own. |
-| Allow screen only and open another chat with the same provider. Switch providers and back. | Access carries over only between chats with the same provider. |
-| Allow control, stop sharing and reconnect. | Access is off. |
+| Allow screen only and open another chat. Switch providers and phones separately, then switch back. | The menu shows your last choice for each iPhone and provider. New combinations start with access off. |
+| Allow control and wait five minutes. Restart the app, reconnect the same phone and send a message. | Control resumes when you send the message without another confirmation. |
+| Select **iPhone access off**, reconnect and ask about the screen. | The AI cannot see the screen. The access menu has only three choices. |
 
 ## Connection and controls
 

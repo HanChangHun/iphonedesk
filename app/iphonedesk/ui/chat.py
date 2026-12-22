@@ -4,7 +4,7 @@ import sqlite3
 from functools import wraps
 from math import ceil
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QContextMenuEvent, QGuiApplication, QKeySequence, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -29,6 +29,7 @@ from iphonedesk.chat import Chat
 from iphonedesk.chat_history import History
 from iphonedesk.chat_options import PROVIDERS, Options
 from iphonedesk.claude import ClaudeChat
+from iphonedesk.ui.chat_memory import MemoryDialog
 from iphonedesk.ui.chat_settings import ChatSettings, Dropdown
 from iphonedesk.ui.style import ACCENT, SUBTLE, icon
 from iphonedesk.ui.widgets import DeskDialog, button, row
@@ -394,6 +395,7 @@ class ChatPanel(QWidget):
         self.setObjectName("chat")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setStyleSheet(STYLE)
+        self.memory_dialog = None
         self.client = self._client(Options())
         self.db = None
         self.key = None
@@ -439,11 +441,14 @@ class ChatPanel(QWidget):
         self.provider_btn = action(lambda: self.settings.popup("provider"), "chatTitle")
         bar.addWidget(self.provider_btn)
         bar.addStretch()
+        self.memory_btn = button("memory", "메모리 및 맞춤 설정", self.open_memory, color=SUBTLE)
+        self.memory_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.history_btn = button("history", "대화 목록", self.toggle_list, color=SUBTLE)
         self.new_btn = button("plus", "새 대화", self.new_chat, color=SUBTLE)
         self.float_btn = button("detach", "", self.toggle_float, color=SUBTLE)
         self.close_btn = button("close", "대화창 닫기", self.dismiss, color=SUBTLE)
-        for b in (self.history_btn, self.new_btn, self.float_btn, self.close_btn):
+        for b in (self.memory_btn, self.history_btn, self.new_btn, self.float_btn, self.close_btn):
+            b.setFixedWidth(30)
             bar.addWidget(b)
         body.addWidget(header)
         self.pages = QStackedWidget()
@@ -559,14 +564,13 @@ class ChatPanel(QWidget):
                 b.setAccessibleName(ui(source))
                 b.setToolTip(ui(source))
         self.hero.setText(ui("무엇을 도와드릴까요?"))
-        self.note.setText(ui("아래에서 iPhone 접근을 허용하면\n화면을 함께 보며 도와드릴 수 있어요."))
         self.read_example.setText(ui("지금 화면에 보이는 내용을 요약해 줘"))
         self.act_example.setText(ui("설정에서 배터리 사용량을 찾아 줘"))
         placeholder = ui("{provider}에 메시지 보내기").format(provider=PROVIDERS[self.client.provider])
         self.editor.setPlaceholderText(placeholder)
         self.editor.setAccessibleName(placeholder)
         self.settings.update_labels()
-        self.disclosure.setText(ui("대화와 허용한 화면은 AI 모델에 전송됩니다."))
+        self._update_disclosure()
         self.recent.setText(ui("대화 목록"))
         self.archived.setText(ui("보관함"))
         self.sessions.setAccessibleName(ui("대화 목록"))
@@ -717,6 +721,8 @@ class ChatPanel(QWidget):
         event.accept()
 
     def suspend(self):
+        if self.memory_dialog:
+            self.memory_dialog.reject()
         self.settings.cancel()
         self.client.stop()
         self.sync_access()
@@ -748,6 +754,8 @@ class ChatPanel(QWidget):
     def sync_send(self):
         busy = self.client.busy
         available = not self.settings.problem
+        self.memory_btn.setVisible(self.client.provider in ("codex", "claude"))
+        self.memory_btn.setEnabled(not busy and self.pages.isEnabled())
         self.history_btn.setEnabled(not busy)
         self.provider_btn.setEnabled(not busy and self.pages.isEnabled())
         self.settings.setEnabled(not busy)
@@ -757,6 +765,74 @@ class ChatPanel(QWidget):
         self.pause_btn.setVisible(busy)
         self.stop_btn.setVisible(busy)
         self.resume_btn.setVisible(self.status == "paused" and not busy)
+
+    def _update_disclosure(self):
+        message = "대화와 허용한 화면은 AI 모델에 전송됩니다."
+        if self.db and self.client.provider in ("codex", "claude"):
+            try:
+                profile = self.db.memory.profile()
+            except sqlite3.Error:
+                profile = None
+            if profile and profile.enabled:
+                message = "대화와 허용한 화면, 관련 메모리를 AI에 보냅니다."
+                if profile.auto:
+                    message = (
+                        "이 PC에 메모리를 자동 저장합니다.\n대화와 허용한 화면, 관련 메모리를 AI에 보냅니다."
+                    )
+        self.disclosure.setText(self.ui(message))
+
+    def open_memory(self):
+        client = self.client
+        if not self.db or self.memory_dialog or client.busy or not self.pages.isEnabled():
+            return
+        if client.provider not in ("codex", "claude"):
+            return
+        try:
+            profile = self.db.memory.profile()
+        except sqlite3.Error:
+            self.win.toast("메모리를 불러오지 못했습니다.")
+            return
+        dialog = self.memory_dialog = MemoryDialog(self, self.db.memory, client.provider, profile)
+
+        def closed():
+            self.memory_dialog = None
+            dialog.deleteLater()
+            self._focus(self.editor)
+
+        dialog.changed.connect(client.reset_context)
+        dialog.changed.connect(self._update_disclosure)
+        dialog.finished.connect(closed)
+        dialog.open()
+
+    def _access_key(self):
+        # Old chatShareNotice values recorded a dismissed notice, not ongoing consent.
+        target = self.win.engine.target
+        return f"chatPhoneAccess/{target}/{self.client.provider}" if target else None
+
+    def _save_access(self, mode):
+        key = self._access_key()
+        if not key:
+            return
+        settings = self.win.settings
+        settings.setValue(key + "/mode", mode)
+        if mode != "off" and settings.value(key + "/notice") != "control":
+            settings.setValue(key + "/notice", mode)
+        settings.sync()
+        if settings.status() in (QSettings.Status.AccessError, QSettings.Status.FormatError):
+            self.win.toast("설정을 저장할 수 없습니다. 폴더 쓰기 권한을 확인하세요.")
+
+    def _selected_access(self):
+        mode = self.client.access.mode
+        if mode != "off" or self.win.state != "live" or self.win.engine.view_only:
+            return mode
+        key = self._access_key()
+        if not key:
+            return "off"
+        settings = self.win.settings
+        saved = settings.value(key + "/mode")
+        if saved in ("screen", "control") and settings.value(key + "/notice") in (saved, "control"):
+            return saved
+        return "off"
 
     def sync_access(self):
         mode = self.client.access.mode
@@ -768,54 +844,60 @@ class ChatPanel(QWidget):
         if self.access_btn.property("granted") != granted:
             self.access_btn.setProperty("granted", granted)
             self.access_btn.style().polish(self.access_btn)
-        self.access_btn.setText(self.ui(ACCESS[mode]))
+        selected = self._selected_access()
+        self.access_btn.setText(self.ui(ACCESS[selected]))
+        self.access_btn.setToolTip(
+            self.ui("다음 메시지를 보내면 저장한 권한을 적용합니다.") if selected != mode else ""
+        )
+        self.note.setText(
+            self.ui("아래에서 iPhone 접근을 허용하면\n화면을 함께 보며 도와드릴 수 있어요.")
+            if selected == "off"
+            else self.ui("iPhone 화면을 보며 도와드릴 수 있어요.")
+        )
 
     def access_menu(self):
         menu = QMenu(self)
+        selected = self._selected_access()
+        client, control = self.client, self.win.engine.control
+        key = self._access_key()
+
+        def choose(mode):
+            if client is self.client and control is self.win.engine.control and key == self._access_key():
+                self.authorize(mode)
+
         for mode, source in ACCESS.items():
             item = menu.addAction(self.ui(source))
             item.setCheckable(True)
-            item.setChecked(self.client.access.mode == mode)
-            item.triggered.connect(lambda checked, m=mode: self.authorize(m))
-        if self.win.settings.value(self._consent_key()) in ("screen", "control"):
-            menu.addSeparator()
-            menu.addAction(self.ui("다음부터 허용 여부 다시 묻기"), self.reset_consent)
+            item.setChecked(selected == mode)
+            item.triggered.connect(lambda checked, m=mode: choose(m))
         menu.aboutToHide.connect(menu.deleteLater)
         point = self.access_btn.mapToGlobal(self.access_btn.rect().topLeft())
         point.setY(point.y() - menu.sizeHint().height() - 4)
         menu.popup(point)
 
-    def _consent_key(self):
-        # The older notice promised to revoke on every chat switch.
-        return "chatShareNotice/" + self.client.provider
-
-    def reset_consent(self):
-        self.win.settings.remove(self._consent_key())
-        self.win.settings.sync()
+    def _screen_notice(self, provider):
+        return self.ui(
+            "요청한 화면은 {provider} 모델에 전송됩니다. 민감한 정보가 보이면 허용하지 마세요."
+        ).format(provider=provider)
 
     def _confirm_access(self, mode):
-        # Remember the notice only. A fresh grant always requires an explicit menu choice.
-        previous = self.win.settings.value(self._consent_key())
+        key = self._access_key()
+        previous = self.win.settings.value(key + "/notice") if key else None
         if previous in (mode, "control"):
             return True
         provider = PROVIDERS[self.client.provider]
         dialog = DeskDialog(
             self,
-            "이번 화면 공유에서 iPhone 접근을 허용할까요?",
+            "이 iPhone에 대한 권한을 기억할까요?",
             [
                 "공유 중에 이 도구가 화면을 보고 터치와 글 입력을 할 수 있습니다."
                 if mode == "control"
                 else "공유 중에 이 도구가 화면을 볼 수 있습니다. 터치와 글 입력은 차단됩니다.",
-                self.ui(
-                    "요청한 화면은 {provider} 모델에 전송됩니다. 민감한 정보가 보이면 허용하지 마세요."
-                ).format(provider=provider),
-                self.ui("이번 공유에서는 {provider}의 다른 대화로 옮겨도 권한이 유지됩니다.").format(
+                self._screen_notice(provider),
+                self.ui("이 PC에서 {provider}로 이 iPhone을 사용할 때 선택한 권한을 기억합니다.").format(
                     provider=provider
                 ),
-                "제공자를 바꾸거나 대화창을 닫으면 권한이 해제됩니다. 5분 동안 조작이 없어도 해제됩니다.",
-                self.ui("다음부터는 {provider}에서 같은 권한을 선택하면 확인창 없이 적용됩니다.").format(
-                    provider=provider
-                ),
+                "다시 연결하거나 앱을 다시 열어도 메시지를 보내면 적용됩니다. 입력란 아래에서 언제든지 끌 수 있습니다.",
             ],
             accept=ACCESS[mode],
         )
@@ -826,11 +908,17 @@ class ChatPanel(QWidget):
 
     def authorize(self, mode):
         if mode == "off":
+            self._save_access("off")
             self.suspend()
             self.win.update_brand()
             return
+        if self.client.access.mode != mode:
+            self._grant_access(mode, remember=True)
+
+    def _grant_access(self, mode, *, remember):
         win = self.win
         control = win.engine.control
+        key = self._access_key()
         if (
             mode not in ("control", "screen")
             or win.state != "live"
@@ -841,20 +929,19 @@ class ChatPanel(QWidget):
             or not win.require_session_monitor()
         ):
             self.set_status("offline")
-            return
+            return False
         if control.enabled and self.client.access.mode == "off":
             self.set_status("busy")
-            return
-        if self.client.access.mode == mode:
-            return
+            return False
         session, generation, client = win.session_change, win.engine.generation, self.client
-        if not self._confirm_access(mode):
-            return
+        if remember and not self._confirm_access(mode):
+            return False
         if (
-            self.isHidden()
+            not self.isVisible()
             or self.isMinimized()
             or client is not self.client
             or win.closing
+            or not win.isVisible()
             or win.isMinimized()
             or not win.wts
             or win.state != "live"
@@ -863,19 +950,20 @@ class ChatPanel(QWidget):
             or win.session_change != session
             or win.engine.control is not control
             or win.engine.generation != generation
+            or self._access_key() != key
         ):
-            return
+            return False
         self.granted = self.client.access.grant(mode)
         if not self.granted:
             self.set_status("busy")
         else:
-            if win.settings.value(self._consent_key()) != "control":
-                win.settings.setValue(self._consent_key(), mode)
-                win.settings.sync()
+            if remember:
+                self._save_access(mode)
             if self.status in ("busy", "offline"):
                 self.set_status("")
         self.sync_access()
         win.update_brand()
+        return self.granted
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -963,6 +1051,7 @@ class ChatPanel(QWidget):
     def _send(self, text, *, clear=False):
         if (
             not text
+            or self.memory_dialog
             or self.client.busy
             or not self.isVisible()
             or self.isMinimized()
@@ -979,6 +1068,11 @@ class ChatPanel(QWidget):
         if problem := self.settings.problem:
             self.set_status(problem)
             return
+        # Only sending or resuming a request can reactivate a saved choice.
+        # Rotate even a live token so a new turn gets a full deadline and no old view.
+        mode = self._selected_access()
+        if mode != "off" and not self._grant_access(mode, remember=False):
+            return
         self.settings.cancel()
         self.pending = text
         if clear:
@@ -986,6 +1080,8 @@ class ChatPanel(QWidget):
         self.editor.setReadOnly(True)
         self.bubble("user", text)
         self.scroll_down()
+        if self.client.provider in ("codex", "claude"):
+            self.client.memory = self.db.memory
         self.client.ask(text, self.records)
         self.sync_send()
 
@@ -1001,6 +1097,15 @@ class ChatPanel(QWidget):
         self.records.append(("user", text))
         self.pending = ""
         self.editor.setReadOnly(False)
+        # Learn only from accepted user text, never from drafts, screens or model replies.
+        if self.client.provider in ("codex", "claude"):
+            try:
+                note = self.db.memory.remember(self.client.provider, text)
+            except (sqlite3.Error, ValueError):
+                self.win.toast("메모리를 저장하지 못했습니다.")
+            else:
+                if note:
+                    self.win.toast("메모리를 저장했습니다. 대화창 위의 메모리에서 확인하세요.")
 
     def new_chat(self):
         if self.db and self.pages.isEnabled():

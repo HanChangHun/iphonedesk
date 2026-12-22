@@ -103,13 +103,16 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.access.grant("control"))
         self.assertFalse(self.c.dispatch(gate, peer, {"operation": "status", "args": {}})["ok"])
 
-    async def test_screen_grant_returns_image_and_warning_without_input_or_renewal(self):
+    async def test_chat_screen_read_renews_access_but_status_and_denied_calls_do_not(self):
         self.assertTrue(self.access.grant("screen"))
         self.assertEqual(self.access.mode, "screen")
-        deadline = self.c.deadline
+        deadline = self.c.deadline = time.monotonic() + 10
         self.assertTrue(metadata(await self.call("iphone_status"))["ready"])
+        self.assertEqual(self.c.deadline, deadline)
         result = await self.call("iphone_screen")
         self.assertTrue(result["success"])
+        self.assertGreater(self.c.deadline, deadline)
+        deadline = self.c.deadline
         text, image = result["contentItems"]
         self.assertEqual(text["type"], "inputText")
         self.assertEqual(image["type"], "inputImage")
@@ -124,6 +127,7 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
         denied = await self.call("iphone_screen")
         self.assertFalse(denied["success"])
         self.assertEqual(len(denied["contentItems"]), 1)
+        self.assertEqual(self.c.deadline, deadline)
 
     async def test_control_reuses_the_single_use_view_and_the_input_queue(self):
         self.assertTrue(self.access.grant("control"))
@@ -169,9 +173,9 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(mode=mode):
                 self.assertTrue(self.access.grant(mode))
                 previous = self.c.permission
-                deadline = self.c.deadline = time.monotonic() + 30
                 screen = metadata(await self.call("iphone_screen"))
                 self.assertEqual(self.c.activity[0], "screen")
+                deadline = self.c.deadline = time.monotonic() + 30
                 other = chat.PhoneAccess(self.e)
                 self.assertTrue(self.access.transfer_to(other))
                 self.assertIsNot(self.c.permission, previous)
@@ -189,7 +193,7 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
                 self.m.home.assert_not_awaited()
                 fresh = metadata(await self.call("iphone_screen", access=other))
                 self.assertEqual("view" in fresh, mode == "control")
-                self.assertEqual(self.c.deadline, deadline)
+                self.assertGreater(self.c.deadline, deadline)
                 other.revoke()
         self.listener.assert_not_called()
 

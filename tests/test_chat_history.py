@@ -278,6 +278,79 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.history.last(), key)
         self.assertEqual(self.history.messages(key), [("user", "내용")])
 
+    def test_delete_scrubs_user_and_assistant_text_title_and_freed_pages_before_restart(self):
+        h = self.history
+        self.assertEqual(h._db.execute("PRAGMA secure_delete").fetchone()[0], 1)
+        self.assertEqual(h._db.execute("PRAGMA journal_mode").fetchone()[0], "delete")
+        key = h.create("private-initial-title")
+        h.rename(key, "private-edited-title")
+        h.append(key, "user", "private-user-text" * 2400)
+        h.append(key, "assistant", "private-reply-text" * 2400)
+        keep = h.create("남길 대화")
+        h.append(keep, "assistant", "보존")
+        path = self.folder / "history.sqlite3"
+        self.assertIn(b"private-user-text", path.read_bytes())
+        h.delete(key)
+        self.assertGreater(h._db.execute("PRAGMA freelist_count").fetchone()[0], 0)
+        for file in self.folder.iterdir():
+            self.assertNotIn(b"private-", file.read_bytes())
+        self.assertEqual(h.messages(keep), [("assistant", "보존")])
+
+    def test_first_open_removes_legacy_residue_and_preserves_current_and_archived_sessions(self):
+        h = self.history
+        h._db.executescript("PRAGMA secure_delete = OFF; PRAGMA user_version = 0;")
+        options = Options("claude", "opus", "high", True)
+        active = h.create("Keep", options)
+        h.append(active, "user", "남길 메시지")
+        h.pin(active, True)
+        h.select(active)
+        h.configure(active, options)
+        archived = h.create("Archived")
+        h.archive(archived, True)
+        old = h.create("Removed")
+        h.append(old, "assistant", "discarded-content" * 2400)
+        h.delete(old)
+        h.close()
+        path = self.folder / "history.sqlite3"
+        self.assertIn(b"discarded-content", path.read_bytes())
+        reopened = History(self.folder)
+        self.addCleanup(reopened.close)
+        self.assertNotIn(b"discarded-content", path.read_bytes())
+        self.assertEqual(reopened.last(), active)
+        self.assertTrue(reopened.get(active).pinned)
+        self.assertTrue(reopened.get(archived).archived)
+        self.assertEqual(reopened.messages(active), [("user", "남길 메시지")])
+        self.assertEqual(reopened.preferred(), options)
+        schema = reopened._db.execute("PRAGMA schema_version").fetchone()
+        reopened.close()
+        again = History(self.folder)
+        self.addCleanup(again.close)
+        self.assertEqual(again._db.execute("PRAGMA schema_version").fetchone(), schema)
+        self.assertEqual(again._db.execute("PRAGMA secure_delete").fetchone()[0], 1)
+
+    def test_failed_compaction_leaves_history_readable_and_retries_later(self):
+        class FullDisk(sqlite3.Connection):
+            def execute(self, sql, *args):
+                if sql == "VACUUM":
+                    raise sqlite3.OperationalError("disk is full")
+                return super().execute(sql, *args)
+
+        key = self.history.create("Keep")
+        self.history.append(key, "assistant", "answer")
+        self.history._db.execute("PRAGMA user_version = 0")
+        self.history.close()
+        connection = sqlite3.connect(self.folder / "history.sqlite3", factory=FullDisk)
+        with patch("iphonedesk.chat_history.sqlite3.connect", return_value=connection):
+            failed = History(self.folder)
+        self.addCleanup(failed.close)
+        self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 0)
+        self.assertEqual(failed.messages(key), [("assistant", "answer")])
+        failed.close()
+        recovered = History(self.folder)
+        self.addCleanup(recovered.close)
+        self.assertEqual(recovered._db.execute("PRAGMA user_version").fetchone()[0], 1)
+        self.assertEqual(recovered.messages(key), [("assistant", "answer")])
+
     def test_reject_invalid_content_and_missing_sessions_without_partial_edits(self):
         with self.assertRaises(ValueError):
             self.history.create("   ")

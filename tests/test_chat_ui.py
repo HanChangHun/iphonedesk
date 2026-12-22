@@ -1,11 +1,12 @@
 """Exercise the docked and floating chat without real accounts or an iPhone."""
 
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
-from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QSettings, Qt
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QLineEdit, QMenu
@@ -46,8 +47,9 @@ class ChatWindowTests(WindowTestCase):
         self.app.processEvents()
         return self.w.chat
 
-    def live(self):
+    def live(self, target="a" * 64):
         e = self.engine
+        e.target = target
         e.enabled = e.running = True
         e.control = Commands(e, NS(view_only=False, closed=False, cover=app_screen()), e.generation)
         self.w.status("live", "USB")
@@ -644,21 +646,24 @@ class ChatWindowTests(WindowTestCase):
         settle()
         self.assertEqual(bar.value(), 20)
 
-    def test_approval_remembers_the_notice_not_the_access(self):
+    def test_access_menu_has_three_choices_and_old_notices_never_grant_access(self):
         self.live()
         p = self.open_chat()
-        saved = {"chatAccessNotice/codex": "control"}  # Previous, per-chat notice.
+        saved = {"chatAccessNotice/codex": "control", "chatShareNotice/codex": "control"}
         self.settings.value.side_effect = lambda key, *a, **kw: saved.get(key)
         self.settings.setValue.side_effect = saved.__setitem__
-        self.settings.remove.side_effect = saved.pop
+        saved[p._access_key() + "/mode"] = "control"  # An incomplete preference is not consent.
         with patch("iphonedesk.ui.chat.DeskDialog.exec", return_value=QDialog.DialogCode.Accepted) as ask:
+            self.complete("질문", "대답")
+            self.assertEqual(p.client.access.mode, "off")
             p.authorize("screen")
             p.new_chat()
             self.assertEqual(p.client.access.mode, "screen")
             p.dismiss()
             self.open_chat()
             self.assertIsNone(self.engine.control.permission)
-            p.authorize("screen")
+            self.assertEqual(p.access_btn.text(), "화면만 허용")
+            self.complete("화면 확인", "대답")
             self.assertEqual(ask.call_count, 1)
             ask.return_value = QDialog.DialogCode.Rejected
             p.authorize("control")
@@ -688,10 +693,109 @@ class ChatWindowTests(WindowTestCase):
             self.assertEqual(p.client.access.mode, "off")
             p.authorize("screen")
             self.assertEqual(ask.call_count, 4)
-            p.reset_consent()
-            p.authorize("off")
+            with patch.object(QMenu, "popup", autospec=True):
+                p.access_btn.click()
+            actions = p.findChildren(QMenu)[-1].actions()
+            self.assertEqual(
+                [a.text() for a in actions], ["iPhone 접근 꺼짐", "화면만 허용", "화면과 조작 허용"]
+            )
+            self.assertEqual([a.isChecked() for a in actions], [False, True, False])
+            p.choose_provider("codex")
+            actions[0].trigger()  # A menu left over from Claude cannot change Codex.
+            self.assertEqual(p.access_btn.text(), "화면과 조작 허용")
+            self.complete("확인", "대답")
+            self.assertEqual(p.client.access.mode, "control")
+            self.assertEqual(ask.call_count, 4)
+
+    def test_saved_mode_survives_restart_reconnect_and_downgrade_only_for_the_same_phone(self):
+        settings = self.base / "access.ini"
+        self.w.settings = QSettings(str(settings), QSettings.Format.IniFormat)
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted) as ask:
+            p.authorize("control")
+            p.shutdown()
+            self.w.settings = QSettings(str(settings), QSettings.Format.IniFormat)
+            self.w.status("pause", "")
+            self.live("b" * 64)
+            self.open_chat()
+            self.complete("다른 기기", "대답")
+            self.assertEqual(p.client.access.mode, "off")
+            self.w.status("pause", "")
+            self.live()
+            p.sync_access()
+            self.assertEqual(p.access_btn.text(), "화면과 조작 허용")
+            self.assertIsNone(self.engine.control.permission)
+            self.complete("같은 기기", "대답")
+            self.assertEqual(p.client.access.mode, "control")
             p.authorize("screen")
-            self.assertEqual(ask.call_count, 5)
+            p.dismiss()
+            self.open_chat()
+            self.complete("다시 열기", "대답")
+            self.assertEqual(p.client.access.mode, "screen")
+            self.assertFalse(self.engine.control.permission.control)
+            p.authorize("off")
+            p.shutdown()
+            self.w.settings = QSettings(str(settings), QSettings.Format.IniFormat)
+            self.open_chat()
+            self.complete("다시 시작", "대답")
+            self.assertEqual(p.client.access.mode, "off")
+            self.assertEqual(p.access_btn.text(), "iPhone 접근 꺼짐")
+            ask.assert_called_once()
+
+    def test_access_save_failure_warns_and_off_still_cancels_the_current_grant(self):
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        self.settings.status.return_value = QSettings.Status.AccessError
+        with patch.object(self.w, "toast") as toast:
+            p.authorize("off")
+            toast.assert_called_once()
+        self.assertIsNone(self.engine.control.permission)
+        self.assertEqual(p.client.access.mode, "off")
+
+    def test_saved_mode_renews_on_send_and_resume_but_never_from_poll_or_over_another_tool(self):
+        self.w.settings = QSettings(str(self.base / "access.ini"), QSettings.Format.IniFormat)
+        self.live()
+        p = self.open_chat()
+        control = self.engine.control
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted) as ask:
+            p.authorize("control")
+            old = control.permission
+            control.deadline = time.monotonic() + 3
+            self.complete("첫 요청", "대답")
+            self.assertIsNot(control.permission, old)
+            self.assertGreater(control.deadline, time.monotonic() + 240)
+            control.deadline = 0
+            p.poll.timeout.emit()
+            self.assertIsNone(control.permission)
+            self.assertEqual(p.access_btn.text(), "화면과 조작 허용")
+            self.assertFalse(self.w.ai_dot.isVisible())
+            server = self.start("두 번째 요청")
+            self.assertEqual(p.client.access.mode, "control")
+            self.assertIn("access: control", server.sent[-1]["params"]["input"][0]["text"])
+            p.pause()
+            self.assertIsNone(control.permission)
+            p.resume()
+            self.assertEqual(p.client.access.mode, "control")
+            p.stop()
+            self.assertIsNone(control.permission)
+            self.engine.view_only = True
+            self.complete("보기 전용", "대답")
+            self.assertIsNone(control.permission)
+            self.engine.view_only = False
+            with patch("iphonedesk.commands.control.local_pipe.Listener") as listener:
+                listener.return_value.stop.is_set.return_value = False
+                self.assertTrue(control.enable())
+                p.editor.setPlainText("다른 도구가 실행 중")
+                p.submit()
+                self.assertEqual(p.status, "busy")
+                self.assertFalse(p.client.busy)
+                self.assertIs(control.listener, listener.return_value)
+                self.assertEqual(p.editor.toPlainText(), "다른 도구가 실행 중")
+                control.disable()
+            ask.assert_called_once()
 
     def test_switching_providers_never_transfers_messages_drafts_or_grants(self):
         self.live()

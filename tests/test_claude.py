@@ -48,7 +48,7 @@ class ClaudeTests(unittest.TestCase):
         self.chat.accepted.connect(lambda: self.accepted.append(True))
 
     def ask(self):
-        self.chat.ask("private question", [("assistant", "private history")])
+        self.chat.ask("private question", [("user", "prior user question"), ("assistant", "private history")])
         self.p = self.chat.process
         self.assertEqual(self.p.sent[0]["request"]["subtype"], "initialize")
 
@@ -229,7 +229,8 @@ class ClaudeTests(unittest.TestCase):
         self.initialize(fast_mode_state="on")
         sent = self.p.sent[-1]
         self.assertEqual(sent["type"], "user")
-        self.assertIn("private history", sent["message"]["content"])
+        self.assertIn("prior user question", sent["message"]["content"])
+        self.assertNotIn("private history", sent["message"]["content"])
         self.assertEqual(self.accepted, [])
         self.event(
             "system",
@@ -279,6 +280,27 @@ class ClaudeTests(unittest.TestCase):
             self.assertIn("error", self.reply())
         self.event("system", subtype="init", tools=[*claude.NAMES, "Bash"], mcp_servers=[])
         self.assertEqual(self.finished[-1], ("", "unsupported"))
+
+    def test_first_turn_uses_the_latest_access_after_tool_negotiation(self):
+        self.assertTrue(self.chat.access.grant("control"))
+        self.ask()
+        self.initialize()
+        self.assertTrue(self.chat.access.grant("screen"))
+        self.list_tools()
+        text = self.p.sent[-1]["message"]["content"]
+        self.assertIn("access: screen", text)
+        self.assertNotIn("access: control", text)
+        self.assertTrue(text.endswith("private question"))
+
+    def test_queued_off_status_does_not_override_a_new_grant(self):
+        self.live()
+        self.call()
+        self.assertTrue(self.chat.access.grant("screen"))
+        self.app.processEvents()
+        result = self.reply()["result"]
+        self.assertTrue(result["isError"])
+        self.assertIn("iphone_status", result["content"][0]["text"])
+        self.assertNotIn("access is off", repr(result))
 
     def test_screen_image_is_only_returned_for_the_current_grant(self):
         self.live()

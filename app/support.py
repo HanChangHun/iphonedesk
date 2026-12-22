@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "2.0.2"
+VERSION = "2.1.0"
 APP_NAME = "iPhoneDesk"
 LAUNCHER = APP_NAME + ".exe"
 LEGACY_LAUNCHER = "iPhone Desk.exe"
@@ -27,6 +27,7 @@ APP_MODULES = (
     "iphonedesk.commands.cli",
     "iphonedesk.commands.control",
     "iphonedesk.commands.local_pipe",
+    "iphonedesk.commands.schema",
     "iphonedesk.connection",
     "iphonedesk.device.clipboard",
     "iphonedesk.device.link",
@@ -44,9 +45,12 @@ APP_MODULES = (
     "iphonedesk.media.diagnostics",
     "iphonedesk.media.movie",
     "iphonedesk.media.session",
+    "iphonedesk.memory",
+    "iphonedesk.memory_text",
     "iphonedesk.metrics",
     "iphonedesk.recovery",
     "iphonedesk.ui.chat",
+    "iphonedesk.ui.chat_memory",
     "iphonedesk.ui.chat_settings",
     "iphonedesk.ui.diagnostics",
     "iphonedesk.ui.keyboard",

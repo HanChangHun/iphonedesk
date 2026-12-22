@@ -3,15 +3,18 @@
 import asyncio
 import json
 
-from iphonedesk.commands import cli
+from iphonedesk.commands import schema
 
 TIMEOUT = 8.0
-OFF = "Phone access is off. Wait for the user to allow access in the iPhoneDesk chat."
+OFF = (
+    "Phone access is off. Only the user can choose Allow screen only (화면만 허용) or "
+    "Allow screen and control (화면과 조작 허용) in this chat."
+)
 INTERRUPTED = "Request interrupted. Check the phone before trying again."
 
 
 def tools(*, mcp=False):
-    specs = cli.tools()
+    specs = schema.tools()
     for spec in specs:
         if not mcp:
             del spec["annotations"]
@@ -19,6 +22,9 @@ def tools(*, mcp=False):
         if spec["name"] == "iphone_status":
             spec["description"] = (
                 "Check this chat's access without reading the screen. "
+                "access=true allows viewing and control=true also allows input. "
+                "If access=true and ready=false, the phone is temporarily unavailable. "
+                "Never ask again for a permission already granted. "
                 "Only the user may allow access in iPhoneDesk."
             )
     return specs
@@ -29,7 +35,7 @@ def _result(reply, *, screen=False):
     png = data.pop("png", None)
     if screen and data.get("ok"):
         if isinstance(png, str) and png:
-            data["warning"] = cli.SCREEN_WARNING
+            data["warning"] = schema.SCREEN_WARNING
         else:
             data = {"ok": False, "error": "No screen image returned."}
     items = [{"type": "inputText", "text": json.dumps(data, ensure_ascii=False)}]
@@ -50,14 +56,21 @@ class PhoneAccess:
         self._token = None
 
     @property
-    def mode(self) -> str:
+    def active_grant(self):
         control, token = self.engine.control, self._token
         if token is None or control is None or not control.permitted(token):
+            return None
+        return token
+
+    @property
+    def mode(self) -> str:
+        token = self.active_grant
+        if token is None:
             return "off"
         return "control" if token.control else "screen"
 
     def grant(self, mode: str) -> bool:
-        """Called only after the user approves the mode in the current chat."""
+        """Apply a user's manual or remembered choice to the current share."""
         control = self.engine.control
         if mode not in ("screen", "control") or control is None:
             return False
@@ -95,7 +108,7 @@ class PhoneAccess:
         try:
             if not isinstance(name, str) or not name.startswith("iphone_"):
                 raise ValueError
-            op, args = cli.validate({"operation": name[7:], "args": arguments})
+            op, args = schema.validate({"operation": name[7:], "args": arguments})
         except ValueError:
             callback(_error("Invalid command or arguments."))
             return

@@ -135,7 +135,7 @@ class ClaudeChat(Conversation):
                 "uuid": self.turn,
                 "session_id": self.thread or "",
                 "parent_tool_use_id": None,
-                "message": {"role": "user", "content": self.question},
+                "message": {"role": "user", "content": self._turn_text()},
             }
         )
         self.question = ""

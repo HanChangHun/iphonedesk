@@ -40,6 +40,8 @@
 !/app/iphonedesk/diagnostics.py
 !/app/iphonedesk/engine.py
 !/app/iphonedesk/inputs.py
+!/app/iphonedesk/memory.py
+!/app/iphonedesk/memory_text.py
 !/app/iphonedesk/metrics.py
 !/app/iphonedesk/recovery.py
 !/app/iphonedesk/update_key.py
@@ -53,6 +55,7 @@
 !/app/iphonedesk/commands/cli.py
 !/app/iphonedesk/commands/control.py
 !/app/iphonedesk/commands/local_pipe.py
+!/app/iphonedesk/commands/schema.py
 
 !/app/iphonedesk/device/
 /app/iphonedesk/device/*
@@ -79,6 +82,7 @@
 /app/iphonedesk/ui/*
 !/app/iphonedesk/ui/__init__.py
 !/app/iphonedesk/ui/chat.py
+!/app/iphonedesk/ui/chat_memory.py
 !/app/iphonedesk/ui/chat_settings.py
 !/app/iphonedesk/ui/diagnostics.py
 !/app/iphonedesk/ui/keyboard.py
@@ -101,6 +105,7 @@
 !/tests/test_chat.py
 !/tests/test_chat_access.py
 !/tests/test_chat_history.py
+!/tests/test_chat_memory_ui.py
 !/tests/test_chat_ui.py
 !/tests/test_chat_process.py
 !/tests/test_claude.py
@@ -114,6 +119,8 @@
 !/tests/test_keyboard.py
 !/tests/test_link.py
 !/tests/test_media_ui.py
+!/tests/test_memory.py
+!/tests/test_memory_text.py
 !/tests/test_metrics.py
 !/tests/test_pairing.py
 !/tests/test_picker.py

@@ -50,6 +50,22 @@ def icon(symbol, color=FG):
     elif symbol == "send":
         line((5, 11), (12, 4), (19, 11))
         line((12, 4), (12, 20))
+    elif symbol == "memory":
+        box(4, 3, 16, 18, 2.5)
+        line((8, 3), (8, 21))
+        line((12, 3), (12, 11), (14.5, 9), (17, 11), (17, 3))
+    elif symbol == "edit":
+        line((4, 20), (5, 15), (16.5, 3.5), (20.5, 7.5), (9, 19), (4, 20))
+        line((14, 6), (18, 10))
+    elif symbol == "trash":
+        line((3, 6), (21, 6))
+        line((9, 6), (9, 3), (15, 3), (15, 6))
+        line((5, 6), (6.5, 21), (17.5, 21), (19, 6))
+        line((10, 10), (10, 17))
+        line((14, 10), (14, 17))
+    elif symbol == "search":
+        p.drawEllipse(QPointF(10.5, 10.5), 7.2, 7.2)
+        line((16, 16), (21, 21))
     elif symbol == "history":
         p.drawArc(QRectF(3, 3, 18, 18), -152 * 16, 296 * 16)
         line((2, 4), (2, 9), (7, 9))

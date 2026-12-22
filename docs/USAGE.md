@@ -49,9 +49,19 @@ First install Codex CLI or Claude Code on your PC and sign in with `codex login`
 2. Connect your iPhone, click **iPhone access off** below the message box and choose **Allow screen only** or **Allow screen and control**.
 3. Send a task, such as "Use Calculator to add 2 and 3."
 
-The AI may tap things without asking first, so choose **Allow screen only** when that's enough. Access turns off when the AI hasn't controlled the phone for five minutes, or when you stop the task or stop sharing. **Fast** may cost extra.
+The AI may tap things without asking first, so choose **Allow screen only** when that's enough. **Fast** may cost extra.
 
-Your messages and any screens the AI requests go to the provider you chose. Chat history is stored unencrypted in `%LOCALAPPDATA%\iPhoneDesk\chat`. To erase it, quit the app and delete that folder.
+iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without reading or controlling the screen. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
+
+### Memory and response style
+
+Click the bookmark at the top of the chat to open **Memory**. In **Personalization**, choose what to be called, polite Korean, concise answers and whether to avoid emoji. Your name and style apply to both Codex and Claude Code even when memory is off.
+
+**Save automatically from chats** is on by default. iPhoneDesk looks for preferences and recent changes in new messages you send. It does this on your PC and skips old conversations and screen contents. Temporary memories such as a recent move expire after 30 days. Turn off **Use memories** to stop both automatic saving and sending memories.
+
+The provider you choose receives your messages and approved screens. iPhoneDesk sends up to four relevant memories per request, totaling at most 600 characters. Sharing memories between providers is off by default.
+
+Search or edit entries under **Saved memories**. Click the trash icon to delete one or **Delete all** to clear the selected provider’s memories. This leaves your chats and previously sent data intact. Chats, memories and your preferred name are stored unencrypted in `%LOCALAPPDATA%\iPhoneDesk\chat`. To erase them all, quit the app and delete that folder.
 
 ## Wi-Fi
 

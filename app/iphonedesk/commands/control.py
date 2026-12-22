@@ -235,7 +235,9 @@ class Commands:
                 return False
             now = time.monotonic()
             self.activity = (op, now + 2.0)
-            if op != "screen" and token.control:
+            # Reading the screen is activity for an in-app task. An external
+            # client may only extend its grant with a successful input.
+            if token.peer is None or (op != "screen" and token.control):
                 self.deadline = now + IDLE_SECONDS
             return True
 

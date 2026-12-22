@@ -2,11 +2,13 @@
 
 import sqlite3
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
 from iphonedesk.chat_options import Options
+from iphonedesk.memory import Memory
 
 _DEFAULT_OPTIONS = Options()
 
@@ -24,6 +26,8 @@ class Session:
 _SCHEMA = """
 PRAGMA foreign_keys = ON;
 PRAGMA trusted_schema = OFF;
+PRAGMA journal_mode = DELETE;
+PRAGMA secure_delete = ON;
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,
@@ -78,7 +82,9 @@ class History:
 
     def __init__(self, directory: Path):
         directory.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(directory / "history.sqlite3", timeout=1)
+        path = directory / "history.sqlite3"
+        existing = path.is_file()
+        self._db = sqlite3.connect(path, timeout=1)
         try:
             self._db.create_function("casefold", 1, str.casefold)
             self._db.executescript(_SCHEMA)
@@ -91,6 +97,16 @@ class History:
                         self._db.execute(f"ALTER TABLE sessions ADD COLUMN {name} {definition}")
                 if not self._db.execute("PRAGMA table_info(preferences)").fetchone():
                     self._import_preferences()
+            # secure_delete applies to future edits. Compact pre-existing databases once,
+            # outside the migration transaction, to clear previously deleted content.
+            if self._db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                # A busy or full disk should not block access to saved conversations.
+                # Leaving the version unset schedules another attempt on the next open.
+                with suppress(sqlite3.OperationalError):
+                    if existing:
+                        self._db.execute("VACUUM")
+                    self._db.execute("PRAGMA user_version = 1")
+            self.memory = Memory(self._db)
         except sqlite3.Error:
             self.close()
             raise
