@@ -299,7 +299,7 @@ class MediaControls(QObject):
         self.home_bar = enabled
         self.win.settings.setValue("homeBarClick", enabled)
 
-    def side_button(self, gen, name):
+    def side_button(self, gen, name, *, probe=False):
         w, e = self.win, self.engine
         if (
             not e.current(gen)
@@ -313,6 +313,10 @@ class MediaControls(QObject):
             return
         if name == "wake":
             if not e.can_wake():
+                # The shortcut can ask for a fresh reading even if the display
+                # monitor missed sleep. Do not clear an active text editor.
+                if probe:
+                    e.send("wake")
                 return
         elif e.paused or e.can_wake():
             return

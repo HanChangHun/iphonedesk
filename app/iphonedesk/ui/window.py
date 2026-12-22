@@ -150,7 +150,7 @@ class Window(QWidget):
     def _register_shortcuts(self):
         for key, cb in [
             ("Ctrl+H", self.home),
-            ("Ctrl+Shift+H", lambda: self.media_ui.side_button(self.engine.generation, "wake")),
+            ("Ctrl+Shift+H", lambda: self.media_ui.side_button(self.engine.generation, "wake", probe=True)),
             ("Ctrl+K", self.compose),
             ("Ctrl+R", self.rotate),
             ("Ctrl+,", self.show_preferences),

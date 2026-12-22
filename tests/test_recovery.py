@@ -333,10 +333,17 @@ class ManualWakeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_wake_requires_confirmed_sleep_and_a_current_interactive_share(self):
         e, cover = self.e, self.m.cover
-        for state in (None, "activeOn", "inactive", "inactiveOn", "unknown"):
+        for state in (None, "activeOn", "inactive", "unknown"):
             cover.display({"backlightState": state})
             self.assertFalse(e.can_wake())
+            self.display.return_value = {"displays": [{"displayId": 1, "backlightState": state}]}
+            e.inputs.last_wake = float("-inf")
             await self.send("wake")
+        self.assertEqual(self.display.await_count, 4)
+        self.button.assert_not_awaited()
+        self.m.s._ensure_hid.reset_mock()
+        e.inputs.last_wake = float("-inf")
+        self.display.return_value = {"displays": [{"displayId": 1, "backlightState": "off"}]}
         cover.display({"backlightState": "off"})
         for state in ({}, {"lockScreenVisible": True, "standByVisible": True}):
             cover.update(state)
@@ -352,6 +359,37 @@ class ManualWakeTests(unittest.IsolatedAsyncioTestCase):
         await self.send("wake")
         self.m.s._ensure_hid.assert_not_awaited()
         self.button.assert_not_awaited()
+
+    async def test_inactive_on_can_wake_only_on_the_lock_screen(self):
+        cover = self.m.cover
+        panel = {"displayId": 1, "external": False, "primary": True, "backlightState": "inactiveOn"}
+        external = {"displayId": 2, "external": True, "backlightState": "activeOn"}
+        self.display.return_value = {"displays": [panel, external]}
+        cover.update({"lockScreenVisible": False})
+        cover.display(panel)
+        self.assertFalse(self.e.can_wake())
+        self.assertFalse(await self.m.sleeping_display())
+        cover.update({"standByVisible": True, "lockScreenVisible": True})
+        self.assertFalse(self.e.can_wake())
+        cover.update({"standByVisible": False, "lockScreenVisible": True})
+        self.assertTrue(self.e.can_wake())
+        self.e.pause_video(self.e.generation)
+        await recovery.VideoRecovery(self.e, self.m, self.e.generation).check_sleep()
+        await self.send("wake", "wake")
+        self.assertEqual([a.args for a in self.button.await_args_list], [(12, 0x30, 1), (12, 0x30, 2)])
+
+    async def test_shortcut_can_recheck_missed_sleep_without_toggling_an_awake_screen(self):
+        self.m.cover.display({"backlightState": "activeOn"})
+        self.assertFalse(self.e.can_wake())
+        panel = {"displayId": 1, "backlightState": "activeOn"}
+        self.display.return_value = {"displays": [panel]}
+        await self.send("wake")
+        self.button.assert_not_awaited()
+        self.e.inputs.last_wake = float("-inf")
+        panel["backlightState"] = "inactiveOn"
+        await self.send("wake")
+        self.assertEqual(self.display.await_count, 2)
+        self.assertEqual(self.button.await_count, 2)
 
     async def test_wake_rechecks_the_target_and_all_builtin_panels(self):
         off = {"displayId": 1, "backlightState": "off"}

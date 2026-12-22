@@ -38,6 +38,7 @@ class Screen(QWidget):
         self.home_timer.setSingleShot(True)
         self.home_timer.timeout.connect(self.click_home)
         self.home_generation = None
+        self.wake_click = False
         self.edge_mode = ""
         self.turn = 0
         self.setCursor(Qt.CursorShape.ArrowCursor)
@@ -200,6 +201,14 @@ class Screen(QWidget):
         super().focusOutEvent(event)
 
     def mousePressEvent(self, ev):
+        # A sleeping display has no current frame or touch rectangle. Consume
+        # the entire click here, including a double-click across the first frame.
+        if ev.button() == LEFT:
+            self.wake_click = self.engine.can_wake()
+            if self.wake_click:
+                self.home_timer.stop()
+                self.win.media_ui.side_button(self.engine.generation, "wake")
+                return
         if (
             self.engine.view_only
             or self.engine.paused
@@ -231,6 +240,9 @@ class Screen(QWidget):
             self.win.home()
 
     def mouseDoubleClickEvent(self, ev):
+        if ev.button() == LEFT and self.wake_click:
+            self.wake_click = False
+            return
         if (
             ev.button() == LEFT
             and self.home_timer.isActive()

@@ -263,7 +263,8 @@ class InputQueue:
         def valid():
             return (
                 self.active()
-                and e.can_wake()
+                and not e.minimized
+                and m.cover.can_check_wake
                 and stamp > e.input_cutoff
                 and stamp >= m.cover.changed_at
                 and time.monotonic() - stamp <= INPUT_TTL

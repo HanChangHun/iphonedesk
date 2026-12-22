@@ -242,7 +242,7 @@ class Engine(QObject):
         queue = self.inputs
         if (
             self.running
-            and (self.can_wake() if action == "wake" else not self.paused)
+            and (action == "wake" or not self.paused)
             and queue is not None
             and not self.view_only
             and not self.minimized

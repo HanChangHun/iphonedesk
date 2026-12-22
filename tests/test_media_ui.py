@@ -1,6 +1,7 @@
 """Qt media actions are local, visible and bound to the share that opened the menu."""
 
 import time
+import warnings
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace as NS
@@ -15,6 +16,7 @@ from iphonedesk.media.capture import PNG_SAVED, REPORT_FAILED, SAVED, WRITE_FAIL
 from iphonedesk.media.diagnostics import Options
 from iphonedesk.media.session import State
 from iphonedesk.ui import media
+from iphonedesk.ui.keyboard import CTRL, SHIFT, K
 from iphonedesk.ui.screen import LEFT, RIGHT
 from iphonedesk.ui.window import Window
 from tests.fixtures import InputWindowTestCase, app_screen, video_frame
@@ -185,8 +187,10 @@ class MediaMenuTests(InputWindowTestCase):
         slot = w.lock_btn.geometry()
         shortcut = next(s for s in w.shortcuts if s.key().toString() == "Ctrl+Shift+H")
         self.assertFalse(shortcut.autoRepeat() or w.wake_btn.autoRepeat())
+        # A keyboard request can recheck a missed backlight update.
         shortcut.activated.emit()
-        self.assertFalse(self.events)
+        self.assertEqual(self.events, [("wake",)])
+        self.events.clear()
         cover.display({"backlightState": "off"})
         e.paused = True
         e.video_changed.emit(self.gen, True)
@@ -223,8 +227,42 @@ class MediaMenuTests(InputWindowTestCase):
         w.show_sidebar_btn.click()
         self.assertTrue(w.lock_btn.isEnabled() and w.lock_btn.isVisible())
         wake.trigger()
-        shortcut.activated.emit()
         self.assertEqual(self.events, [("wake",)] * 3)
+
+    def test_dark_lock_screen_supports_wake_key_and_consumes_the_wake_click(self):
+        w, e = self.window, self.engine
+        cover = app_screen()
+        e.inputs = InputQueue(e, NS(cover=cover), self.gen)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            self.app.setActiveWindow(w)
+        self.view.setFocus()
+        cover.display({"backlightState": "inactiveOn"})
+        self.assertFalse(e.can_wake())
+        cover.update({"standByVisible": False, "lockScreenVisible": True})
+        e.paused = True
+        e.video_changed.emit(self.gen, True)
+        self.app.processEvents()
+        self.assertTrue(w.wake_btn.isVisible() and w.lock_btn.isHidden())
+        self.assertTrue(self.view.rect_on_screen.isEmpty())
+        QTest.keyClick(self.app.focusWidget() or self.view, K.Key_H, CTRL | SHIFT)
+        self.assertEqual(self.events, [("wake",)])
+        point = self.view.rect().center()
+        QTest.mouseClick(self.view, RIGHT, pos=point)
+        QTest.mousePress(self.view, LEFT, pos=point)
+        self.assertFalse(self.view.pressed)
+        self.assertEqual(self.events, [("wake",), ("wake",)])
+        cover.display({"backlightState": "activeOn"})
+        e.paused = False
+        e.video_changed.emit(self.gen, False)
+        self.view.frame(video_frame())
+        self.view.grab()
+        QTest.mouseRelease(self.view, LEFT, pos=point)
+        QTest.mouseDClick(self.view, LEFT, pos=point)
+        QTest.mouseRelease(self.view, LEFT, pos=point)
+        self.assertEqual(self.events, [("wake",), ("wake",)])
+        QTest.mouseClick(self.view, LEFT, pos=point)
+        self.assertEqual([event[0] for event in self.events], ["wake", "wake", "down", "up"])
 
     def test_power_actions_do_not_follow_backlight_or_session_changes(self):
         w, e = self.window, self.engine

@@ -263,9 +263,17 @@ class CoverState:
         self.slept = False
 
     @property
+    def can_check_wake(self):
+        return self.visible is not None and not self.standby
+
+    def sleeping_panel(self, state):
+        # Some iPhones report inactiveOn for a dark Lock Screen. Dimming
+        # in an app must never be enough to send the power toggle.
+        return state in SLEEP_STATES or (state == "inactiveOn" and self.visible is True)
+
+    @property
     def can_wake(self):
-        # A dimming screen, StandBy and missing display reports are not proof of sleep.
-        return self.backlight in SLEEP_STATES and self.visible is not None and not self.standby
+        return self.can_check_wake and self.sleeping_panel(self.backlight)
 
     def changed(self):
         self.revision += 1
@@ -884,24 +892,24 @@ class Mirror:
         async with DeviceInfoService(s._rsd) as info:
             reply = await info.get_display_info()
         panels = [d for d in reply["displays"] if not d.get("external")]
-        current = next((d for d in panels if d.get("displayId") == s._display_id), None)
+        current = next((d for d in panels if d.get("displayId") in (s._display_id, str(s._display_id))), None)
         if current is None or self.cover.revision != revision:
             return False
         if current.get("backlightState") == "activeOn":
             self.cover.display(current)
-        return all(d.get("backlightState") in SLEEP_STATES for d in panels)
+        return all(self.cover.sleeping_panel(d.get("backlightState")) for d in panels)
 
     async def wake(self):
         self.ensure_current()
         s = self.s
-        if not self.cover.can_wake or self.point is not None:
+        if not self.cover.can_check_wake or self.point is not None:
             raise NotReady(WAKE_FAILED)
         await s._ensure_hid()
         self.ensure_current()
         if not await self.sleeping_display():
             raise NotReady(WAKE_FAILED)
         self.ensure_current()
-        if not self.cover.can_wake:
+        if not self.cover.can_check_wake:
             raise NotReady(WAKE_FAILED)
         await self._press("wake", *SIDE_BUTTONS["lock"])
 

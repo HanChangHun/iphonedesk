@@ -16,7 +16,7 @@ In **Settings → Bottom bar**, choose up to five buttons from left to right. Us
 | Scroll, zoom | Wheel, `Ctrl` + wheel |
 | Back | Right click |
 | Home | Click the wheel or press `Ctrl + H` |
-| Wake a sleeping iPhone during sharing | Sun button in the right sidebar or `Ctrl + Shift + H` |
+| Wake a sleeping iPhone during sharing | Click the shared screen, click the sun in the right sidebar or press `Ctrl + Shift + H` |
 | App switcher | `Ctrl + ↑` |
 | Control Center | Second button from the left on the bottom bar by default |
 | Notification Center | `Ctrl + ↓` |
@@ -38,7 +38,7 @@ To watch without controlling the phone, check **View only** before you connect.
 
 ## Lock Screen
 
-When a connected iPhone goes to sleep, a **sun button** replaces the lock in the sidebar. Click it once and wait for video to resume. Wake the iPhone directly if it stops reporting its display state or disconnects.
+When a connected iPhone goes to sleep, a **sun button** replaces the lock in the sidebar. Click the shared screen or the sun to wake it. The first click never taps anything on the phone. If the lock icon stays visible, press `Ctrl + Shift + H` to check the display state again and wake a sleeping screen. Wake the iPhone directly if it stops reporting its display state or disconnects.
 
 - While locked, scroll down for older notifications. Hold `Shift` and scroll up to open the widget view or down to go back. Your iPhone’s Lock Screen settings determine which views you can access.
 - Use the left mouse button to click or drag widgets and notifications while locked. To dismiss the Lock Screen, authenticate on the iPhone and press `Ctrl + H`.
