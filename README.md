@@ -36,8 +36,6 @@ Windows 11 x64 PC, iPhone on iOS 27 or later, USB data cable
    Weakens some security protections, so read [Apple's guide](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) first · [No switch?](docs/USAGE.md#developer-mode)
 4. In iPhoneDesk, select the iPhone and click **Use USB**
 
-About 154 MiB more downloaded during setup · New versions under [**⋯ → Updates**](docs/USAGE.md#windows-startup-and-updates)
-
 ## Wi-Fi
 
 One-time pairing, no cable after that

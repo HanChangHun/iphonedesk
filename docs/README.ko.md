@@ -36,8 +36,6 @@ Windows 11 x64 PC, iOS 27 이상 iPhone, USB 데이터 케이블 필요
    켜면 일부 보안 기능 약화, [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) 먼저 확인 · [메뉴가 없을 때](USAGE.ko.md#개발자-모드)
 4. iPhoneDesk에서 iPhone 선택 후 **USB 연결** 클릭
 
-설치 중 약 154 MiB 추가 다운로드 · 새 버전은 [**⋯ → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)
-
 ## Wi-Fi
 
 등록은 처음 한 번만, 다음부터 케이블 없이 연결
