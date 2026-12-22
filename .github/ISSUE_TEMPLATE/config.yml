@@ -2,4 +2,4 @@ blank_issues_enabled: true
 contact_links:
   - name: "Report a security issue privately · 비공개 보안 제보"
     url: https://github.com/HanChangHun/iphonedesk/security/advisories/new
-    about: "Share security problems privately with the maintainer. 공개 이슈에 민감한 정보를 적지 마세요."
+    about: "Send it privately to the maintainer. 공개 이슈에 적지 말고 비공개로 보내 주세요."

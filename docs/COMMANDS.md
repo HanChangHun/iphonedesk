@@ -2,35 +2,35 @@
 
 [한국어](COMMANDS.ko.md) · [Review checklist](REVIEW.md)
 
-iPhoneDesk accepts commands through the same iPhone connection the window uses. Leave its window open while you type in another Windows app. The commands use the phone video and input channels directly. They leave desktop focus, the pointer, keystrokes and the Windows clipboard alone.
+Codex or PowerShell can read and control the iPhone you're sharing without touching your PC's mouse or keyboard. Keep the iPhoneDesk window open, not minimized.
 
-If you still use [v1.0.0](https://github.com/HanChangHun/iphonedesk/blob/v1.0.0/docs/COMMANDS.md), upgrade before enabling local commands. Access in that version extends to other programs in your Windows session.
+You don't need any of this for the [AI chat inside the app](USAGE.md#ai-chat), and the two can't have access at the same time. v1.0.0 can't keep other programs out, so update it first.
 
-## Chat in the app
+## Approve a tool
 
-In version 2.0.0, click the sparkles in the sidebar and choose [Codex or Claude Code](USAGE.md#ai-chat). Sign in to your chosen CLI on this PC. Select phone access in the chat. Codex uses isolated dynamic tools and Claude Code uses a private MCP connection over standard input and output. Both receive the same six iPhone tools. You can skip external registration and pairing codes. If another tool already has access, turn off its access first.
+You approve one tool each time you share. For Codex, [register the app](#use-local-codex) first. Don't let an AI approve access for you.
 
-## Approve one external tool per share
+1. Connect the iPhone with **View only** off.
+2. Choose **⋯ → Input settings → Allow local commands · MCP → Listen for requests**.
+3. Within a minute, call `iphone_status` from the tool you want to use. In PowerShell, run the [first command block below](#use-powershell).
+4. Check that the six digits from the tool match the ones at the top of iPhoneDesk. If they don't, turn local commands off.
+5. Within a minute, open **Input settings** and pick **Allow screen only** or **Allow screen and control**.
 
-1. Start `iPhoneDesk.exe`, select your iPhone and connect over USB or Wi-Fi with **View only** unchecked. Unlock the phone yourself. Open Calculator for a first test.
-2. Choose **⋯ → Input settings → Allow local commands · MCP → Listen for requests**. Within a minute, call `iphone_status` in the tool you intend to use or run `status` in a private shell as shown below.
-3. Compare the six digits returned by that tool with the number at the top of iPhoneDesk. Within a minute, go back to **Input settings** and confirm **Allow screen only** or **Allow screen and control**. Turn the switch off if you see an unexpected request or a different code. Always approve it yourself.
-4. Check status again. `access` allows screen reads. Input also requires `control`. The title bar shows the waiting state, permission or most recent operation.
-5. Turn off the switch when done. To change clients or permissions, start again. Access ends on disconnect, Windows lock, sleep or end of sharing. It also ends **five minutes after approval or the last successful tool input**. Status and screen reads never extend it, so screen-only access always lasts at most five minutes.
+When you're done, turn local commands off in the same menu. To change the tool or its access, turn them off and start again.
 
-In v1.2.0 and later, the approval dialog also shows the process ID and executable path that Windows reported for the pairing request. A packaged client normally shows its bundled `runtime\python.exe`. Several tools can use the same interpreter, so always compare the six digits. If the path cannot be displayed safely, the request is refused. These details stay in the app.
+## Access and its limits
 
-Minimizing or closing the window ends sharing and revokes tool access, even if the app stays in the system tray. To resume, reopen iPhoneDesk, reconnect and approve the tool again.
+**Access ends after five minutes without input.** Reading the screen doesn't extend it. Access also ends when sharing stops, you minimize the window or Windows locks. It belongs to one MCP process or CLI key, and conversations that use the same MCP process share it.
 
-The Windows named pipe is local to your sign-in session. One approved MCP process or CLI key signs each request. Restarting the MCP adapter requires a fresh approval. Conversations sharing one MCP process also share its access. These controls cannot protect you from malware on your PC or a misbehaving approved tool.
+An approved tool doesn't ask again before each action, and text on the iPhone screen can trick it into doing something you didn't ask for. Approve only tools you trust, and pick **Allow screen only** if they don't need to control anything.
 
-**View only** before connecting disables all local commands. **Allow screen only** during a control session lets one tool read images. The Lock Screen, Notification Center and lost video block both images and input. Revoking access cannot retrieve images already shared.
+Any screen a tool reads goes into its conversation, and you can't take it back. Stop sharing and use the iPhone itself to sign in or pay. Check messages yourself before they're sent.
 
-To check the version offline, run `.\deskctl.exe --version` from the app folder. When using the ZIP, replace the installed path in the examples below with the path to `deskctl.exe` in your extracted folder.
+**Auto-copy from iPhone** keeps working while a tool is in control.
 
 ## Use local Codex
 
-Use PowerShell to register the installed app with the [Codex CLI](https://learn.chatgpt.com/docs/extend/mcp?surface=app) once. This path stays the same after updates. If `codex mcp get iphonedesk` already shows it, skip registration.
+Register the app with [local Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=app) once from PowerShell. For the portable build, set `$ctl` to the `deskctl.exe` in your extracted folder.
 
 ```powershell
 $ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhoneDesk\deskctl.exe'
@@ -41,17 +41,13 @@ codex mcp add iphonedesk -- $ctl mcp
 codex mcp get iphonedesk
 ```
 
-Registration makes six tools available to a local MCP client. It grants no phone access on its own. If the tools are missing, start a new local Codex conversation. With Calculator open, try this request.
+Start a new Codex conversation and try this.
 
-> Call iphone_status through iPhoneDesk MCP and show me the code. Wait until I approve control in the app. Then use my iPhone Calculator to check 2 + 3. Leave my computer controls alone.
-
-Each call to `iphone_screen` sends the current iPhone image to the requesting conversation. Keep personal information out of view. Handle logins, payments, codes and approvals directly on the phone with sharing stopped. Check the result before submitting a form or sending a message.
-
-Text on a phone screen can try to direct an AI tool. The app includes a `warning` in every successful MCP and CLI screen result. Only act on the user's request. The warning cannot enforce a client's behavior. Choose **Allow screen only** when you only need to view the image.
+> Call iphone_status through iPhoneDesk MCP and show me the code. Wait until I approve control in the app. Then use my iPhone Calculator to check 2 + 3. Don't touch my PC's mouse or keyboard.
 
 ## Use PowerShell
 
-Open PowerShell in a private working folder. For a portable build, set `$ctl` to the full path of its `deskctl.exe`. Choose a fresh filename in a private, local directory. The CLI saves the requested PNG and refuses to overwrite existing files.
+Open a new terminal and create a temporary key. The portable build needs its own `$ctl` here too.
 
 ```powershell
 $ctl = Join-Path $env:LOCALAPPDATA 'Programs\iPhoneDesk\deskctl.exe'
@@ -62,7 +58,7 @@ $env:IPHONE_DESK_CLI_KEY = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().T
 & $ctl status
 ```
 
-Keep the temporary key private. Never print, share or persist it. Child processes inherit it, so use a dedicated terminal and avoid launching other programs from it. Compare the codes and approve access in iPhoneDesk, then continue in the same terminal. The MCP adapter ignores this variable.
+Every program you start from this terminal inherits the key, so don't use the terminal for anything else. Don't print or share the key either. Once you've approved access in the app, save the screen from the same terminal. Existing files are never overwritten.
 
 ```powershell
 & $ctl status
@@ -70,27 +66,32 @@ $preview = & $ctl screen --out .\preview.png | ConvertFrom-Json
 $preview
 ```
 
-Check the image yourself. To return to the Home Screen, use that view once.
+Check the image, then go to the Home Screen and remove the key.
 
 ```powershell
 if ($preview.ok -and $preview.control) { & $ctl button home --view $preview.view }
 Remove-Item Env:IPHONE_DESK_CLI_KEY
 ```
 
-Turn off local commands in the app as well. Delete the PNG when you no longer need it.
+When you finish, turn off local commands in the app and delete the PNG.
 
-| Tool | CLI arguments after `deskctl.exe` | Result |
+## Commands
+
+| MCP tool | Arguments after `deskctl.exe` | What it does |
 | --- | --- | --- |
-| `iphone_status` | `status` | Check access and readiness without reading the screen. |
-| `iphone_screen` | `screen --out FILE.png` | Read one image and its dimensions. Only control access includes a one-use `view`. MCP returns images in memory. |
-| `iphone_tap` | `tap X Y --view ID` | Tap at a pixel in the image. |
-| `iphone_swipe` | `swipe X Y TO_X TO_Y --ms 300 --view ID` | Swipe for 100 to 1200 ms. |
-| `iphone_type` | `type "Seoul" --view ID` | Enter up to 2048 characters in the focused phone field. Omit the text to read UTF-8 from standard input. The CLI accepts a byte order mark, strips one final line ending and rejects overlong input in full. |
-| `iphone_button` | `button home --view ID` | Choose `home`, `switcher`, `back`, `backspace`, `return`, `space` or `tab`. Return can submit or send. |
+| `iphone_status` | `status` | Checks access and whether the phone is ready, without reading the screen. |
+| `iphone_screen` | `screen --out FILE.png` | Returns the screen and its size. With control access, it also returns a one-use `view`. |
+| `iphone_tap` | `tap X Y --view ID` | Taps a point in the image. |
+| `iphone_swipe` | `swipe X Y TO_X TO_Y --ms 300 --view ID` | Swipes for 100 to 1200 ms. |
+| `iphone_type` | `type "Seoul" --view ID` | Types up to 2048 characters into the selected field. Leave the text out to read UTF-8 from standard input. |
+| `iphone_button` | `button home --view ID` | Presses `home`, `switcher`, `back`, `backspace`, `return`, `space` or `tab`. `return` can send a message. |
 
-Coordinates start at the top left of the returned image, with the first pixel at (0, 0). Use its original dimensions even if a viewer scales the image. Get a fresh screen before each input. An ID expires after 45 seconds and can become invalid sooner after movement, another screen request or manual input. Only one client should drive the phone at a time.
+Coordinates use the original size of the returned image, with (0, 0) at the top left.
 
-- If `access` is false, check the share, the switch and the path of the registered copy. If `ready` is false, check that the phone is unlocked and video is available.
-- If the screen changes, wait for the animation to finish and read it again. After any timeout, check what happened on the phone before deciding whether to repeat an action. A successful send alone does not confirm the app accepted it.
-- Text entry temporarily uses the iPhone clipboard and attempts to restore it. The separate **Auto-copy from iPhone** setting can still copy new phone content to Windows. Command arguments can appear in shell history.
-- For a source checkout, use `.\.venv\Scripts\python.exe -B -X utf8 .\app\deskctl.py status` after setup. Run the app and client from the same checkout. Use `mcp` in place of `status` for a stdio client.
+Each `view` works once, so read the screen again before every input. It also expires after 45 seconds, when the screen moves or when other input gets in between. If a reply is slow, look at the screen before you repeat the action.
+
+Typed text passes briefly through the iPhone clipboard, and anything on the command line may stay in your shell history.
+
+If `access` is false, check that you've turned on and approved local commands, and that the registered `deskctl.exe` belongs to the copy of the app that's running. If `ready` is false, unlock the iPhone. To see the version, run `.\deskctl.exe --version` in the app folder.
+
+When running from source, use `.\.venv\Scripts\python.exe -B -X utf8 .\app\deskctl.py status`. For an MCP client, replace `status` with `mcp`.

@@ -8,7 +8,7 @@
 <h1 align="center">iPhoneDesk</h1>
 
 <p align="center">
-  <strong>Windows에서 Wi-Fi로 연결한 iPhone을 마우스와 키보드로 조작할 수 있습니다.</strong>
+  <strong>iPhone을 Wi-Fi로 연결해 Windows PC의 마우스와 키보드로 조작하는 앱입니다.</strong>
 </p>
 
 <p align="center">
@@ -24,22 +24,11 @@
 
 ![Wi-Fi로 연결한 iPhone의 지도를 마우스로 움직이고 PC 키보드로 서울숲을 검색하는 모습](wifi.gif)
 
-<details>
-<summary>시연 순서를 글로 보기</summary>
-
-왼쪽은 Windows에서 연 iPhoneDesk이고 오른쪽은 iPhone입니다. 지도는 시연용으로 그렸습니다.
-
-1. 마우스로 지도를 드래그하고 이전 검색어를 지웁니다.
-2. 검색란을 클릭한 뒤 PC 키보드로 `서울숲`을 입력합니다.
-3. 잠시 기다렸다가 iPhone에 검색 결과가 뜨면 **Seoul Forest**를 선택합니다.
-
-[전체 시연 영상](https://hanchanghun.github.io/iphonedesk/ko/#demo)에서는 앱을 전환하는 모습도 볼 수 있습니다. [정지 화면](overview.png)과 [마우스와 키보드 조작법](USAGE.ko.md#마우스와-키보드)도 참고하세요.
-
-</details>
+지도는 시연용 그림입니다. [전체 시연 영상](https://hanchanghun.github.io/iphonedesk/ko/#demo)에는 앱을 전환하는 모습도 나옵니다.
 
 ## AI 대화
 
-PC에 설치한 [Codex나 Claude Code](USAGE.ko.md#ai와-대화하기)를 통해 AI 모델이 iPhone 화면을 보고 기기를 조작할 수 있습니다.
+PC에 설치한 [Codex나 Claude Code](USAGE.ko.md#ai와-대화하기)를 통해 AI 모델이 iPhone 화면을 보고 기기를 조작할 수 있습니다. 화면만 보여 줄지 조작까지 맡길지는 직접 고릅니다.
 
 <p align="center">
   <a href="https://hanchanghun.github.io/iphonedesk/ko/#ai">
@@ -52,63 +41,57 @@ PC에 설치한 [Codex나 Claude Code](USAGE.ko.md#ai와-대화하기)를 통해
 
 ## 시작하기
 
-Windows 11 x64와 iOS 27 이상이 필요합니다. iPhone에서 개발자 모드를 켜야 합니다.
+Windows 11 x64 PC, iOS 27 이상을 설치한 iPhone, USB 데이터 케이블이 필요합니다.
 
-설치 파일에는 Windows 코드 서명이 없어 게시자 경고가 뜰 수 있습니다. 실행 전 [파일 확인 방법](SECURITY.md#한국어)을 참고하세요.
+1. PC에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR) 앱을 설치하고 iPhoneDesk 설치 파일을 실행합니다. 약 154 MiB를 더 내려받습니다. Windows가 게시자 경고를 띄울 수 있으니 [파일을 먼저 확인](SECURITY.md#한국어)하세요.
+2. iPhone의 잠금을 풀고 USB로 연결한 뒤 [신뢰 요청](https://support.apple.com/ko-kr/109054)을 승인합니다.
+3. iPhone에서 **설정 → 개인정보 보호 및 보안 → 개발자 모드**를 켜고, 재시동한 뒤 한 번 더 승인합니다. 켜면 일부 보안 기능이 약해지므로 [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 먼저 읽어 보세요. [메뉴가 보이지 않을 때](USAGE.ko.md#개발자-모드)
+4. iPhoneDesk를 열고 목록에서 iPhone을 골라 **USB 연결**을 누릅니다.
 
-1. Windows에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다. 위에서 받은 `iPhoneDesk-2.0.1-Setup-x64.exe`를 실행하고 **설치**를 누르세요. Python이 포함되어 있고, 처음 설치할 때 PyPI에서 약 154 MiB를 추가로 받습니다.
-2. iPhone의 잠금을 풀고 USB 데이터 케이블로 연결하세요. [신뢰 요청](https://support.apple.com/ko-kr/109054)이 뜨면 본인 PC인지 확인하고 승인하세요.
-3. [화면 공유](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/)에는 보기 전용도 **개발자 모드**가 필요합니다. 일부 보안 보호 수준이 낮아지므로 [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)를 먼저 확인하세요. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**에서 켜고 재시동한 뒤 다시 승인합니다. [메뉴가 보이지 않을 때](USAGE.ko.md#개발자-모드)
-4. 시작 메뉴에서 **iPhoneDesk**를 엽니다. **USB 찾기** 또는 `F5`로 목록을 갱신하고, 본인 iPhone을 골라 **USB 연결**을 누르세요. 첫 연결에는 인터넷이 필요할 수 있습니다.
-
-v1.2.0 이하에서 업데이트하려면 **⋯ → 업데이트 → 지금 확인**을 누르고 설치 준비가 끝나면 앱을 닫으세요. v1.3.0부터는 [**설치 및 다시 시작**](USAGE.ko.md#windows-자동-실행과-업데이트)을 눌러 업데이트합니다.
+이미 쓰고 있다면 [**⋯ → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)에서 새 버전을 설치하세요.
 
 ## Wi-Fi
 
-개발자 모드가 켜져 있다면 신뢰하는 네트워크에서 [케이블 없이 등록](USAGE.ko.md#케이블-없이-등록하기)할 수 있습니다. USB로 등록하려면 **⋯ → 화면 공유 종료**를 누르고 케이블을 그대로 꽂아 두세요.
+USB로 한 번 등록해 두면 다음부터는 케이블 없이 연결할 수 있습니다.
 
-1. iPhone과 PC를 같은 네트워크에 연결합니다. 신뢰하는 네트워크에서 사용하세요. PC는 유선 LAN에 연결해도 됩니다.
-2. 목록에서 iPhone을 선택하고 **Wi-Fi 등록**을 눌러 승인합니다. 케이블을 빼도 이 PC에 무선 페어링 권한이 남습니다.
-3. 기기 이름 아래에 IP 주소가 나타나면 **Wi-Fi 연결**을 누릅니다. 화면이 보이면 케이블을 빼세요. 다음부터는 iPhone의 잠금을 풀고 목록에서 기기를 선택하면 됩니다. `F5`를 누르면 목록을 새로고칩니다.
+1. iPhone과 PC를 같은 네트워크에 연결합니다. PC는 유선 LAN이어도 됩니다.
+2. 케이블을 꽂아 둔 채 **⋯ → 화면 공유 종료**를 누릅니다. 목록에서 iPhone을 고르고 **Wi-Fi 등록**을 누릅니다.
+3. iPhone 이름 아래에 IP 주소가 뜨면 **Wi-Fi 연결**을 누릅니다. 화면이 나오면 케이블을 빼도 됩니다.
 
-이름만 보이고 IP 주소가 뜨지 않으면 해당 iPhone을 선택하고 **⋯ → Wi-Fi 관리 → IP 주소로 찾기…** 메뉴를 여세요. iPhone의 IPv4 주소를 한 번 저장하면 다음부터 이 PC에서 자동 검색과 함께 확인합니다.
-
-기기가 계속 오프라인으로 표시되거나 무선 등록을 해제하려면 [Wi-Fi 사용법](USAGE.ko.md#wi-fi)을 참고하세요.
+등록하면 이 PC에 무선 연결 권한이 남으니 본인 PC와 믿을 수 있는 네트워크에서만 등록하세요. [케이블 없이 등록](USAGE.ko.md#케이블-없이-등록하기)하거나 [IP 주소로 찾는](USAGE.ko.md#등록한-iphone을-ip-주소로-찾기) 방법도 있습니다.
 
 ## 주요 조작법
 
-- 화면 아래 중앙에서 위로 드래그하고 잠시 멈췄다가 놓으면 앱 전환기가 열립니다. `Ctrl + ↑`를 눌러도 됩니다.
-- 휠로 스크롤하고 `Ctrl + 휠`로 확대하거나 축소하세요. 휠을 클릭하면 홈 화면으로 돌아갑니다.
-- PC의 한/영 키로 입력 언어를 바꿀 수 있습니다. 입력을 잠시 멈추면 iPhoneDesk가 작성한 글을 iPhone으로 보냅니다.
-- iPhone의 링크를 PC에서 쓰려면 **⋯ → 입력 설정**에서 [**iPhone → PC 자동 복사**](USAGE.ko.md#클립보드)를 켜고, iPhone에서 링크를 복사한 뒤 Windows 앱에 붙여넣으세요.
-- 왼쪽 아래 종 버튼이나 `Ctrl + ↓`로 알림 센터를 열고 닫을 수 있습니다.
-- 공유 중에 오른쪽 사이드바의 카메라를 누르면 원본 크기의 PNG가 저장됩니다. **×**가 표시된 모니터를 누르면 공유가 끝납니다.
-- 카메라 아래의 원형 버튼으로 [iPhone 화면 녹화](USAGE.ko.md#녹화와-진단)를 시작합니다. 사각형으로 바뀐 버튼을 다시 누르면 무음 MP4가 저장됩니다.
-- 오른쪽 사이드바 맨 아래에서 **사이드바 숨기기**를 누르세요. 다시 열려면 하단 바 오른쪽 끝에서 **사이드바 열기**를 누르세요.
-- 스피커 **+** 또는 **−** 버튼을 누르거나 길게 눌러 iPhone 음량을 조절하세요. 그 아래 자물쇠를 누르면 iPhone이 잠깁니다.
+| 동작 | PC에서 |
+| --- | --- |
+| 탭, 드래그 | 왼쪽 버튼으로 클릭하거나 드래그 |
+| 스크롤, 확대와 축소 | 휠, `Ctrl` + 휠 |
+| 홈 화면 | 휠 클릭 |
+| 앱 전환기 | `Ctrl + ↑` |
+| 알림 센터 | `Ctrl + ↓` |
+| 뒤로 가기 | 우클릭 |
+| PC에서 복사한 글이나 이미지 붙여넣기 | `Ctrl + V` |
+| 화면 캡처, 녹화, 음량, 잠금, 공유 종료 | 오른쪽 사이드바 |
+
+글은 iPhone 입력란을 클릭하고 PC 키보드로 쓰면 됩니다. iPhone에서 복사한 내용을 PC로 가져오려면 [자동 복사](USAGE.ko.md#클립보드)를 켜세요. 나머지 조작법은 [사용법](USAGE.ko.md#마우스와-키보드)에 있습니다.
 
 ## 로컬 명령과 MCP
 
-[로컬 명령이나 MCP](COMMANDS.ko.md)를 통해 승인한 도구가 iPhone을 조작하는 동안에도 다른 Windows 앱에서 마우스와 키보드를 사용할 수 있습니다.
+Codex 같은 PC 도구에서 [로컬 명령이나 MCP](COMMANDS.ko.md)로 iPhone을 조작할 수도 있습니다. 그동안 PC의 마우스와 키보드는 다른 일에 쓸 수 있습니다.
 
 ## 알아둘 점
 
-화면만 보려면 연결 전에 **보기 전용**을 선택하세요. 터치, 키보드, 클립보드 입력 없이 화면을 볼 수 있습니다.
+- 잠금 해제, 암호 입력, 결제는 iPhone에서 직접 하세요.
+- 화면만 보려면 연결하기 전에 **보기 전용**을 선택하세요.
+- **창을 최소화하거나 닫으면 공유가 끝납니다.** 앱까지 끄려면 **⋯ → 종료**를 누르세요.
+- PC 입력을 받지 않는 앱도 있습니다. 여러 앱에서 클릭이 안 되면 `F5`를 누르세요.
 
-잠금은 iPhone에서 직접 풀어야 합니다. 일부 앱은 PC 입력에 반응하지 않을 수 있습니다. 암호 입력과 결제는 iPhone에서 직접 하세요. PC로 글을 입력할 때는 iPhone 클립보드를 잠시 사용합니다.
-
-**창을 최소화하거나 닫으면 공유가 끝납니다.** 창을 닫아도 iPhoneDesk는 Windows 시스템 트레이에 남습니다. 트레이 아이콘을 클릭하거나 앱을 다시 실행하면 [창이 다시 열립니다](USAGE.ko.md#창-조작). 공유하려면 직접 연결하세요. 앱을 완전히 종료하려면 **⋯ → 종료**를 누르거나 트레이 아이콘을 우클릭한 뒤 **종료**를 선택하세요.
-
-공유 종료를 확인하지 못했다는 안내가 뜨면 iPhone의 기기 허브를 확인하세요. 화면은 움직이는데 여러 앱에서 클릭이 안 되면 `F5`로 입력을 다시 연결하세요.
-
-기기 허브에는 [이 PC가 Mac으로 표시될 수 있습니다](USAGE.ko.md#기기-허브). 블루투스 연결은 필요하지 않습니다.
-
-자세한 설정은 [사용법](USAGE.ko.md)을 참고하세요. 문제가 생기면 [문제 해결 방법](USAGE.ko.md#문제-해결)을 확인하거나 [오류를 제보해 주세요](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
+문제가 생기면 [문제 해결](USAGE.ko.md#문제-해결)을 먼저 살펴보고, 그래도 안 되면 [제보해 주세요](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
 
 ## 기여하기
 
-[기여 안내](CONTRIBUTING.ko.md)에서 iPhone 없이 테스트하는 방법을 확인할 수 있습니다. 직접 빌드하려면 [Windows 개발 안내](DEVELOPMENT.ko.md)를 참고하세요. 이슈와 풀 리퀘스트는 한국어와 영어 모두 환영합니다.
+iPhone이 없어도 테스트를 실행할 수 있습니다. [기여 안내](CONTRIBUTING.ko.md)와 [개발 안내](DEVELOPMENT.ko.md)를 참고하세요. 이슈와 풀 리퀘스트는 한국어와 영어 모두 환영합니다.
 
 ## 소스와 라이선스
 
-iPhoneDesk는 [GPL-3.0-or-later](../LICENSE)로 배포합니다. [이 버전의 소스](https://github.com/HanChangHun/iphonedesk/tree/v2.0.1)에는 앱과 설치 파일을 빌드하는 코드가 들어 있습니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. [보안 문제 제보](SECURITY.md#한국어)
+[GPL-3.0-or-later](../LICENSE)로 배포합니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. 보안 문제는 [비공개로 제보](SECURITY.md#한국어)해 주세요.

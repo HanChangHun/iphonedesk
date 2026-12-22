@@ -5,15 +5,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        For vulnerabilities, use [private reporting](https://github.com/HanChangHun/iphonedesk/security/advisories/new).
-        Leave out personal screenshots, device names, IP addresses, identifiers, clipboard contents and pairing files.
-        보안 문제는 비공개로 제보해 주세요. 화면 사진이나 기기 정보, 주소, 클립보드 내용, 페어링 파일을 올리지 마세요.
+        This issue is public. Leave out personal screenshots, device names, IP addresses and pairing files. Report vulnerabilities [privately](https://github.com/HanChangHun/iphonedesk/security/advisories/new) instead.
+
+        이 이슈는 공개됩니다. 개인 화면, 기기 이름, IP 주소, 페어링 파일은 올리지 마세요. 보안 문제는 [비공개로 제보](https://github.com/HanChangHun/iphonedesk/security/advisories/new)해 주세요.
   - type: input
     id: versions
     attributes:
       label: "App, Windows and iOS versions · 버전"
-      description: "Press F1 for the app version. Include only versions you know."
-      placeholder: "iPhoneDesk 1.0.0, Windows 11, iOS 27"
+      description: "Press F1 to see the app version. Leave out any you don't know."
+      placeholder: "iPhoneDesk 2.0.1, Windows 11, iOS 27"
     validations:
       required: true
   - type: dropdown
@@ -31,14 +31,14 @@ body:
     id: steps
     attributes:
       label: "Steps to reproduce · 재현 순서"
-      description: "Mention view-only or control mode if relevant. Use a harmless example such as Calculator."
+      description: "Use something harmless like Calculator. Say if you were in View only mode."
     validations:
       required: true
   - type: textarea
     id: behavior
     attributes:
       label: "Expected and actual behavior · 기대한 결과와 실제 결과"
-      description: "If there was a warning, type only the non-sensitive part."
+      description: "If you saw a warning, copy only the parts that aren't private."
     validations:
       required: true
   - type: textarea
@@ -46,8 +46,7 @@ body:
     attributes:
       label: "Optional connection report · 연결 진단 요약 (선택)"
       description: |
-        If available, open ⋯ → Connection settings → Connection report. Review the text before pasting it here.
-        This issue is public. Do not attach recordings, diagnostic ZIPs or raw logs.
-        ⋯ → 연결 설정 → 연결 진단 요약이 있으면 내용을 확인하고 필요한 부분만 붙여넣으세요.
-        공개 이슈에는 영상, 진단 ZIP이나 원본 로그를 첨부하지 마세요.
+        Paste only the parts you need from ⋯ → Connection settings → Connection report. Don't attach recordings, diagnostic ZIPs or logs.
+
+        ⋯ → 연결 설정 → 연결 진단 요약에서 필요한 부분만 붙여넣으세요. 영상, 진단 ZIP, 로그는 첨부하지 마세요.
       render: text

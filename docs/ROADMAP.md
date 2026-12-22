@@ -2,25 +2,23 @@
 
 [한국어](ROADMAP.ko.md) · [Contributing](CONTRIBUTING.md) · [Open issues](https://github.com/HanChangHun/iphonedesk/issues)
 
-The goal is to use an iPhone from Windows while leaving the PC available for other work. We prioritize reliable viewing and input on real hardware. The items below describe direction. Release dates depend on testing.
+The goal is to make your iPhone easy to use from Windows while you get on with other work. Release dates depend on how testing goes.
 
 ## Available today
 
-The [Windows app](https://github.com/HanChangHun/iphonedesk/releases) connects over USB or paired Wi-Fi. It supports view-only sessions, mouse gestures, Windows keyboard input, optional clipboard sync, and local commands during a share you explicitly authorize. [Check the requirements](../README.md#get-started) before trying it.
-
-Since v1.1.0, run `deskctl.exe --version` to check your version without an iPhone. The **⋯** menu includes [Windows startup and update settings](USAGE.md#windows-startup-and-updates).
+The [Windows app](https://github.com/HanChangHun/iphonedesk/releases) connects to an iPhone over USB or Wi-Fi so you can control it with your mouse and keyboard. You can also record the screen or let Codex or Claude Code control the phone.
 
 ## Next priorities
 
-- **First connection.** Help people distinguish a missing Apple Devices installation, an untrusted cable connection, a locked phone, and a missing Developer Mode switch. Test with a fresh Windows account and keep all trust decisions on the phone.
-- **Wi-Fi recovery.** Make it clearer what to do after sleep, an address change, or a lost connection. Recheck the paired identity before reconnecting. Test with more than one registered phone.
-- **Typing and image quality.** Compare rapid Korean and English input, scrolling, still text and window resizing across display scales. Track dropped or repeated characters separately from visual delay. Use generated content for reports.
-- **Installation and updates.** Check upgrades from earlier releases, interrupted downloads and recovery without losing settings. Keep verification independent of device access.
+- **First connection**: When it fails, say why. A missing Apple Devices app, an unapproved trust request, a locked phone and a hidden Developer Mode switch each need a different fix.
+- **Wi-Fi**: Give clearer next steps after sleep, an address change or a lost connection. Test with several phones registered.
+- **Typing and picture quality**: Work out whether fast typing and scrolling really drop characters or the picture is just late. Test at different display scales.
+- **Installs and updates**: Test upgrades from older versions and interrupted downloads, and make sure settings survive a repair.
 
 ## Ideas to investigate
 
-A path with fewer Developer Mode requirements would make setup easier. The current [screen service](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/) requires Developer Mode even for viewing. Any alternative needs a documented permission model and tests on hardware before we promise support.
+Setup would be easier without Developer Mode, but the current [screen service](https://doronz88.github.io/pymobiledevice3/latest/guides/screen-mirroring/) requires it even for viewing. We'll look for another method and test it on real phones before deciding.
 
-We focus on Windows and iPhone. Bypassing the lock screen or app protections and exposing a remote control port to the internet are outside the project’s scope.
+We won't build anything that bypasses the lock screen or app protections, or opens a remote control port to the internet.
 
-[Suggest a change](https://github.com/HanChangHun/iphonedesk/issues/new/choose) with a concrete task and how you would tell whether it works. [Report a security issue privately](SECURITY.md).
+If something's missing, [suggest it](https://github.com/HanChangHun/iphonedesk/issues/new/choose). [Report security issues privately](SECURITY.md).

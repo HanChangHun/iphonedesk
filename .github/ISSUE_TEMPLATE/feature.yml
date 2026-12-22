@@ -5,8 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the [roadmap](https://github.com/HanChangHun/iphonedesk/blob/main/docs/ROADMAP.md) and [existing issues](https://github.com/HanChangHun/iphonedesk/issues) first.
-        Use fictional examples. 개인 화면이나 기기 식별자는 올리지 마세요.
+        Check the [roadmap](https://github.com/HanChangHun/iphonedesk/blob/main/docs/ROADMAP.md) and [existing issues](https://github.com/HanChangHun/iphonedesk/issues) first. Leave out personal screenshots and device IDs.
+
+        [로드맵](https://github.com/HanChangHun/iphonedesk/blob/main/docs/ROADMAP.ko.md)과 [기존 이슈](https://github.com/HanChangHun/iphonedesk/issues)를 먼저 살펴봐 주세요. 개인 화면이나 기기 식별자는 올리지 마세요.
   - type: textarea
     id: task
     attributes:

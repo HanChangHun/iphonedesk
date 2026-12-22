@@ -2,58 +2,53 @@
 
 [한국어](#한국어) · **[Report a vulnerability privately](https://github.com/HanChangHun/iphonedesk/security/advisories/new)** · [Report a non-security bug](https://github.com/HanChangHun/iphonedesk/issues/new?template=bug.yml)
 
-If you find a vulnerability in the latest release, send the version and steps to reproduce it using sample data. Omit device IDs, IP addresses, account names, pairing files, clipboard contents and personal screenshots.
+If you find a vulnerability in the latest release, report it privately with the app version and steps to reproduce it. Leave out device IDs, IP addresses, account names, pairing files, clipboard contents and personal screenshots.
 
 ## Verify the first download
 
-The v2.0.0 installer has no Windows code signature, so Windows may show **Unknown publisher**. Keep Windows protections on.
+The installer isn't code-signed, so Windows may show **Unknown publisher**. Check the hash before you run it, and leave Windows security features on.
 
-1. Run this command in PowerShell from the folder containing the installer.
+1. Open PowerShell in the folder with the installer and run this command.
 
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\iPhoneDesk-2.0.0-Setup-x64.exe).Hash
+   Get-FileHash .\iPhoneDesk-*-Setup-x64.exe | Format-List
    ```
 
-2. Compare all 64 characters with the installer's SHA-256 on the [official release page](https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.0). Letter case doesn't matter.
+2. Compare `Hash` with the SHA-256 for the same file on the [release page](https://github.com/HanChangHun/iphonedesk/releases). Upper and lower case don't matter.
 
-**Don't run the file if the values differ or the source is unclear.** A matching hash alone can't identify the publisher.
-
-<details>
-<summary>Check the portable ZIP</summary>
-
-Replace the installer name in the command with the ZIP filename. Compare the result with the SHA-256 for that ZIP on the same release page. The update signature covers only the installer.
-
-</details>
+**If the two don't match, don't run the file.** For the portable ZIP, use the ZIP's filename in the same command.
 
 <details>
-<summary>Verify the update signature offline</summary>
+<summary>Verify the update signature too</summary>
 
-Use a copy of the release source you trust independently of the download. [Set up Python](DEVELOPMENT.md#environment), then save the installer, `update.json`, `update.sig`, `update-proof.json` and `SHA256SUMS.txt` in one folder. Run this from the project folder with the path to your installer.
+Get the source from a place you trust and [set up Python](DEVELOPMENT.md#environment). Download the installer, `update.json`, `update.sig`, `update-proof.json` and `SHA256SUMS.txt` into one folder. Then run this from the project folder with the path to your installer.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.0-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.1-Setup-x64.exe
 ```
 
-The tool checks the files without running the installer. Look for `verified` and the expiry time in UTC.
+If it passes, you'll see `verified` and the expiry time in UTC. The installer isn't run.
+
+The signature covers only the installer. For the portable ZIP, compare the hash.
 
 </details>
 
 <details>
 <summary>How updates work</summary>
 
-The installed app checks GitHub about every six hours while running. GitHub can see your IP address. The check sends no iPhone name, ID or screen data. Turn off automatic checks under [**⋯ → Updates**](USAGE.md#windows-startup-and-updates).
+The installed app checks GitHub about every six hours. GitHub can see your IP address but gets nothing about your iPhone or its screen. Turn off automatic checks in [**⋯ → Updates**](USAGE.md#windows-startup-and-updates).
 
-**Install & restart** downloads the installer. The app verifies the [Ed25519 signature](../app/iphonedesk/update_key.py) covering the version, URL, size and SHA-256. It checks the file again before launch. If verification fails, the current version stays in place. If you see an expiry warning, check your PC clock and look for a newer release.
+Before installing, the app checks the update's version, URL, size and SHA-256 against an [Ed25519 signature](../app/iphonedesk/update_key.py). If anything doesn't match, you stay on your current version. If the app says the signature has expired, check your PC clock and look for a newer release.
 
 </details>
 
 ## Phone access and privacy
 
-- [Developer Mode](USAGE.md#developer-mode) reduces some iPhone protections. Use your own PC and [pair over Wi-Fi](USAGE.md#pair-without-a-cable) only on a trusted network.
-- Stop sharing before entering passwords or paying. Minimizing or closing the window ends sharing and revokes [local command access](COMMANDS.md).
-- Review [connection reports](USAGE.md#connection-report) before sharing. **[Diagnostic ZIPs](USAGE.md#investigating-a-problem) contain screen video.** Keep them private.
+- [Developer Mode](USAGE.md#developer-mode) weakens some iPhone protections. Use it only with your own PC, and [pair over Wi-Fi](USAGE.md#pair-without-a-cable) only on a network you trust.
+- Stop sharing before you enter a password or pay. This also turns off [local command access](COMMANDS.md).
+- **[Diagnostic ZIPs](USAGE.md#recording-and-diagnostics) contain video of your screen.** Don't post them publicly, and read a [connection report](USAGE.md#troubleshooting) before you share it.
 
-[Revoke PC access](USAGE.md#uninstall-and-revoke-access) · [Privacy settings](USAGE.md#privacy) · [Usage statistics](USAGE.md#share-usage-statistics)
+[Revoke PC access](USAGE.md#uninstall-and-revoke-access) · [Privacy](USAGE.md#privacy) · [Usage statistics](CONNECTION_STATS.md)
 
 ---
 
@@ -61,55 +56,50 @@ The installed app checks GitHub about every six hours while running. GitHub can 
 
 [English](#security) · **[보안 문제 비공개 제보](https://github.com/HanChangHun/iphonedesk/security/advisories/new)** · [일반 오류 제보](https://github.com/HanChangHun/iphonedesk/issues/new?template=bug.yml)
 
-최신 버전에서 보안 문제를 발견했다면 앱 버전과 가상 데이터로 문제를 재현하는 방법을 알려 주세요. 기기 식별자, IP 주소, 계정 이름, 페어링 파일, 클립보드 내용, 개인 화면은 보내지 마세요.
+최신 버전에서 보안 문제를 찾았다면 앱 버전과 재현 방법을 비공개로 보내 주세요. 기기 식별자, IP 주소, 계정 이름, 페어링 파일, 클립보드 내용, 개인 화면은 빼 주세요.
 
 ### 설치 파일 확인하기
 
-v2.0.0 설치 파일에는 Windows 코드 서명이 없어 **알 수 없는 게시자** 경고가 뜰 수 있습니다. Windows 보안 기능은 켜 두세요.
+설치 파일에 코드 서명이 없어 Windows가 **알 수 없는 게시자**라고 경고할 수 있습니다. Windows 보안 기능은 켜 둔 채로 해시를 확인하고 실행하세요.
 
-1. 설치 파일을 저장한 폴더에서 PowerShell을 열고 아래 명령을 실행하세요.
+1. 설치 파일이 있는 폴더에서 PowerShell을 열고 이 명령을 실행합니다.
 
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\iPhoneDesk-2.0.0-Setup-x64.exe).Hash
+   Get-FileHash .\iPhoneDesk-*-Setup-x64.exe | Format-List
    ```
 
-2. [공식 배포 페이지](https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.0)에서 설치 파일의 SHA-256을 찾으세요. 대소문자 구분 없이 64자리가 모두 일치하는지 확인하세요.
+2. `Hash` 값을 [배포 페이지](https://github.com/HanChangHun/iphonedesk/releases)에 있는 같은 파일의 SHA-256과 비교합니다. 대소문자는 달라도 됩니다.
 
-**값이 다르거나 출처가 불분명하면 실행하지 마세요.** 값이 같아도 누가 배포했는지는 알 수 없습니다.
-
-<details>
-<summary>포터블 ZIP 확인하기</summary>
-
-위 명령에서 설치 파일 이름을 ZIP 파일 이름으로 바꾸세요. 결과를 배포 페이지에 표시된 ZIP 파일의 SHA-256과 비교하세요. 업데이트 서명은 설치 파일에만 적용됩니다.
-
-</details>
+**값이 다르면 실행하지 마세요.** 포터블 ZIP은 같은 명령에 ZIP 파일 이름을 넣어 확인합니다.
 
 <details>
-<summary>오프라인에서 업데이트 서명 확인하기</summary>
+<summary>업데이트 서명까지 확인하기</summary>
 
-신뢰할 수 있는 경로로 따로 받은 배포판 소스에서 [Python 환경](DEVELOPMENT.ko.md#개발-환경)을 준비하세요. 설치 파일과 `update.json`, `update.sig`, `update-proof.json`, `SHA256SUMS.txt`를 한 폴더에 저장하세요. 아래 명령의 경로를 설치 파일 위치에 맞게 바꾼 뒤 프로젝트 폴더에서 실행하세요.
+믿을 수 있는 경로로 소스를 받아 [Python 환경](DEVELOPMENT.ko.md#개발-환경)을 준비합니다. 설치 파일과 `update.json`, `update.sig`, `update-proof.json`, `SHA256SUMS.txt`를 한 폴더에 받고 프로젝트 폴더에서 실행합니다. 설치 파일 경로는 알맞게 바꾸세요.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.0-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.1-Setup-x64.exe
 ```
 
-이 도구는 설치 파일을 실행하지 않고 검사합니다. 검증에 성공하면 `verified`와 만료 시각(UTC)이 표시됩니다.
+통과하면 `verified`와 만료 시각(UTC)이 나옵니다. 설치 파일은 실행하지 않습니다.
+
+이 서명은 설치 파일에만 적용됩니다. 포터블 ZIP은 해시만 비교하세요.
 
 </details>
 
 <details>
 <summary>업데이트 확인과 설치</summary>
 
-설치판은 실행 중 약 6시간마다 GitHub에서 새 버전을 확인합니다. GitHub에는 PC의 IP 주소가 보일 수 있습니다. 이때 iPhone 이름, 식별자, 화면은 전송하지 않습니다. [**⋯ → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)에서 자동 확인을 끌 수 있습니다.
+설치판은 약 6시간마다 GitHub에서 새 버전을 확인합니다. GitHub는 PC의 IP 주소를 볼 수 있지만 iPhone 정보나 화면은 받지 않습니다. 자동 확인은 [**⋯ → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)에서 끌 수 있습니다.
 
-**설치 및 다시 시작**을 누르면 설치 파일을 받습니다. 앱은 버전, 주소, 크기, SHA-256을 담은 파일의 [Ed25519 서명](../app/iphonedesk/update_key.py)을 검증하고 실행 직전에 설치 파일을 다시 확인합니다. 검증에 실패하면 현재 버전을 유지합니다. 유효기간이 지났다면 PC 시계가 맞는지 확인하고 더 최근에 나온 버전을 찾아보세요.
+앱은 업데이트를 설치하기 전에 버전, 주소, 크기, SHA-256을 [Ed25519 서명](../app/iphonedesk/update_key.py)과 대조합니다. 하나라도 다르면 설치하지 않고 현재 버전을 유지합니다. 서명이 만료됐다고 나오면 PC 시계가 맞는지 확인하고 새 버전을 찾아보세요.
 
 </details>
 
 ### iPhone 접근 권한과 개인정보
 
-- [개발자 모드](USAGE.ko.md#개발자-모드)를 켜면 iPhone의 일부 보안 기능이 약해집니다. 본인 PC를 사용하고 신뢰하는 네트워크에서만 [Wi-Fi로 등록](USAGE.ko.md#케이블-없이-등록하기)하세요.
-- 비밀번호를 입력하거나 결제하기 전에 화면 공유를 끝내세요. 창을 최소화하거나 닫으면 공유가 끝나고 [로컬 명령 권한](COMMANDS.ko.md)도 해제됩니다.
-- [연결 진단 요약](USAGE.ko.md#연결-진단-요약)은 공유하기 전에 내용을 확인하세요. **[진단 ZIP](USAGE.ko.md#오류가-발생한-순간-확인하기)에는 실제 화면 영상이 들어 있습니다.** 공개하지 마세요.
+- [개발자 모드](USAGE.ko.md#개발자-모드)를 켜면 iPhone의 일부 보안 기능이 약해집니다. 본인 PC에서만 쓰고, [케이블 없이 등록](USAGE.ko.md#케이블-없이-등록하기)할 때는 믿을 수 있는 네트워크를 쓰세요.
+- 암호를 입력하거나 결제하기 전에 화면 공유를 끝내세요. [로컬 명령 권한](COMMANDS.ko.md)도 함께 해제됩니다.
+- **[진단 ZIP](USAGE.ko.md#녹화와-진단)에는 실제 화면 영상이 들어 있습니다.** 공개된 곳에 올리지 마세요. [연결 진단 요약](USAGE.ko.md#문제-해결)도 읽어 본 뒤에 공유하세요.
 
-[PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제) · [개인정보](USAGE.ko.md#개인정보) · [사용 통계](USAGE.ko.md#사용-통계-공유)
+[PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제) · [개인정보](USAGE.ko.md#개인정보) · [사용 통계](CONNECTION_STATS.ko.md)

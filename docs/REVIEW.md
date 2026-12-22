@@ -1,97 +1,89 @@
-# iPhoneDesk 2.0.0 review
+# iPhoneDesk review
 
-[한국어](REVIEW.ko.md)
+[한국어](REVIEW.ko.md) · [Download](https://github.com/HanChangHun/iphonedesk/releases)
 
-Use these checks on Windows 11 x64. Finish any work in another copy of iPhoneDesk and quit it before you start. Only one copy runs at a time. [Download and checksum](https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.0)
+A hands-on checklist for the installed and portable builds. Only one copy runs at a time, so quit the one you're using first.
 
-## Start
+## Before you start
 
-- **Installer**. Run setup and select **Install**. You need internet access the first time. Open iPhoneDesk from Start. Under **⋯ → Updates**, you can turn **Automatically check for updates** on or off.
-- **Portable ZIP**. Extract the entire archive into a new folder. Open `iPhoneDesk.exe` and keep `app` and `runtime` beside it. Python is included.
-- **Source checkout**. Use 64-bit Python 3.13 for Windows. Run `app\Setup.cmd` once, then `app\iPhoneDesk.cmd`.
-- Press `F1` to check the version. Opening the window lists devices. Sharing starts only after you choose a device and connect.
-- The installed and portable apps keep settings in `%LOCALAPPDATA%\iPhoneDesk`. A source checkout uses its own folder. Keep settings and pairing records on this PC.
+| Build | How to run it |
+| --- | --- |
+| Installed | Run setup and click **Install**. |
+| Portable | [Verify the ZIP](SECURITY.md#verify-the-first-download), extract it into a new folder and run `iPhoneDesk.exe`. |
+| Source | With 64-bit Python 3.13, run `app\Setup.cmd`, then `app\iPhoneDesk.cmd`. |
 
-All modes require iOS 27 or later and Developer Mode. Use Apple Devices and a trusted USB connection or try [wireless pairing](https://github.com/HanChangHun/iphonedesk/blob/v2.0.0/docs/USAGE.md#pair-without-a-cable). Unlock your phone and try USB first after a restart. Wi-Fi is available when the picker shows an address below the name.
+Press `F1` to see the version. Use a test account and screens without personal information. No check needs a password or payment.
 
-## Startup and updates in v2.0.0
+## Startup and updates
 
-- Launch the app with no phone attached. Check that the picker opens while the app searches. Try opening the menu and closing the window before the search finishes. Reopen the app and check that discovery completes.
-
-- In the installed app, **⋯ → Start with Windows** is off by default. Turning it on and back off adds and removes the iPhoneDesk shortcut in your Startup folder. Signing in opens the picker. Choose a phone and connect to start sharing.
-- Leave the installed app running in the system tray with automatic checks enabled. It checks about every six hours and retries a failed check after about 15 minutes. Dismiss an update banner and confirm that the next automatic check for that version leaves it hidden. Choose **Check now** to see it again.
-- Choose **⋯ → Updates → Check now** in the installed app. If an update is available, check the version number in the banner. Dismiss the banner and choose **⋯ → Quit**. Verify that setup does not start.
-- Reopen the app and check again. Stop recording and end screen sharing, then choose **Install & restart**. After download and verification, the app closes and setup shows its progress. Press `F1` when the app reopens to confirm the new version.
-- In the portable app, **⋯ → Updates → Check now** reads the release list only. Choose **View on GitHub**, download the new ZIP and extract it into an empty folder. This edition never installs an update or registers itself for startup.
+| Do this | Expected result |
+| --- | --- |
+| Open the app with no iPhone connected. Close and reopen the window while it searches. | The device picker appears first and the search finishes. |
+| Turn **⋯ → Start with Windows** on, then off. (Installed) | It's off by default. Turning it off removes the shortcut from the Startup folder. Opening the app at sign-in never starts sharing. |
+| Turn on **Automatically check for updates** and leave the app in the tray. Dismiss any banner. (Installed) | Checks run about every six hours, or 15 minutes after a failure. A dismissed banner returns only when you click **Check now**. |
+| With an update available, quit and reopen the app, then click **Check now** and **Install & restart**. (Installed) | Quitting alone doesn't install it. **Install & restart** installs the update and reopens the app on the new version. |
+| Choose **⋯ → Updates → Check now**. (Portable) | It only tells you whether there's a new version. |
 
 ## AI chat
 
-Use a test account and a screen without personal data. Messages and requested screenshots go to the selected AI provider.
-
-- Open the sparkles button without connecting a phone. Select an installed provider and model. Change Effort and, if available, Fast. Quit before sending a message. Reopen chat and check both settings. Fast can cost extra.
-- Switch models and switch back. Start a new chat, then reopen an older chat. New chats use the last choices for the provider. Existing chats keep their own options.
-- During a share, allow screen access only. Open another chat with the same provider. Check that the access button still shows screen only. Change providers and check that access turns off. Returning to the previous provider must leave it off.
-- Allow control on a test screen. Start a new chat, then stop sharing and reconnect. The chat must have no access until you allow it again.
-
-## Review steps
-
-Use a screen without private information. None of these checks need a password, payment or message.
-
-| Check | Action | Expected result |
-| --- | --- | --- |
-| Rediscovery | If a saved phone has no Wi-Fi reply, click **Find iPhone again**. | The app either offers another search or enables the available connection. It waits for a click before sharing. |
-| Saved address | Select the paired iPhone. In **⋯ → Manage Wi-Fi → Find by IP address…**, verify its current local IPv4 address. Press `F5` without USB. | A responding phone shows its current address and enables **Use Wi-Fi**. Saving or refreshing never starts sharing. |
-| Address change | Reopen **Find by IP address…** and click **Cancel**. | The address stays saved for this phone alone. Clearing the field and choosing **Delete address** removes it and keeps automatic discovery on. |
-| Device | Verify the name and connection type. | Only the selected iPhone connects. |
-| Language | Choose **⋯ → Language / 언어**. Try both languages, then reopen the app. | The choice persists. Sidebar tooltips and the tray menu follow the language. Windows default selects Korean on Korean Windows and English elsewhere. Your input language stays the same. |
-| Sidebar | Hide the sidebar using the button at its base in the picker. Connect, reopen it from the right end of the bottom bar and stop sharing. | The window keeps its size and position. Screenshot and Stop sharing appear only while sharing. |
-| Sidebar preference | Hide the sidebar, quit the app and reopen it. Connect in View only. | The sidebar stays hidden. Only Show sidebar appears in the bottom bar. |
-| View only | Check **View only** before connecting. Click a digit in Calculator and type another digit. | The title says **View only** and the number stays unchanged. The bottom controls, volume buttons and padlock are hidden. Screenshot and Stop sharing remain available. |
-| Control | Stop sharing, clear the checkbox and reconnect. Click `2 + 3 =` in Calculator. | The result is `5`. |
-| First tap after a pause | Clear Calculator, wait two seconds and click 7. Wait 30 seconds without touching the phone, then click 3. | The session stays open. On a healthy connection the display reads 7, then 73. |
-| Switch apps | Press `Ctrl + ↑` and choose an app. Click the bell twice. | Notification Center opens and closes on the unlocked phone. The next tap works. |
-| Keyboard | Open the city search under Clock → World Clock → +. Type `서울` and pause without pressing Space. Clear it, then type `Seoul`. | Each word appears once. The preview covers the bottom of the phone image while typing. The image keeps its size and position as the preview opens and closes. |
-| Draft editor | Click the keyboard button, type a short draft and press `Esc`. | The editor floats over the same area. Pressing `Esc` keeps the draft on the PC and leaves the phone image in place. |
-| Copy from iPhone | In control mode, enable **⋯ → Input settings → Auto-copy from iPhone**. Copy a sample phrase on the phone and paste into Notepad. Minimize, then copy a different phrase on the phone. Restore and reconnect. | Only the first phrase reaches Windows. The setting persists for this phone. After you turn it off, new iPhone copies leave the Windows clipboard alone. |
-| Clipboard | Copy a sample word on the PC and press `Ctrl + V` in search. Cancel the search. | The word appears once and stays on the iPhone clipboard. |
-| Picture | Scroll through the World Clock city list. Stop, read the smaller labels, resize the window and try again. | Check moving edges and stationary text separately. Note any lingering blur, halos, stutter or mismatch between the image and taps. |
-| [Local commands](COMMANDS.md) | Request status, compare codes and approve screen only. Try a second client. | No image before approval or from the second client. Screen-only access returns no `view` and rejects input. |
-| Control | Turn off access, pair again and approve control. Leave the app open and have local Codex check a sum in Calculator while you type on the PC. | The sum appears on the phone. Windows keeps the same focus and pointer. Check the permission and recent activity in the title bar. |
-| Expiry | Request only status and images for five minutes. Check access again. Reapprove, then lock and unlock Windows. | Images and input stop after five minutes. A Windows lock ends the share. Local commands are off when you reconnect. |
-| Revoke | Turn the switch off, check status and reconnect without enabling it. | Both checks report `access: false`. An earlier view cannot send input. |
-| Minimize | Enable auto-reconnect and approve a local tool. Minimize for 15 seconds, then restore from the taskbar. | Sharing ends, the tool loses access and the device picker returns. There is no reconnect or delayed input. |
-| Close to tray | Start a new share. Click **×**, then click the tray icon. Repeat with `Alt + F4` and **Open** in the tray menu. | Sharing stops each time. The tray icon stays available and the picker returns without sharing. If the tray is unavailable, closing quits the app. |
-| Relaunch and quit | Close to the tray and launch iPhoneDesk again. Choose **Quit** in the tray menu. Repeat using **⋯ → Quit**. | Relaunch restores the existing window. Quitting finishes pending saves and removes the tray icon. |
-| Stop | Click the monitor with an **×** in the sidebar. Repeat with **⋯ → Stop sharing**. Select the same phone and click **Check sharing**. | The picker returns. If no one else is sharing, there should be no active sessions. |
-
-To test both paths, connect over USB and then stop sharing. For a registered Wi-Fi device, unplug the cable, refresh with `F5` and choose the same phone. Registration is optional for USB users.
-
-## Controls, recording and reconnection
-
-Use a test screen without personal data. Keep recording and buffering off when checking calls.
-
-| Try this | Check |
+| Do this | Expected result |
 | --- | --- |
-| Open the menu with `F6`. Try `F7` and `F8` at normal window size. | Window size changes. Right-click inside the phone still goes back. **iPhone buttons** is hidden in View only. |
-| Resize the window to its minimum size, then rotate. Click the camera in the right sidebar. | Buttons keep their spacing without covering the phone. A full-resolution PNG appears in Pictures under `iPhoneDesk`. |
-| Click the circle below the camera, then click the square to stop. | The saved MP4 contains only the iPhone screen, with no audio or desktop chat panel. |
-| Set a low volume. Click **+** and **−** once, then briefly hold each speaker button. | Each click changes iPhone volume by one step. Holding repeats until release. |
-| Briefly hold the padlock below the volume buttons, then release. | The iPhone locks once. Unlock it on the device itself. |
-| On a Face ID phone, wake the screen while sharing. Press `Ctrl + H` before authenticating, then again after the padlock opens. | The first press leaves the Lock Screen in place. Only the second press dismisses it. If the app cannot confirm the phone is unlocked, it shows a message and sends no input. |
-| Start recording and buffering. Minimize, then restore. Repeat with **×**. | The recording is saved, the unsaved replay is cleared and neither restarts on reconnect. |
-| Under **Recording and screenshots**, save a PNG at two window sizes. Start recording, rotate, then stop. Repeat with a disconnect and on quit. | PNG dimensions follow the phone. A red **REC** is visible during recording. Each silent MP4 plays through the end, including rotation. |
-| Enable diagnostics and buffering. Scroll and move a test item. After 35 seconds, press `F9`. | **Saved files** opens a clip of at most 30 seconds. In the optional ZIP, `ms` in `timeline.jsonl` corresponds to playback time in `screen.mp4`. Review both files privately. |
-| Turn off buffering or lock the iPhone and unlock it again. | The unsaved buffer is gone. `F9` cannot save old frames. Delete test files you no longer need. |
-| Play ordinary media, toggle **Play iPhone audio**, then stop playback. | Check sound and sync on USB and Wi-Fi. An unavailable output leaves video and input working. |
-| Enable auto-reconnect in **Connection settings**, then briefly interrupt USB or Wi-Fi. Repeat in View only and with **Cancel**. | Only the same phone and transport can return. Verify View only, discarded inputs and revoked local commands. Nothing reconnects after cancel. |
-| With a consenting test partner, check live video during a call, then after hanging up. Try optional stills separately. | Note live video, temporary pictures or no image separately. While paused, input stays blocked. Verify whether full video and normal detail return and how long that takes. |
+| Without an iPhone, pick a model, Effort and Fast, then restart the app. Start a new chat, then open one you've sent a message in. | Your choices are still there. New chats use your last settings, and earlier chats keep their own. |
+| Allow screen only and open another chat with the same provider. Switch providers and back. | Access carries over only between chats with the same provider. |
+| Allow control, stop sharing and reconnect. | Access is off. |
+
+## Connection and controls
+
+If you use both USB and Wi-Fi, check each one.
+
+| Do this | Expected result |
+| --- | --- |
+| Select an offline iPhone and click **Find iPhone again**. | Finding it doesn't start sharing. |
+| In **Find by IP address…**, save the address of a registered iPhone. Unplug USB and press `F5`. | The IP address appears and you can click **Use Wi-Fi**. |
+| Open the same menu and click **Cancel**. Open it again, clear the field and click **Delete address**. | Canceling keeps the address. Deleting removes only the address. |
+| Switch the menu language and reopen the app. | The choice sticks and also changes the sidebar tooltips and tray menu. |
+| Hide the sidebar, restart the app and connect. Bring it back from the bottom bar. | It stays hidden after the restart. The window keeps its size and position. |
+| Connect in **View only** and try a Calculator digit. | The number doesn't change. Screenshots, recording and Stop sharing still work. |
+| Turn off View only, reconnect and click `2 + 3 =`. | It shows `5`. |
+| Clear Calculator, press 7 after two seconds and 3 after another 30. | Sharing stays on and it shows 73. |
+| Press `Ctrl + ↑` and pick an app, then click the bell twice. | The app opens. Notification Center opens and closes, and the next click works. |
+| Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |
+| Click the keyboard button in the bottom bar, write something and press `Esc`. | Nothing reaches the iPhone. |
+| Turn on **Auto-copy from iPhone** and copy text on the phone. Minimize the window, copy something else and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
+| Copy a word on the PC and paste it with `Ctrl + V`. | It goes in once. |
+| Scroll the city list and stop. Resize the window and look again. | Note any blur, ghosting, stutter or misplaced clicks. |
+| Minimize the window or close it with **×**, then open it again. | Sharing and tool access end and the device picker appears. Nothing reconnects by itself. |
+| Run the app again while it's in the tray, then choose **⋯ → Quit**. | The existing window opens. Quitting finishes saving files, then removes the tray icon. |
+| Choose **⋯ → Stop sharing**, then click **Check sharing** for the same iPhone. | There are no active sessions. |
+
+## Local commands
+
+Follow the [local command guide](COMMANDS.md) for these.
+
+| Do this | Expected result |
+| --- | --- |
+| Compare the digits and allow screen only. Try from another tool too. | The screen is blocked before approval and for the other tool. The approved tool gets no `view`, and its input is rejected. |
+| Turn local commands off and approve again with control. Give Codex a sum to work out while you type on the PC. | Your active window and pointer stay where they are. |
+| Request only status and screens for five minutes. | Screens and input are blocked after five minutes. |
+| Approve again, then lock and unlock Windows. | Sharing ends, and access is still off when you reconnect. |
+| Turn local commands off and check status. | It says `access: false`, and an earlier screen can't be used for input. |
+
+## Recording and reconnection
+
+| Do this | Expected result |
+| --- | --- |
+| Shrink the window to its minimum size, rotate the screen and take a screenshot. | The buttons don't cover the picture. The PNG is full resolution at any window size. |
+| Rotate the screen while recording. End recordings by stopping, disconnecting and quitting. | **REC** shows while recording. Each MP4 plays to the end and shows only the iPhone screen. |
+| Turn on diagnostics and the replay buffer, then press `F9` after 35 seconds. | It saves up to 30 seconds. `ms` in the diagnostic ZIP matches the position in the video. |
+| Turn the buffer off, or lock and unlock the iPhone, then press `F9`. | The earlier screen isn't saved. |
+| Click and hold speaker **+** and **−** and the lock button. | Volume changes for as long as you hold. The iPhone locks only once. |
+| Press `Ctrl + H` before Face ID recognizes you, then again after it does. | Only the second press closes the Lock Screen. |
+| Turn **Play iPhone audio** on and off while media plays. | Sound and picture match. |
+| Turn on auto-reconnect and briefly interrupt USB or Wi-Fi. Cancel during a retry. | It returns only to the same iPhone over the same connection. View only stays on and local command access is off. Canceling stops the retries. |
+| Make a test call with someone who has agreed to it. Repeat with stills allowed. | Note what you see during the call and how long full quality takes to return. Input is blocked while video is paused. |
 
 ## If something goes wrong
 
-- When video stalls, the app blocks delayed input. Check the screen before trying the action again. After a disconnect, reconnect manually.
-- For lost clicks across apps, press `F5` in control mode. If only one app ignores remote input, use that app on the phone.
-- If shutdown could not be confirmed, check Device Hub on the phone. The app skips a server-wide stop when it cannot distinguish other sessions. Recheck with **Check sharing**.
-- **Remove from Wi-Fi list** stops this app from looking for the selected phone wirelessly. Revoke the PC pairing on the iPhone separately.
-- For a launch failure, rerun the installer or use `Check.cmd` in a portable folder. It checks the files, packages, HEVC decoder and Qt UI offline. You still need a real iPhone to test touch and network behavior.
+Try [Troubleshooting](https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#troubleshooting) first. If the portable build won't start, `Check.cmd` checks its files and packages.
 
-When reporting a problem, include the connection type, mode, last action and observed result. Omit names, addresses, identifiers, screenshots and clipboard contents.
+When you report a problem, include the connection type, the last thing you did and what happened. Leave out device names, IP addresses, identifiers, screenshots and clipboard contents.
