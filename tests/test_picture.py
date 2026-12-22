@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import av
+from pymobiledevice3.remote.core_device.device_info import display_rotation
 from PySide6.QtCore import Qt
 
 from iphonedesk import engine
@@ -15,6 +16,7 @@ from iphonedesk.device.picture import (
     Motion,
     Picture,
     Render,
+    display_geometry,
     fit,
     output_size,
     scale_rgb,
@@ -31,6 +33,16 @@ def raw_frame(level=62, w=420, h=880):
 
 
 class QualityTests(unittest.TestCase):
+    def test_coredevice_orientation_is_normalized_before_scaling(self):
+        frame = raw_frame()
+        for angle in (0, 90, 180, 270):
+            with self.subTest(angle=angle):
+                rotation = display_rotation({"currentOrientation": f"rot{angle}"})
+                self.assertEqual(display_geometry(frame, (420, 880), rotation), (420, 880, angle))
+        self.assertEqual(display_geometry(frame, (420, 880), 270), (420, 880, 270))
+        self.assertEqual(display_geometry(frame, (420, 880), None), (420, 880, 0))
+        self.assertEqual(display_geometry(frame, (880, 420), -90), (420, 880, 0))
+
     def test_fit_in_physical_pixels_before_or_after_rotation(self):
         for box in [(885, 1925), (459, 999), (740, 450), (1280, 300), (3840, 2160)]:
             for turn in (0, 90, 180, 270):

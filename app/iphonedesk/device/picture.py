@@ -120,7 +120,9 @@ def display_geometry(frame, size, rotation):
     ):
         size = frame.width, frame.height
     width, height = size
-    if rotation not in (0, 90, 180, 270):
+    if rotation == -90:  # pymobiledevice3 reports rot270 as a signed angle.
+        rotation = 270
+    elif rotation not in (0, 90, 180, 270):
         rotation = 0
     if (frame.width > frame.height) != (width > height):
         width, height = height, width

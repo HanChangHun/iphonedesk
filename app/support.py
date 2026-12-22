@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "2.0.1"
+VERSION = "2.0.2"
 APP_NAME = "iPhoneDesk"
 LAUNCHER = APP_NAME + ".exe"
 LEGACY_LAUNCHER = "iPhone Desk.exe"

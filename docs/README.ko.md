@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Setup-x64.exe">Windows용 v2.0.1 다운로드</a></strong>
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.2/iPhoneDesk-2.0.2-Setup-x64.exe">Windows용 v2.0.2 다운로드</a></strong>
   &ensp;<a href="../README.md">English</a>
 </p>
 
