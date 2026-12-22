@@ -89,6 +89,7 @@
 !/app/iphonedesk/ui/language.py
 !/app/iphonedesk/ui/media.py
 !/app/iphonedesk/ui/picker.py
+!/app/iphonedesk/ui/preferences.py
 !/app/iphonedesk/ui/screen.py
 !/app/iphonedesk/ui/startup.py
 !/app/iphonedesk/ui/style.py

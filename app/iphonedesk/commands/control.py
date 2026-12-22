@@ -286,7 +286,7 @@ class Commands:
             "access": False,
             "ready": False,
             "code": self.pairing.code,
-            "message": "Show the code to the user. Wait for them to compare it and approve access in Input settings.",
+            "message": "Show the code to the user. Wait for them to compare it and approve access in the iPhoneDesk menu.",
         }
 
     def dispatch(self, gate, peer, body):

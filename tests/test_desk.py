@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt
 from PySide6.QtGui import QInputMethodEvent, QWheelEvent
 from PySide6.QtTest import QSignalSpy, QTest
+from PySide6.QtWidgets import QCheckBox, QComboBox, QPushButton
 
 from iphonedesk.device import wireless
 from iphonedesk.device.link import Mirror, device_hash, hid
@@ -118,6 +119,7 @@ if not worker.ready_before_tunnel or "pmd_pytcp" not in sys.modules:
             "iphonedesk/ui/keyboard.py",
             "iphonedesk/ui/media.py",
             "iphonedesk/ui/picker.py",
+            "iphonedesk/ui/preferences.py",
             "iphonedesk/ui/screen.py",
             "iphonedesk/ui/startup.py",
             "iphonedesk/ui/widgets.py",
@@ -243,7 +245,7 @@ class GuiTests(InputWindowTestCase):
         kb = self.pc_focus()
         self.ime("서", "울")
         state = (self.engine.generation, self.engine.target, self.window.pc_mode)
-        menu = self.window.make_menu()
+        menu = self.window.settings_actions()
         group = next(a.menu() for a in menu.actions() if "Language" in a.text())
         self.assertEqual([a.data() for a in group.actions() if a.isChecked()], ["auto"])
         next(a for a in group.actions() if a.data() == "en").trigger()
@@ -258,7 +260,7 @@ class GuiTests(InputWindowTestCase):
         self.assertEqual(self.events, [])
         self.window.toast("iPhone에 텍스트 복사 완료  ·  붙여넣기 키 전송")
         self.assertEqual(self.window.message.text(), "Text copied to iPhone  ·  Paste shortcut sent")
-        menu = self.window.make_menu()
+        menu = self.window.settings_actions()
         group = next(a.menu() for a in menu.actions() if "Language" in a.text())
         self.assertEqual([a.text() for a in group.actions() if a.isChecked()], ["English"])
         self.assertLessEqual(menu.sizeHint().width(), 322)
@@ -311,28 +313,114 @@ class GuiTests(InputWindowTestCase):
             )
             self.assertEqual(self.window.picker.phones.count(), 4)
         menu = self.window.make_menu()
-        self.assertEqual(len(menu.actions()), 4)
+        self.assertEqual(
+            [a.text() for a in menu.actions() if not a.isSeparator()],
+            ["Wi-Fi 관리", "설정\tCtrl+,"],
+        )
         menu.deleteLater()
         self.live()
         menu = self.window.make_menu()
-        labels = [a.text().split("\t")[0] for a in menu.actions() if not a.isSeparator()]
+        labels = [a.text() for a in menu.actions() if not a.isSeparator()]
         self.assertEqual(
             labels,
             [
-                "화면 회전",
-                "입력 설정",
-                "iPhone 버튼",
-                "녹화 및 스크린샷",
+                "화면 캡처",
+                "화면 녹화 시작",
                 "iPhone 재생 오디오",
-                "창 크기",
-                "연결 설정",
-                "언어 / Language",
-                "사용법과 단축키",
+                "입력 및 제어",
+                "화면 회전\tCtrl+R",
+                "설정\tCtrl+,",
                 "화면 공유 종료",
             ],
         )
         self.assertLessEqual(menu.sizeHint().width(), 322)
         menu.deleteLater()
+
+    def test_settings_opens_directly_and_help_is_in_settings_only(self):
+        self.live()
+        for code, settings, help_label in (
+            ("ko", "설정\tCtrl+,", "사용법과 단축키\tF1"),
+            ("en", "Settings\tCtrl+,", "Help and shortcuts\tF1"),
+        ):
+            with self.subTest(code=code):
+                self.window.set_language(code)
+                menu = self.window.make_menu()
+                self.addCleanup(menu.deleteLater)
+                actions = {a.text(): a for a in menu.actions()}
+                self.assertIsNone(actions[settings].menu())
+                self.assertNotIn(help_label, actions)
+                prefs = self.window.settings_actions()
+                self.addCleanup(prefs.deleteLater)
+                self.assertIn(help_label, [a.text() for a in prefs.actions()])
+
+    def test_settings_shortcut_opens_one_modeless_window_without_phone_input(self):
+        keyboard = self.pc_focus()
+        before = self.window.geometry()
+        QTest.keyClick(keyboard, K.Key_Comma, CTRL)
+        self.app.processEvents()
+        dialog = self.window.preferences
+        self.assert_offscreen(dialog)
+        self.assertFalse(dialog.isModal())
+        self.assertTrue(self.engine.running and self.view.isVisible())
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.window.geometry(), before)
+        screen = self.window.screen().availableGeometry()
+        self.assertTrue(screen.contains(dialog.frameGeometry()))
+        if before.left() - screen.left() >= dialog.width() + 12:
+            self.assertFalse(before.intersects(dialog.frameGeometry()))
+        menu = self.window.make_menu()
+        self.addCleanup(menu.deleteLater)
+        next(a for a in menu.actions() if a.text().startswith("설정")).trigger()
+        self.assertIs(self.window.preferences, dialog)
+        tabs = dialog.tabs
+        self.assertEqual(
+            [tabs.tabText(i) for i in range(tabs.count())], ["일반", "캡처 및 녹화", "연결 설정", "입력"]
+        )
+        buttons = tabs.currentWidget().findChildren(QPushButton)
+        self.assertIn("사용법과 단축키", [b.text() for b in buttons])
+        language = tabs.currentWidget().findChild(QComboBox)
+        language.activated.emit(language.findText("English"))
+        self.app.processEvents()
+        self.assertEqual(dialog.windowTitle(), "Settings")
+        self.assertEqual(tabs.tabText(0), "General")
+        tabs.setCurrentIndex(1)
+        toggle = next(c for c in tabs.currentWidget().findChildren(QCheckBox) if "clipboard" in c.text())
+        self.assertFalse(toggle.isChecked())
+        toggle.click()
+        self.app.processEvents()
+        self.assertTrue(self.window.media_ui.copy_screenshots)
+        self.assertEqual(tabs.currentIndex(), 1)
+        self.assertTrue(dialog.isVisible())
+        self.window.showMinimized()
+        self.app.processEvents()
+        self.assertFalse(dialog.isVisible())
+
+    def test_settings_follow_share_and_recording_changes(self):
+        from iphonedesk.media import State
+
+        self.window.show_preferences()
+        dialog = self.window.preferences
+        tabs = dialog.tabs
+        self.assertEqual(tabs.count(), 3)
+        self.live()
+        self.app.processEvents()
+        self.assertEqual(tabs.count(), 4)
+        tabs.setCurrentIndex(1)
+        for recording in (True, False):
+            self.engine.media_changed.emit(self.engine.generation, State(recording=recording))
+            self.app.processEvents()
+            options = {c.text(): c.isEnabled() for c in tabs.currentWidget().findChildren(QCheckBox)}
+            self.assertEqual(options["진단 ZIP 함께 저장"], not recording)
+            self.assertTrue(options["캡처 시 클립보드에 복사"])
+        tabs.setCurrentIndex(3)
+        stale = next(c for c in tabs.currentWidget().findChildren(QCheckBox) if "PC 키보드" in c.text())
+        self.window.status("pause", "")
+        stale.click()
+        self.app.processEvents()
+        self.assertTrue(self.window.pc_mode)
+        self.assertEqual(tabs.count(), 3)
+        QTest.keyClick(dialog, K.Key_Escape)
+        self.assertFalse(dialog.isVisible())
 
     def test_click_and_drag(self):
         self.window.resize(520, 969)
@@ -681,7 +769,7 @@ class GuiTests(InputWindowTestCase):
             )
             buttons = (
                 self.window.bell_btn,
-                self.window.full_btn,
+                self.window.control_center_btn,
                 self.window.home_btn,
                 self.window.switch_btn,
                 self.window.text_btn,
@@ -724,6 +812,19 @@ class GuiTests(InputWindowTestCase):
         menu.deleteLater()
         QTest.keyClick(kb, K.Key_Down, CTRL)
         self.assertEqual(self.events, [("notifications",)] * 2)
+
+    def test_control_center_is_separate_from_notifications(self):
+        self.live()
+        button = self.window.control_center_btn
+        self.assertEqual(button.accessibleName(), "제어 센터")
+        QTest.mouseClick(button, LEFT)
+        self.assertFalse(self.window.isFullScreen())
+        self.window.set_language("en")
+        self.assertEqual(button.accessibleName(), "Control Center")
+        self.view.pressed = True
+        QTest.mouseClick(button, LEFT)
+        self.view.pressed = False
+        self.assertEqual(self.events, [("control_center",)])
 
     def video_geometry(self):
         self.app.processEvents()
@@ -930,17 +1031,17 @@ class GuiTests(InputWindowTestCase):
         self.assertIsNone(self.view.history)
 
     def test_maximize_and_fullscreen(self):
-        self.live()
+        self.pc_focus()
         QTest.mouseClick(self.window.max_btn, LEFT)
         self.app.processEvents()
         self.assertTrue(self.window.isMaximized())
-        QTest.mouseClick(self.window.full_btn, LEFT)
+        QTest.keyClick(self.window, K.Key_F11)
         self.app.processEvents()
         self.assertTrue(self.window.isFullScreen())
         self.assert_offscreen(self.window)
         # WA_DontShowOnScreen has no native placement. Check Qt's requested
         # restore state before the platform processes its hidden-window events.
-        QTest.mouseClick(self.window.full_btn, LEFT)
+        QTest.keyClick(self.window, K.Key_F11)
         self.assertTrue(self.window.isMaximized())
         QTest.mouseDClick(self.window.head, LEFT)
         self.app.processEvents()
@@ -981,6 +1082,7 @@ class GuiTests(InputWindowTestCase):
             self.window.paste()
             self.window.switcher()
             self.window.notifications()
+            self.window.control_center()
             self.window.reset_input()
             kb.auto_send()
             gui.clipboard.assert_not_called()

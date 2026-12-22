@@ -1,58 +1,22 @@
-"""Bounded capture workers. Only an explicit save can move replay data out of memory."""
+"""Bounded workers for screenshots and video recording."""
 
 import threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
-import av
-
 from iphonedesk.media.diagnostics import Event
-from iphonedesk.media.movie import Movie, ReportError, export_replay
+from iphonedesk.media.movie import Movie, ReportError
 
-HISTORY_MS = 30_000
-MEMORY_LIMIT = 96 * 1024 * 1024
 SAVED = "영상을 저장했습니다."
 REPORT_SAVED = "영상과 진단 ZIP을 저장했습니다. 공유 전 영상을 확인하세요."
 REPORT_FAILED = "영상만 저장했습니다. 진단 ZIP을 저장할 공간이 있는지 확인하세요."
 WRITE_FAILED = "영상 저장에 실패했습니다. 폴더와 남은 공간을 확인하세요."
-BUFFER_FAILED = "최근 화면을 보관하지 못해 버퍼를 비웠습니다."
-NOT_READY = "아직 저장할 화면이 없습니다. 잠시 후 다시 시도하세요."
 BUSY = "이전 파일 저장이 끝나면 다시 시도하세요."
 PNG_SAVED = "원본 크기로 PNG를 저장했습니다."
+PNG_SAVED_COPIED = "PNG를 저장하고 클립보드에 복사했습니다."
+PNG_COPY_FAILED = "PNG를 저장했지만 클립보드에 복사하지 못했습니다."
+PNG_FILE_FAILED = "클립보드에 복사했지만 PNG를 저장하지 못했습니다."
 PNG_FAILED = "스크린샷 저장에 실패했습니다. 화면과 저장 폴더를 확인하세요."
-
-
-class ReplayRing:
-    """The time and memory bounds apply together. All samples are independent JPEGs."""
-
-    def __init__(self, limit=MEMORY_LIMIT):
-        self.limit = limit
-        self.size = 0
-        self.frames = deque()
-        self.events = deque(maxlen=8192)
-
-    def trim(self, now):
-        while self.frames and (self.frames[0].at < now - HISTORY_MS or self.size > self.limit):
-            self.size -= len(self.frames.popleft().source)
-        cutoff = self.frames[0].at if self.frames else now - HISTORY_MS
-        while self.events and self.events[0].at < cutoff:
-            self.events.popleft()
-
-    def add(self, sample):
-        self.frames.append(sample)
-        self.size += len(sample.source)
-        self.trim(sample.at)
-
-    def snapshot(self, end):
-        self.trim(end)
-        samples = tuple(s for s in self.frames if s.at < end)
-        events = tuple(e for e in self.events if samples and samples[0].at <= e.at <= end)
-        return samples, events
-
-    def clear(self):
-        self.frames.clear()
-        self.events.clear()
-        self.size = 0
 
 
 class Saves:
@@ -64,7 +28,7 @@ class Saves:
         self.lock = threading.Lock()
         self.busy = set()
 
-    def submit(self, name, work, success, failure):
+    def submit(self, name, work, failure):
         with self.lock:
             if name in self.busy:
                 return False
@@ -72,13 +36,13 @@ class Saves:
 
         def run():
             try:
-                path = work()
+                message, path = work()
             except ReportError as exc:
                 self.notify(REPORT_FAILED, exc.path)
             except Exception:  # noqa: BLE001 - never send paths or OS errors to diagnostics
                 self.notify(failure, None)
             else:
-                self.notify(success, path)
+                self.notify(message, path)
             finally:
                 with self.lock:
                     self.busy.remove(name)
@@ -95,19 +59,15 @@ class Saves:
 
 
 class Capture:
-    """One writer per mode. Slow encoders drop samples without blocking decoding or input."""
+    """Slow encoders drop samples without blocking decoding or input."""
 
-    def __init__(self, folder, options, replay, saves):
-        self.folder, self.options, self.saves = folder, options, saves
-        self.ring = ReplayRing() if replay else None
-        self.scaler = av.video.reformatter.VideoReformatter() if replay else None
-        self.movie = None if replay else Movie(folder, options)
+    def __init__(self, folder, options, saves):
+        self.options, self.saves = options, saves
+        self.movie = Movie(folder, options)
         self.events = deque(maxlen=8192)
-        self.lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(2)
-        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Replay" if replay else "MP4")
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="MP4")
         self.last = None
-        self.frozen_at = None
         self.due = 0.0
         self.failed = self.closed = False
 
@@ -116,23 +76,16 @@ class Capture:
         return REPORT_SAVED if self.options.report else SAVED
 
     def sent(self, now, kind, paths):
-        if self.closed or self.frozen_at is not None or not (self.options.touches or self.options.report):
+        if self.closed or not (self.options.touches or self.options.report):
             return
         event = Event.sent(now, kind, paths, touches=self.options.touches)
         if event:
-            if self.ring:
-                with self.lock:
-                    self.ring.events.append(event)
-            else:
-                self.events.append(event)
+            self.events.append(event)
 
     def offer(self, sample, *, still=False):
-        if self.closed or self.failed or self.frozen_at is not None:
+        if self.closed or self.failed:
             return
-        if self.ring:
-            with self.lock:
-                self.ring.trim(sample.at)
-        gap = 1000 / (12 if self.ring else 30)
+        gap = 1000 / 30
         if sample.at < self.due:
             return
         if (
@@ -153,63 +106,18 @@ class Capture:
 
     def _write(self, sample, events):
         try:
-            if self.failed:
-                return
-            if self.ring:
-                image = sample.compressed(self.scaler)
-                with self.lock:
-                    if not self.closed:
-                        self.ring.add(image)
-            else:
+            if not self.failed:
                 self.movie.write(sample, events)
         except Exception:  # noqa: BLE001 - optional media must never take down mirroring
             self.failed = True
         finally:
             self.slots.release()
 
-    def freeze(self, now):
-        if self.frozen_at is None:
-            self.frozen_at = now
-
-    def expire(self, now):
-        if self.frozen_at is None or not self.ring:
-            return False
-        with self.lock:
-            self.ring.trim(now)
-        return self.last is None or now - self.last > HISTORY_MS
-
-    def save_recent(self, end, folder=None):
-        if self.closed or self.failed or not self.ring:
-            return NOT_READY
-        with self.lock:
-            # A paused session may save only what is still in the window at
-            # the time of the click. Never stretch the last picture to now.
-            self.ring.trim(end)
-            if self.frozen_at is not None:
-                end = min(end, self.frozen_at)
-            samples, events = self.ring.snapshot(end)
-        if not samples:
-            return NOT_READY
-        if not self.saves.submit(
-            "replay",
-            lambda: export_replay(folder or self.folder, self.options, samples, events, end),
-            self.success,
-            WRITE_FAILED,
-        ):
-            return BUSY
-        return "최근 화면 저장 중…"
-
     def stop(self, end):
         if self.closed:
             return
         self.closed = True
-        self.worker.shutdown(wait=False, cancel_futures=self.ring is not None)
-        if self.ring:
-            with self.lock:
-                self.ring.clear()
-            if self.failed:
-                self.saves.notify(BUFFER_FAILED, None)
-            return
+        self.worker.shutdown(wait=False)
         events = tuple(self.events)
         self.events.clear()
 
@@ -218,9 +126,9 @@ class Capture:
             try:
                 if self.failed:
                     raise OSError("Video encoder failed")
-                return self.movie.finish(end, events)
+                return self.success, self.movie.finish(end, events)
             finally:
                 self.movie.close()
 
         # A new recording is blocked only while the old one is being finalized.
-        self.saves.submit("record", finish, self.success, WRITE_FAILED)
+        self.saves.submit("record", finish, WRITE_FAILED)

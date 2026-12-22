@@ -4,13 +4,22 @@ import asyncio
 
 from pymobiledevice3.remote.core_device.screen_capture_service import ScreenCaptureService
 
+from iphonedesk.device.clipboard import publish_screenshot
 from iphonedesk.media import State, audio
-from iphonedesk.media.capture import BUSY, PNG_FAILED, PNG_SAVED, Capture
+from iphonedesk.media.capture import (
+    BUSY,
+    PNG_COPY_FAILED,
+    PNG_FAILED,
+    PNG_FILE_FAILED,
+    PNG_SAVED,
+    PNG_SAVED_COPIED,
+    Capture,
+)
 from iphonedesk.media.diagnostics import Meter, clock_ms
 from iphonedesk.media.movie import Sample, save_png
 
 UNAVAILABLE = "잠금을 풀고 새 화면이 보이면 다시 시도하세요."
-STOPPED = "녹화와 오디오를 멈추고 미저장 기록을 지웠습니다."
+STOPPED = "녹화와 오디오를 멈췄습니다."
 
 
 async def native_png(rsd, valid):
@@ -33,11 +42,26 @@ async def native_png(rsd, valid):
     return data
 
 
+def export_png(folder, data, clipboard, valid):
+    """Use the same native pixels for both outputs, even if one destination fails."""
+    if clipboard is None:
+        return PNG_SAVED, save_png(folder, data)
+    try:
+        copied = publish_screenshot(data, *clipboard, valid)
+    except Exception:  # noqa: BLE001 - clipboard errors must not prevent saving the file
+        copied = False
+    try:
+        path = save_png(folder, data)
+    except (OSError, RuntimeError, ValueError):
+        return (PNG_FILE_FAILED if copied else PNG_FAILED), None
+    return (PNG_SAVED_COPIED if copied else PNG_COPY_FAILED), path
+
+
 class MediaSession:
     def __init__(self, engine, mirror, generation):
         self.engine, self.mirror, self.gen = engine, mirror, generation
         self.saves = engine.saves
-        self.captures = {}
+        self.capture = None
         self.sound = "off"
         self.playback = self.screenshot = None
         self.latest = None
@@ -46,41 +70,31 @@ class MediaSession:
         mirror.on_sent = self.sent
         mirror.cover.on_media = self.revoke
 
-    def unlocked(self):
+    def visible(self):
         cover = self.mirror.cover
         return bool(
             not self.closed
             and self.engine.current(self.gen)
             and self.engine.running
+            and not self.engine.paused
             and cover.visible is False
             and cover.awake
             and not cover.standby
         )
 
-    def visible(self):
-        return self.unlocked() and not self.engine.paused
-
     def ready(self):
         return self.visible() and self.latest is not None and self.engine.picture_current()
 
     def changed(self):
-        replay = self.captures.get("replay")
-        state = State(
-            "record" in self.captures,
-            replay is not None,
-            self.sound,
-            replay is not None and replay.frozen_at is not None,
-        )
+        state = State(recording=self.capture is not None, sound=self.sound)
         self.engine.media_changed.emit(self.gen, state)
 
     def message(self, text):
         self.engine.media_notice.emit(self.gen, text)
 
     def sent(self, kind, paths=()):
-        if self.captures and self.visible():
-            now = clock_ms()
-            for capture in self.captures.values():
-                capture.sent(now, kind, paths)
+        if self.capture is not None and self.visible():
+            self.capture.sent(clock_ms(), kind, paths)
         if kind == "lock":
             self.revoke()
 
@@ -90,7 +104,7 @@ class MediaSession:
         now = clock_ms()
         self.latest = frame
         self.meter.add(now, now - start, skipped)
-        if self.captures:
+        if self.capture is not None:
             self.offer(now, still=False)
 
     def offer(self, now, *, still):
@@ -98,44 +112,41 @@ class MediaSession:
         viewport = self.engine.viewport
         offset = viewport[1] if viewport else 0
         sample = Sample(now, source, (turn + offset) % 360, self.meter.read(now))
-        for capture in self.captures.values():
-            capture.offer(sample, still=still)
+        self.capture.offer(sample, still=still)
 
     async def watch(self):
         while self.engine.current(self.gen):
             await asyncio.sleep(0.10)
-            for mode, capture in list(self.captures.items()):
-                if capture.failed or capture.expire(clock_ms()):
-                    self.stop(mode)
-            if self.captures and self.ready():
+            if self.capture is None:
+                continue
+            if self.capture.failed:
+                self.stop("record")
+            elif self.ready():
                 self.offer(clock_ms(), still=True)
 
-    def request(self, action, enabled, folder, options, revision):
+    def request(self, action, enabled, folder, options, revision, clipboard=None):
         if self.closed or not self.engine.current(self.gen) or revision != self.mirror.cover.revision:
             return
         if not enabled:
             self.stop(action)
             return
-        if action == "save" and "replay" in self.captures and self.unlocked():
-            self.message(self.captures["replay"].save_recent(clock_ms(), folder))
-            return
         if not self.ready():
             self.message(UNAVAILABLE)
             return
-        if action in ("record", "replay"):
-            if action in self.captures:
+        if action == "record":
+            if self.capture is not None:
                 return
-            if action == "record" and self.saves.pending("record"):
+            if self.saves.pending("record"):
                 self.message(BUSY)
                 return
-            self.captures[action] = Capture(folder, options, action == "replay", self.saves)
+            self.capture = Capture(folder, options, self.saves)
             self.offer(clock_ms(), still=False)
             self.changed()
         elif action == "png":
             if self.screenshot is not None or self.saves.pending("png"):
                 self.message(BUSY)
                 return
-            self.screenshot = asyncio.create_task(self.take_png(folder, revision))
+            self.screenshot = asyncio.create_task(self.take_png(folder, revision, clipboard))
             self.screenshot.add_done_callback(self.finished)
         elif action == "audio" and self.playback is None:
             self.sound = "starting"
@@ -152,14 +163,14 @@ class MediaSession:
         if task is self.screenshot:
             self.screenshot = None
 
-    async def take_png(self, folder, revision):
+    async def take_png(self, folder, revision, clipboard):
         def valid():
             return self.ready() and self.mirror.cover.revision == revision
 
         try:
             data = await asyncio.wait_for(native_png(self.mirror.s._rsd, valid), 5)
             if data and valid():
-                self.saves.submit("png", lambda: save_png(folder, data), PNG_SAVED, PNG_FAILED)
+                self.saves.submit("png", lambda: export_png(folder, data, clipboard, valid), PNG_FAILED)
             elif self.engine.current(self.gen):
                 self.message(UNAVAILABLE)
         except Exception:  # noqa: BLE001 - do not expose device or file information
@@ -180,32 +191,27 @@ class MediaSession:
                 self.message(audio.AUDIO_FAILED)
 
     def stop(self, action):
-        if action in self.captures:
-            self.captures.pop(action).stop(clock_ms())
+        if action == "record" and self.capture is not None:
+            self.capture.stop(clock_ms())
+            self.capture = None
         elif action == "audio" and self.playback is not None:
             self.sound = "off"
             self.playback.cancel()
         self.changed()
 
-    def revoke(self, *, stall=False):
-        active = bool(self.captures) or self.sound != "off"
+    def revoke(self):
+        active = self.capture is not None or self.sound != "off"
         self.engine.preview = None
         self.latest = None
         self.meter = Meter()
-        for action in list(self.captures):
-            if stall and action == "replay" and self.unlocked():
-                self.captures[action].freeze(clock_ms())
-                self.changed()
-            else:
-                self.stop(action)
+        if self.capture is not None:
+            self.stop("record")
         if self.playback:
             self.stop("audio")
         if self.screenshot:
             self.screenshot.cancel()
         if active and not self.closed:
-            self.message(
-                "영상이 멈추기 전까지의 화면은 F9로 저장하세요." if "replay" in self.captures else STOPPED
-            )
+            self.message(STOPPED)
 
     async def close(self):
         self.closed = True

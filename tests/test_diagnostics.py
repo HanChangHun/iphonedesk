@@ -235,7 +235,7 @@ class AttemptTests(unittest.IsolatedAsyncioTestCase):
 
 class DiagnosticMenuTests(WindowTestCase):
     def actions(self):
-        menu = self.window.make_menu()
+        menu = self.window.settings_actions()
         self.addCleanup(menu.deleteLater)
         settings = next(a.menu() for a in menu.actions() if a.text() == self.window.ui("연결 설정"))
         self.assertLessEqual(settings.sizeHint().width(), 322)

@@ -11,12 +11,12 @@ You don't need any of this for the [AI chat inside the app](USAGE.md#ai-chat), a
 You approve one tool each time you share. For Codex, [register the app](#use-local-codex) first. Don't let an AI approve access for you.
 
 1. Connect the iPhone with **View only** off.
-2. Choose **⋯ → Input settings → Allow local commands · MCP → Listen for requests**.
+2. Under **⋯ → Settings → Input**, choose **Allow local commands · MCP** and click **Listen for requests**.
 3. Within a minute, call `iphone_status` from the tool you want to use. In PowerShell, run the [first command block below](#use-powershell).
-4. Check that the six digits from the tool match the ones at the top of iPhoneDesk. If they don't, turn local commands off.
-5. Within a minute, open **Input settings** and pick **Allow screen only** or **Allow screen and control**.
+4. Open the **⋯** menu in iPhoneDesk and check that the pairing code matches the six digits from the tool. If it doesn't, turn local commands off.
+5. Within a minute, choose **Allow screen only** or **Allow screen and control** from the same menu.
 
-When you're done, turn local commands off in the same menu. To change the tool or its access, turn them off and start again.
+When you're done, choose **⋯ → Turn off local commands · MCP**. To change the tool or its access, turn them off and start again.
 
 ## Access and its limits
 

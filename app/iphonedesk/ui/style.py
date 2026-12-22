@@ -174,12 +174,12 @@ def icon(symbol, color=FG):
         bell.closeSubpath()
         p.drawPath(bell)
         p.drawArc(QRectF(9.5, 16.4, 5, 5), 213 * 16, 114 * 16)
-    elif symbol in ("full", "exitfull"):
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                d, length = (8, -5.4) if symbol == "full" else (3, 5.4)
-                x, y = 12 + sx * d, 12 + sy * d
-                line((x + sx * length, y), (x, y), (x, y + sy * length))
+    elif symbol == "control_center":
+        for y, x in ((3, 6), (14, 18)):
+            box(2.5, y, 19, 7, 3.5)
+            p.setBrush(QColor(color))
+            p.drawEllipse(QPointF(x, y + 3.5), 0.7, 0.7)
+            p.setBrush(Qt.BrushStyle.NoBrush)
     elif symbol == "minimize":
         line((5, 12), (19, 12))
     elif symbol == "maximize":

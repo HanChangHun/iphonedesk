@@ -12,7 +12,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import av
-from PySide6.QtCore import QBuffer, QIODevice, QRect, Qt
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QImage, QPainter, QTransform
 
 from iphonedesk.device.picture import Picture, scale_rgb
@@ -21,7 +21,6 @@ from support import APP_NAME, local_data_dir
 
 TIME_BASE = Fraction(1, 1000)
 MAX_EDGE = 1920
-REPLAY_EDGE = 1280
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,30 +30,15 @@ class Sample:
     turn: int
     stats: Stats
 
-    def image(self, limit=MAX_EDGE, scaler=None):
-        if isinstance(self.source, bytes):
-            result = QImage.fromData(self.source, "JPEG")
-            if result.isNull():
-                raise ValueError("Invalid replay frame")
-            return result.convertToFormat(QImage.Format.Format_RGB32)
+    def image(self, scaler=None):
         frame = self.source.original if isinstance(self.source, Picture) else self.source
-        ratio = min(1, limit / max(frame.width, frame.height))
+        ratio = min(1, MAX_EDGE / max(frame.width, frame.height))
         size = tuple(max(2, 2 * round(n * ratio / 2)) for n in (frame.width, frame.height))
         # Never share PyAV's cached reformatter with a concurrent Qt resize.
         rgb = scale_rgb(frame, size, scaler or av.video.reformatter.VideoReformatter())
         plane = rgb.planes[0]
         view = QImage(memoryview(plane), *size, plane.line_size, QImage.Format.Format_RGB32)
         return view.transformed(QTransform().rotate(self.turn)) if self.turn else view.copy()
-
-    def compressed(self, scaler=None):
-        # Independent pictures make the 30-second cut exact without retaining a
-        # preceding keyframe, an earlier overlay or an unbounded chain of deltas.
-        buffer = QBuffer()
-        if not buffer.open(QIODevice.OpenModeFlag.WriteOnly) or not self.image(REPLAY_EDGE, scaler).save(
-            buffer, "JPEG", 83
-        ):
-            raise OSError("Replay encoding failed")
-        return Sample(self.at, bytes(buffer.data()), self.turn, self.stats)
 
 
 def destination(folder, suffix):
@@ -242,17 +226,3 @@ class Movie:
             self.stack.close()
         finally:
             self.logs.close()
-
-
-def export_replay(folder, options, samples, events, end):
-    movie = Movie(folder, options)
-    marks = deque(events)
-    try:
-        for sample in samples:
-            due = []
-            while marks and marks[0].at <= sample.at:
-                due.append(marks.popleft())
-            movie.write(sample, due)
-        return movie.finish(end, marks)
-    finally:
-        movie.close()

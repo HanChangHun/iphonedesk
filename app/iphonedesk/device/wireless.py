@@ -484,7 +484,8 @@ async def _verified_tunnel(serial, check):
                 supported_version(rsd.product_version)
                 if not await asyncio.wait_for(rsd.get_developer_mode_status(), 4):
                     raise NotReady(
-                        "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.", code=Code.DEVELOPER_MODE
+                        "iPhone의 설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.",
+                        code=Code.DEVELOPER_MODE,
                     )
                 await candidates.aclose()
                 check()

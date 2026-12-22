@@ -118,7 +118,7 @@ Test [pairing without a cable](USAGE.md#pair-without-a-cable) on a test iPhone y
 | [app/iphonedesk/ui/](../app/iphonedesk/ui/) | Main window `window.py`, device picker `picker.py`, screen and mouse `screen.py`, keyboard `keyboard.py`, menu language `language.py`, chat panel `chat.py` |
 | [app/iphonedesk/device/](../app/iphonedesk/device/) | USB and screen sharing `link.py`, Wi-Fi discovery `wireless.py`, cable-free pairing `pairing.py`, clipboard `clipboard.py`, video decoding `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI and MCP `cli.py`, local pipe `local_pipe.py`, permission checks `control.py`, tools for AI chat `chat.py` |
-| [app/iphonedesk/media/](../app/iphonedesk/media/) | Recording, replay buffer, diagnostic log, sound |
+| [app/iphonedesk/media/](../app/iphonedesk/media/) | Screenshots, recording, diagnostic log, sound |
 | [tests/](../tests/) | Offline tests. Mock windows and frames are in `fixtures.py`. |
 | [tools/](../tools/) | Checks and build tools, C# source for the launchers and installer |
 

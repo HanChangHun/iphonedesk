@@ -21,6 +21,7 @@ ACTIONS = frozenset(
         "home",
         "switcher",
         "notifications",
+        "control_center",
         "volume_up",
         "volume_down",
         "lock",

@@ -243,6 +243,19 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.m.reset_input.await_count, 2)
         self.assertEqual(self.m.touch.await_count, 1)
 
+    async def test_control_center_needs_a_fresh_screen_and_no_active_touch(self):
+        self.enqueue("control_center", age=3)
+        await self.drain()
+        self.m.prepare_input.assert_not_awaited()
+        self.m.point = (100, 120)
+        self.enqueue("control_center")
+        await self.drain()
+        self.m.swipe_cover.assert_not_awaited()
+        self.m.point = None
+        self.enqueue("control_center")
+        await self.drain()
+        self.m.swipe_cover.assert_awaited_once_with(opening=True, control_center=True)
+
     async def test_cover_buttons_issue_one_swipe_per_action(self):
         for visible, action in (
             (False, "notifications"),

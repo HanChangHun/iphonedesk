@@ -2,7 +2,9 @@
 
 [Start here](../README.md) · [한국어](USAGE.ko.md) · [Troubleshooting](#troubleshooting)
 
-For installation and your first connection, see [Get started](../README.md#get-started). To change the menu language, choose **⋯ → Language / 언어**.
+For installation and your first connection, see [Get started](../README.md#get-started).
+
+Choose **⋯ → Settings** or press `Ctrl+,` (comma). You can leave the settings window open while you use your iPhone. To change the menu language, choose **Language / 언어** on the **General** tab. The **Input** tab appears only when you can control the iPhone.
 
 ## Mouse and keyboard
 
@@ -13,15 +15,19 @@ For installation and your first connection, see [Get started](../README.md#get-s
 | Back | Right click |
 | Home | Click the wheel or press `Ctrl + H` |
 | App switcher | `Ctrl + ↑` |
+| Control Center | Second button from the left on the bottom bar |
 | Notification Center | `Ctrl + ↓` |
 | Write a long message, then enter it all at once | `Ctrl + K` |
 | Paste text or an image from the PC | `Ctrl + V` |
 | Rotate, full screen | `Ctrl + R`, `F11` |
+| Shrink or enlarge the window | `F7`, `F8` |
 | Screenshot, recording, volume, lock, stop sharing | Right sidebar |
 
-Press `F1` in the app for every shortcut.
+Open **⋯ → Input and control** to compose or paste text and use the iPhone buttons. To see all shortcuts, press `F1` or choose **Help and shortcuts** on the **General** tab in Settings.
 
 To type, click a text field on the iPhone and use your PC keyboard. The text goes in when you pause. **Pressing `Enter` after that can send the message.**
+
+To use the iPhone’s hardware keyboard layout, turn off **⋯ → Settings → Input → Use PC keyboard**. The app remembers your choice when you reopen it.
 
 **Minimizing or closing the window ends sharing.** So does locking Windows. To bring back a closed window, click the icon in the system tray.
 
@@ -29,15 +35,19 @@ To watch without controlling the phone, check **View only** before you connect.
 
 ## Clipboard
 
-To bring text and images you copy on the iPhone to the PC, turn on **⋯ → Input settings → Auto-copy from iPhone**. **Verification codes and other sensitive text come across too, so turn it on only when you need it.**
+To bring text and images you copy on the iPhone to the PC, turn on **Auto-copy from iPhone** under **⋯ → Settings → Input**. **Verification codes and other sensitive text come across too, so turn it on only when you need it.**
 
 Text you type on the PC also passes briefly through the iPhone clipboard. You can move up to 512 KiB of text or an 8 MiB image at a time.
 
 ## Recording and diagnostics
 
-The camera in the sidebar takes a screenshot, and the round button below it records without sound. Find your files under **⋯ → Saved files**. Recording stops if the iPhone locks or Notification Center opens.
+Choose **⋯ → Screenshot** or click the camera button in the sidebar to save a full-resolution PNG. To also copy the image to the Windows clipboard, turn on **⋯ → Settings → Screenshots and recording → Copy screenshots to clipboard**. This option is off by default. The app remembers your choice when you reopen it.
 
-To catch a problem as it happens, turn on **⋯ → Recording and screenshots → Buffer the last 30 seconds** ahead of time and press `F9`. To show touches and FPS on the video, use **Diagnostics** in the same menu.
+Choose **⋯ → Start screen recording** or click the round button below the camera to record without sound. To finish, choose **⋯ → Stop and save recording** or click the button again. Recording also stops if the iPhone locks or Notification Center opens.
+
+Choose **⋯ → Settings → Screenshots and recording → Change save folder…** to set one folder for screenshots and recordings. A recording already in progress stays in its original folder. **Restore default folders** puts screenshots in `Pictures\iPhoneDesk` and videos in `Videos\iPhoneDesk`.
+
+While sharing, open **⋯ → Settings → Screenshots and recording** to show touches and FPS in the video or save a diagnostic ZIP alongside it. Choose these options before you start recording.
 
 **Videos and diagnostic ZIPs show everything on the screen.** Check them for private information before you send them to anyone.
 
@@ -103,7 +113,7 @@ To unpair it, open **Settings → Privacy & Security → Safety Check → Manage
 | The camera or microphone won't work. | Stop screen sharing first. |
 | An AI tool is missing from the list. | Choose **Rescan installed AI tools** in the menu at the top of the chat. |
 
-If you're still stuck, open **⋯ → Connection settings → Connection report** before you quit the app and look up the [diagnostic codes](CONNECTION_STATS.md#diagnostic-codes). Paste only the parts you need into an [issue](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
+If you're still stuck, open **⋯ → Settings → Connection settings → Connection report** before you quit the app and look up the [diagnostic codes](CONNECTION_STATS.md#diagnostic-codes). Paste only the parts you need into an [issue](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
 
 ### Developer Mode
 
@@ -126,7 +136,7 @@ Device Hub on the iPhone may list this PC as a Mac (`Mac15,9`). To check that a 
 
 ## Windows startup and updates
 
-To open the app when you sign in, turn on **⋯ → Start with Windows**.
+To open the app when you sign in, turn on **⋯ → Settings → Start with Windows**.
 
 The installed app looks for a new version about every six hours. When there is one, click **Install & restart**. In v1.2.0 and earlier, choose **⋯ → Updates → Check now**, wait until the update is ready and quit the app to install it.
 
@@ -135,7 +145,7 @@ For the portable app, download the new ZIP, [verify it](SECURITY.md#verify-the-f
 ## Uninstall and revoke access
 
 1. [Unpair the PC on the iPhone](#remove-a-phone).
-2. Turn off **⋯ → Start with Windows** and choose **⋯ → Quit**.
+2. Turn off **⋯ → Settings → Start with Windows** and choose **⋯ → Quit**.
 3. Delete `%LOCALAPPDATA%\Programs\iPhoneDesk` and the Start menu shortcut. If you've used the app since 1.x, the folder may be called `iPhone Desk`.
 4. To remove your settings too, delete `%LOCALAPPDATA%\iPhoneDesk`. **This also deletes your AI chats and any captures saved there.**
 
@@ -145,4 +155,4 @@ If you registered iPhoneDesk in Codex, run `codex mcp remove iphonedesk` too.
 
 Stop sharing first, then enter passwords or pay on the iPhone itself. The `%LOCALAPPDATA%\iPhoneDesk` folder holds iPhone names, IP addresses and AI chats, so don't share it with anyone.
 
-[Usage statistics](CONNECTION_STATS.md) are sent only if you agree. Once a day, the app sends its version and whether you used it on three or more of the last seven days. You can turn this off under **⋯ → Connection settings → Share usage statistics**.
+[Usage statistics](CONNECTION_STATS.md) are sent only if you agree. Once a day, the app sends its version and whether you used it on three or more of the last seven days. You can turn this off under **⋯ → Settings → Connection settings → Share usage statistics**.

@@ -200,7 +200,7 @@ async def check_phone(serial):
         verify_usb(ld, serial)
         if not await ld.get_developer_mode_status():
             raise NotReady(
-                "설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.", code=Code.DEVELOPER_MODE
+                "iPhone의 설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.", code=Code.DEVELOPER_MODE
             )
         return supported_version(ld.product_version)
 
@@ -597,7 +597,7 @@ class Mirror:
         self.input_revision = self.cover.revision
         self.ensure_current()
 
-    async def swipe_cover(self, *, opening):
+    async def swipe_cover(self, *, opening, control_center=False):
         revision = self.cover.revision
         expected_visible = not opening
         self.ensure_current()
@@ -605,12 +605,12 @@ class Mirror:
         self.ensure_current()
         if self.cover.revision != revision or self.cover.visible is not expected_visible:
             raise NotReady("화면이 바뀌었습니다. 다시 시도해 주세요.")
-        # Start left of the camera and Control Center. Only the phone's
-        # display orientation matters, not a manual rotation of the PC view.
+        # The two panels open from opposite ends of the phone's top edge.
+        # A manual rotation of the PC view must not change that edge.
         rotation = self.s._display_rotation
         edges = (DIGITIZER_EDGE_TOP, DIGITIZER_EDGE_LEFT, DIGITIZER_EDGE_BOTTOM, DIGITIZER_EDGE_RIGHT)
         edge = edges[(rotation // 90 + (0 if opening else 2)) % 4]
-        x, start, end = (0.22, 0.001, 0.70) if opening else (0.5, 0.999, 0.4)
+        x, start, end = (0.86 if control_center else 0.22, 0.001, 0.70) if opening else (0.5, 0.999, 0.4)
         await self.s._indigo.drag(
             *panel_point(x, start, rotation),
             *panel_point(x, end, rotation),
@@ -618,7 +618,7 @@ class Mirror:
             edge=edge,
         )
         if self.on_sent:
-            self.on_sent("notifications")
+            self.on_sent("control_center" if control_center else "notifications")
 
     async def touch(self, point, down=True):
         s = self.s

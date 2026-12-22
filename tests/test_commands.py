@@ -774,9 +774,8 @@ class ControlMenuTests(unittest.TestCase):
                 e.control = MagicMock(pairing=None, permission=None, activity=("", 0.0))
                 e.control.enabled = False
                 w.status("live", "USB")
-                menu = w.make_menu()
-                controls = next(a.menu() for a in menu.actions() if a.text() == "입력 설정")
-                action = next(a for a in controls.actions() if "MCP" in a.text())
+                menu = w.settings_actions()
+                action = next(a for a in menu.actions() if "MCP" in a.text())
                 self.assertFalse(action.isChecked())
                 with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Rejected):
                     action.trigger()
@@ -790,6 +789,8 @@ class ControlMenuTests(unittest.TestCase):
                 with patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted):
                     w.set_commands(True)
                 self.assertIn("MCP", w.brand.text())
+                active_menu = w.make_menu()
+                revoke = next(a for a in active_menu.actions() if a.text() == "로컬 명령 끄기 · MCP")
                 w.resize(322, 540)
                 e.control.permission = NS(control=True)
                 for language in ("en", "ko"):
@@ -805,7 +806,8 @@ class ControlMenuTests(unittest.TestCase):
                             (language, op),
                         )
                 e.control.enabled = False
-                w.set_commands(False)
+                revoke.trigger()
+                active_menu.deleteLater()
                 e.control.disable.assert_called_once()
                 self.assertNotIn("MCP", w.brand.text())
                 self.assertFalse(
@@ -814,6 +816,7 @@ class ControlMenuTests(unittest.TestCase):
                 e.view_only = True
                 w.status("live", "USB")
                 self.assertFalse(any("MCP" in a.text() for a in w.make_menu().actions()))
+                self.assertFalse(any("MCP" in a.text() for a in w.settings_actions().actions()))
                 menu.deleteLater()
             finally:
                 w.hide()
@@ -850,9 +853,10 @@ class ControlMenuTests(unittest.TestCase):
                 w.update_brand()
                 self.assertIn(reply["code"], w.brand.text())
                 menu = w.make_menu()
-                items = next(action.menu() for action in menu.actions() if action.text() == "입력 설정")
-                read = next(a for a in items.actions() if a.text() == "화면만 허용")
-                act = next(a for a in items.actions() if a.text() == "화면과 조작 허용")
+                self.assertIn(reply["code"], menu.actions()[0].text())
+                self.assertFalse(menu.actions()[0].isEnabled())
+                read = next(a for a in menu.actions() if a.text() == "화면만 허용")
+                act = next(a for a in menu.actions() if a.text() == "화면과 조작 허용")
 
                 def inspect(dialog):
                     program = dialog.findChild(desk.QLineEdit)

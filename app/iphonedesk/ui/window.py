@@ -29,8 +29,9 @@ from iphonedesk.ui import diagnostics, startup, taskbar
 from iphonedesk.ui.chat import ChatPanel
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
-from iphonedesk.ui.media import MediaControls, title
+from iphonedesk.ui.media import MediaControls, check, title
 from iphonedesk.ui.picker import PhonePicker
+from iphonedesk.ui.preferences import Preferences
 from iphonedesk.ui.screen import Screen
 from iphonedesk.ui.style import ACCENT, SUBTLE, WINDOW_STYLE, icon
 from iphonedesk.ui.widgets import DeskDialog, TitleBar, border_hit, button, row
@@ -87,7 +88,6 @@ class Window(QWidget):
         self.last_session = ""
         self.closing = False
         self.transferring = False
-        self.pc_mode = True
         self.wts = False
         self.save_notice = None
         self.session_change = 0
@@ -97,10 +97,12 @@ class Window(QWidget):
         self.last_pairing = None
         self.shortcuts = []
         self.settings = QSettings(str(STATE / "window.ini"), QSettings.Format.IniFormat)
+        self.pc_mode = self.settings.value("pcKeyboard", True, type=bool) is not False
         self.ui = Language(self.settings.value("language", "auto"))
         self.updater = None
         self.tray = None
         self.open_menu = None
+        self.preferences = None
         self.toast_source = ""
         self.chat = None
         self.build()
@@ -150,6 +152,7 @@ class Window(QWidget):
             ("Ctrl+H", self.home),
             ("Ctrl+K", self.compose),
             ("Ctrl+R", self.rotate),
+            ("Ctrl+,", self.show_preferences),
             ("Ctrl+Up", self.switcher),
             ("Ctrl+Down", self.notifications),
             ("Ctrl+Shift+V", self.copy_only),
@@ -158,7 +161,6 @@ class Window(QWidget):
             ("F6", self.menu),
             ("F7", lambda: self.scale_window(1 / 1.15)),
             ("F8", lambda: self.scale_window(1.15)),
-            ("F9", self.media_ui.save_recent),
             ("F11", self.full),
             ("Alt+Left", self.back),
         ]:
@@ -407,14 +409,14 @@ class Window(QWidget):
         bar.addWidget(self.show_sidebar_btn)
         bottom = row(self.navigation, (8, 6, 8, 6), 0)
         self.bell_btn = button("bell", "알림 센터  ·  Ctrl+↓", self.notifications, True)
-        self.full_btn = button("full", "전체 화면  ·  F11", self.full, True)
+        self.control_center_btn = button("control_center", "제어 센터", self.control_center, True)
         self.home_btn = button("home", "홈  ·  휠 클릭 / Ctrl+H", self.home, True, "#d6b9ff")
         self.home_btn.setObjectName("home")
         self.switch_btn = button("apps", "앱 전환기  ·  Ctrl+↑", self.switcher, True)
         self.text_btn = button(
             "text", "문장 작성  ·  Ctrl+K\nEnter로 iPhone에 붙여넣습니다.", self.compose, True
         )
-        for b in (self.bell_btn, self.full_btn, self.home_btn, self.switch_btn, self.text_btn):
+        for b in (self.bell_btn, self.control_center_btn, self.home_btn, self.switch_btn, self.text_btn):
             bottom.addWidget(b, 1, Qt.AlignmentFlag.AlignCenter)
         self.content.addWidget(self.bottom, 1, 0)
         # Reserve the navigation row in the picker. Long setup instructions can borrow the space.
@@ -457,7 +459,7 @@ class Window(QWidget):
         # Leave a strip below the editor for swipes from the bottom edge.
         gap = max(12, min(28, round(view.height() / 40)))
         if self.editor_top and not self.composer.isHidden():
-            # Reserve the upper strip for the recording and replay indicators.
+            # Reserve the upper strip for the recording and audio indicators.
             y = view.y() + 48
         else:
             y = view.y() + view.height() - height - gap
@@ -636,6 +638,7 @@ class Window(QWidget):
         if not self.flush_pc():
             return
         self.pc_mode = enabled
+        self.settings.setValue("pcKeyboard", enabled)
         self.update_composition()
         self.view.setFocus()
         self.toast(
@@ -663,6 +666,10 @@ class Window(QWidget):
     def notifications(self):
         if self.engine.running and not self.view.pressed and self.flush_pc():
             self.engine.send("notifications")
+
+    def control_center(self):
+        if self.engine.running and not self.view.pressed and self.flush_pc():
+            self.engine.send("control_center")
 
     def switcher(self):
         if self.engine.running and not self.view.pressed and self.flush_pc():
@@ -710,10 +717,6 @@ class Window(QWidget):
         caption = self.ui("이전 크기로" if large else "최대화")
         self.max_btn.setToolTip(caption)
         self.max_btn.setAccessibleName(caption)
-        self.full_btn.setIcon(icon("exitfull" if self.isFullScreen() else "full"))
-        text = self.ui("전체 화면 종료" if self.isFullScreen() else "전체 화면")
-        self.full_btn.setToolTip(text + "  ·  F11")
-        self.full_btn.setAccessibleName(text)
 
     def rotate(self):
         if not self.engine.running:
@@ -821,7 +824,7 @@ class Window(QWidget):
             if pairing is not None:
                 text = "MCP " + pairing.code
                 if self.last_pairing is not pairing:
-                    self.toast("입력 설정에서 확인 번호를 대조하고 권한을 선택하세요.")
+                    self.toast("⋯ 메뉴에서 확인 번호를 대조하고 권한을 선택하세요.")
                     self.last_pairing = pairing
             elif grant is not None:
                 text = prefix + self.ui("조작" if grant.control else "열람")
@@ -844,7 +847,9 @@ class Window(QWidget):
         self.brand.setText(text)
         self.brand.setAccessibleName(text)
         media = self.media_ui.state
-        self.setWindowTitle(title(active and not in_chat, media.recording, media.buffering))
+        self.setWindowTitle(title(active and not in_chat, media.recording))
+        if self.preferences is not None:
+            self.preferences.sync()
 
     def set_commands(self, enabled):
         control = self.engine.control
@@ -863,7 +868,7 @@ class Window(QWidget):
             "로컬 명령 요청을 받을까요?",
             [
                 "1분 안에 도구에서 iphone_status 또는 deskctl status를 실행하세요.",
-                "입력 설정에서 확인 번호가 같을 때만 승인하세요. 승인 전에는 화면과 입력이 차단됩니다.",
+                "⋯ 메뉴에서 확인 번호가 같을 때만 승인하세요. 승인 전에는 화면과 입력이 차단됩니다.",
             ],
             accept="요청 받기",
         )
@@ -1031,25 +1036,22 @@ class Window(QWidget):
         menu = QMenu(self)
         ui = self.ui
         live = self.engine.running and self.state == "live"
+        interactive = live and not self.engine.view_only and not self.engine.paused
         if live:
+            if interactive:
+                self._add_access_actions(menu)
+            self.media_ui.add_capture(menu)
+            menu.addSeparator()
+            if interactive:
+                self._add_input_menu(menu)
             menu.addAction(ui("화면 회전\tCtrl+R"), self.rotate)
             if self.engine.view_only:
                 menu.addAction(ui("전체 화면\tF11"), self.full)
-        if live and not self.engine.view_only and not self.engine.paused:
-            self._add_input_menu(menu)
-            self.media_ui.add_buttons(menu)
         elif self.state == "pause":
             self.picker.add_wifi_menu(menu)
-        if live:
+        if not menu.isEmpty():
             menu.addSeparator()
-        settings = self.media_ui.add_menu(menu, live)
-        diagnostics.add_actions(self, settings)
-        self._add_language_menu(menu)
-        if self.updater is not None:
-            self.updater.add_menu(menu)
-            if not self.updater.portable:
-                startup.add_action(menu, self)
-        menu.addAction(ui("사용법과 단축키\tF1"), self.guide)
+        menu.addAction(ui("설정") + "\tCtrl+,", self.show_preferences)
         if live or self.tray is not None:
             menu.addSeparator()
         if live:
@@ -1060,37 +1062,69 @@ class Window(QWidget):
 
     def _add_input_menu(self, menu):
         ui = self.ui
-        controls = menu.addMenu(ui("입력 설정"))
+        controls = menu.addMenu(ui("입력 및 제어"))
         controls.addAction(ui("문장 작성") + "\tCtrl+K", self.compose)
-        mode = controls.addAction(ui("PC 키보드로 입력"))
-        mode.setCheckable(True)
-        mode.setChecked(self.pc_mode)
-        mode.triggered.connect(self.set_pc_mode)
-        controls.addAction(ui("iPhone 화면 키보드 복원"), lambda: self.engine.send("keyboard"))
-        controls.addAction(ui("입력 다시 연결\tF5"), self.reset_input)
-        control = self.engine.control
-        commands = controls.addAction(ui("로컬 명령 허용 · MCP"))
-        commands.setCheckable(True)
-        in_chat = self.chat_active
-        commands.setChecked(bool(control and control.enabled and not in_chat))
-        commands.setEnabled(control is not None and not in_chat)
-        commands.triggered.connect(self.set_commands)
-        if in_chat:
-            controls.addAction(ui("AI 대화에서 iPhone 접근 끄기"), lambda: self.chat.authorize("off"))
-        if control and control.enabled and (pairing := control.pairing) is not None:
-            controls.addAction(ui("확인 번호") + "  " + pairing.code).setEnabled(False)
-            controls.addAction(ui("화면만 허용"), lambda: self.approve_commands(control, pairing, False))
-            controls.addAction(ui("화면과 조작 허용"), lambda: self.approve_commands(control, pairing, True))
-        controls.addSeparator()
-        receive = controls.addAction(ui("iPhone → PC 자동 복사"))
-        receive.setCheckable(True)
-        receive.setChecked(self.engine.receive_token is not None)
-        receive.setEnabled(bool(self.engine.target))
-        receive.triggered.connect(self.set_receiving)
         controls.addAction(ui("PC에서 붙여넣기\tCtrl+V"), self.paste).setEnabled(not self.transferring)
         controls.addAction(ui("iPhone에 복사만 하기\tCtrl+Shift+V"), self.copy_only).setEnabled(
             not self.transferring
         )
+        controls.addSeparator()
+        controls.addAction(ui("iPhone 화면 키보드 복원"), lambda: self.engine.send("keyboard"))
+        controls.addAction(ui("입력 다시 연결\tF5"), self.reset_input)
+        controls.addSeparator()
+        self.media_ui.add_buttons(controls)
+
+    def _add_access_actions(self, menu):
+        ui = self.ui
+        control = self.engine.control
+        if self.chat_active:
+            menu.addAction(ui("AI 대화에서 iPhone 접근 끄기"), lambda: self.chat.authorize("off"))
+        elif control and control.enabled:
+            if (pairing := control.pairing) is not None:
+                menu.addAction(ui("확인 번호") + "  " + pairing.code).setEnabled(False)
+                menu.addAction(ui("화면만 허용"), lambda: self.approve_commands(control, pairing, False))
+                menu.addAction(ui("화면과 조작 허용"), lambda: self.approve_commands(control, pairing, True))
+            menu.addAction(ui("로컬 명령 끄기 · MCP"), lambda: self.set_commands(False))
+        else:
+            return
+        menu.addSeparator()
+
+    def show_preferences(self):
+        if self.closing or self.isMinimized():
+            return
+        if self.preferences is None:
+            self.preferences = Preferences(self)
+        self.preferences.present()
+
+    def settings_actions(self):
+        """Build a fresh set of commands for the current share and device."""
+        ui = self.ui
+        settings = QMenu(self)
+        live = self.engine.running and self.state == "live"
+        interactive = live and not self.engine.view_only and not self.engine.paused
+        if interactive:
+            check(settings, ui("PC 키보드로 입력"), self.pc_mode, self.set_pc_mode)
+            receiving = self.engine.receive_token is not None
+            control = self.engine.control
+            label = "iPhone → PC 자동 복사"
+            check(settings, ui(label), receiving, self.set_receiving).setEnabled(bool(self.engine.target))
+            check(settings, ui("홈 바 클릭과 더블클릭"), self.media_ui.home_bar, self.media_ui.set_home_bar)
+            if not control or not control.enabled or self.chat_active:
+                commands = settings.addAction(ui("로컬 명령 허용 · MCP"), lambda: self.set_commands(True))
+                commands.setEnabled(control is not None and not self.chat_active)
+        settings.input_actions = settings.actions()
+        self.media_ui.add_capture_settings(settings, live)
+        connection = settings.addMenu(ui("연결 설정"))
+        self.media_ui.add_connection_settings(connection, live)
+        diagnostics.add_actions(self, connection)
+        settings.addSeparator()
+        self._add_language_menu(settings)
+        if self.updater is not None:
+            self.updater.add_menu(settings)
+            if not self.updater.portable:
+                startup.add_action(settings, self)
+        settings.addAction(ui("사용법과 단축키\tF1"), self.guide)
+        return settings
 
     def _add_language_menu(self, menu):
         ui = self.ui
@@ -1137,13 +1171,13 @@ class Window(QWidget):
                 "무선 등록은 기기 선택 화면의 ⋯ → Wi-Fi 관리 → 케이블 없이 등록에서 시작하세요.",
                 "화면만 보려면 연결 전에 보기 전용을 켜세요. 조작하려면 끄고 다시 연결하세요.",
                 "iPhone 입력란을 클릭하고 PC로 입력하세요. 잠시 멈추면 iPhone 클립보드를 통해 붙여넣습니다.",
-                "로컬 명령은 입력 설정에서 확인 번호를 대조한 뒤 허용하세요. 5분간 입력이 없으면 꺼집니다.",
+                "로컬 명령은 ⋯ 메뉴에서 확인 번호를 대조한 뒤 허용하세요. 5분간 입력이 없으면 꺼집니다.",
             ],
             shortcuts=[
                 ("기기 새로고침 · 입력 다시 연결", "F5"),
                 ("메뉴 열기", "F6"),
+                ("설정", "Ctrl + ,"),
                 ("창 작게 · 크게", "F7  /  F8"),
-                ("최근 30초 저장", "F9"),
                 ("홈 · 앱 전환기", "Ctrl + H  /  Ctrl + ↑"),
                 ("알림 센터", "Ctrl + ↓"),
                 ("뒤로 가기", "우클릭  /  Alt + ←"),
@@ -1288,6 +1322,8 @@ class Window(QWidget):
             else:
                 self.chat.suspend()
         self.close_menu()
+        if self.preferences is not None:
+            self.preferences.close()
         self.show_stopping(self.engine.generation)
         if hasattr(self, "activity"):
             self.activity.interrupt()
@@ -1340,6 +1376,8 @@ class Window(QWidget):
         self.closing = True
         self.engine.closing = True
         self.engine.change(False)
+        if self.preferences is not None:
+            self.preferences.close()
         if self.chat:
             self.chat.shutdown()
         if self.tray is not None:

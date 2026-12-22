@@ -36,7 +36,7 @@ The signature covers only the installer. For the portable ZIP, compare the hash.
 <details>
 <summary>How updates work</summary>
 
-The installed app checks GitHub about every six hours. GitHub can see your IP address but gets nothing about your iPhone or its screen. Turn off automatic checks in [**⋯ → Updates**](USAGE.md#windows-startup-and-updates).
+The installed app checks GitHub about every six hours. GitHub can see your IP address but gets nothing about your iPhone or its screen. Turn off automatic checks in [**⋯ → Settings → Updates**](USAGE.md#windows-startup-and-updates).
 
 Before installing, the app checks the update's version, URL, size and SHA-256 against an [Ed25519 signature](../app/iphonedesk/update_key.py). If anything doesn't match, you stay on your current version. If the app says the signature has expired, check your PC clock and look for a newer release.
 
@@ -90,7 +90,7 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 <details>
 <summary>업데이트 확인과 설치</summary>
 
-설치판은 약 6시간마다 GitHub에서 새 버전을 확인합니다. GitHub는 PC의 IP 주소를 볼 수 있지만 iPhone 정보나 화면은 받지 않습니다. 자동 확인은 [**⋯ → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)에서 끌 수 있습니다.
+설치판은 약 6시간마다 GitHub에서 새 버전을 확인합니다. GitHub는 PC의 IP 주소를 볼 수 있지만 iPhone 정보나 화면은 받지 않습니다. 자동 확인은 [**⋯ → 설정 → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)에서 끌 수 있습니다.
 
 앱은 업데이트를 설치하기 전에 버전, 주소, 크기, SHA-256을 [Ed25519 서명](../app/iphonedesk/update_key.py)과 대조합니다. 하나라도 다르면 설치하지 않고 현재 버전을 유지합니다. 서명이 만료됐다고 나오면 PC 시계가 맞는지 확인하고 새 버전을 찾아보세요.
 

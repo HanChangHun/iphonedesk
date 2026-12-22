@@ -9,6 +9,4 @@ STILL_VIEW = "대체 화면 · 입력 일시 중지"
 @dataclass(frozen=True, slots=True)
 class State:
     recording: bool = False
-    buffering: bool = False
     sound: str = "off"
-    frozen: bool = False

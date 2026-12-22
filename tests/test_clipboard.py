@@ -378,9 +378,74 @@ class ReceiverTests(unittest.IsolatedAsyncioTestCase):
 
 class WindowsCopyTests(unittest.TestCase):
     def setUp(self):
+        error = sync.winclip.error
         self.api = self.enterContext(patch.object(sync, "winclip"))
+        self.api.error = error
         self.api.GetClipboardSequenceNumber.return_value = 33
         self.api.RegisterClipboardFormat.side_effect = lambda name: 501 if name.startswith("Exclude") else 502
+
+    def test_screenshot_publishes_original_size_pixels_excluded_from_history(self):
+        self.assertTrue(sync.publish_screenshot(encoded("PNG"), 12, 33, lambda: True))
+        self.api.OpenClipboard.assert_called_once_with(12)
+        writes = self.api.SetClipboardData.call_args_list
+        self.assertEqual(writes[0].args, (501, b"\0" * 4))
+        fmt, dib = writes[1].args
+        self.assertEqual(fmt, self.api.CF_DIB)
+        self.assertEqual(struct.unpack_from("<ii", dib, 4), (17, 21))
+        self.api.SetClipboardText.assert_not_called()
+        self.api.GetClipboardData.assert_not_called()
+        self.api.CloseClipboard.assert_called_once()
+
+    def test_invalid_screenshot_and_newer_pc_copy_leave_clipboard_intact(self):
+        self.assertFalse(sync.publish_screenshot(b"invalid", 12, 33, lambda: True))
+        self.assertFalse(sync.publish_screenshot(encoded("PNG"), 12, 33, lambda: False))
+        self.api.OpenClipboard.assert_not_called()
+        self.assertFalse(sync.publish_screenshot(encoded("PNG"), 12, 32, lambda: True))
+        self.api.EmptyClipboard.assert_not_called()
+        self.api.SetClipboardData.assert_not_called()
+        self.api.CloseClipboard.assert_called_once()
+
+    def test_screenshot_retries_busy_clipboard_without_redecoding(self):
+        self.api.OpenClipboard.side_effect = [self.api.error(5, "OpenClipboard", "busy"), None]
+        with (
+            patch.object(sync.time, "sleep") as wait,
+            patch.object(sync, "decoded_image", wraps=sync.decoded_image) as decode,
+        ):
+            self.assertTrue(sync.publish_screenshot(encoded("PNG"), 12, 33, lambda: True))
+        decode.assert_called_once()
+        wait.assert_called_once()
+        self.api.EmptyClipboard.assert_called_once()
+
+    def test_screenshot_retry_keeps_request_sequence_and_checks_revocation(self):
+        for changed in ("clipboard", "share"):
+            self.api.reset_mock()
+            self.api.GetClipboardSequenceNumber.return_value = 33
+            self.api.OpenClipboard.side_effect = [self.api.error(5, "OpenClipboard", "busy"), None]
+            valid = Mock(return_value=True)
+
+            def change(_delay, changed=changed, valid=valid):
+                if changed == "clipboard":
+                    self.api.GetClipboardSequenceNumber.return_value = 34
+                else:
+                    valid.return_value = False
+
+            with patch.object(sync.time, "sleep", side_effect=change):
+                self.assertFalse(sync.publish_screenshot(encoded("PNG"), 12, 33, valid))
+            self.assertEqual(self.api.OpenClipboard.call_count, 2 if changed == "clipboard" else 1)
+            self.api.EmptyClipboard.assert_not_called()
+
+    def test_screenshot_gives_up_on_busy_clipboard_and_never_retries_partial_write(self):
+        self.api.OpenClipboard.side_effect = self.api.error(5, "OpenClipboard", "busy")
+        with patch.object(sync.time, "sleep") as wait:
+            self.assertFalse(sync.publish_screenshot(encoded("PNG"), 12, 33, lambda: True))
+        self.assertEqual(wait.call_count, 3)
+        self.api.EmptyClipboard.assert_not_called()
+        self.api.OpenClipboard.side_effect = None
+        self.api.SetClipboardData.side_effect = self.api.error(5, "SetClipboardData", "failed")
+        with self.assertRaises(self.api.error):
+            sync.publish_screenshot(encoded("PNG"), 12, 33, lambda: True)
+        self.api.EmptyClipboard.assert_called_once()
+        self.api.CloseClipboard.assert_called_once()
 
     def test_sequence_check_is_inside_clipboard_lock_and_wins_over_late_arrival(self):
         for seq in (0, 32):
@@ -438,9 +503,8 @@ class PreferenceTests(WindowTestCase):
     def test_setting_belongs_to_one_phone_and_never_to_view_only(self):
         self.live(self.a)
         self.assertIsNone(self.engine.receive_token)
-        menu = self.window.make_menu()
-        controls = next(action.menu() for action in menu.actions() if action.text() == "입력 설정")
-        option = next(action for action in controls.actions() if action.text() == "iPhone → PC 자동 복사")
+        menu = self.window.settings_actions()
+        option = next(action for action in menu.actions() if action.text() == "iPhone → PC 자동 복사")
         self.assertTrue(option.isCheckable())
         self.assertFalse(option.isChecked())
         option.trigger()

@@ -117,9 +117,8 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
             old.permission = object()
             old.gate = object()
             old_media = e.media
-            for mode in ("record", "replay"):
-                old_media.request(mode, True, folder, Options(), peers[0].cover.revision)
-            ring = old_media.captures["replay"].ring
+            old_media.request("record", True, folder, Options(), peers[0].cover.revision)
+            self.assertIsNotNone(old_media.capture)
             old_inputs = e.inputs
             e.receive_token = object()
             peers[0].s._device_disconnected.set()
@@ -133,9 +132,9 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNot(e.media, old_media)
             old_inputs.enqueue("home", (), time.monotonic())
             self.assertFalse(old_inputs.pending or e.inputs.pending)
-            self.assertFalse(e.receive_token or e.media.captures or e.control.permission or old.permission)
+            self.assertFalse(e.receive_token or e.media.capture or e.control.permission or old.permission)
             self.assertTrue(old_media.closed)
-            self.assertFalse(ring.frames or ring.events)
+            self.assertIsNone(old_media.capture)
             self.assertEqual(e.target, TARGET)
             self.assertEqual(e.transport, "wifi")
             async with asyncio.timeout(3):
@@ -306,7 +305,7 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
         e.receive_token = object()
         e.frames.append(video_frame())
         capture = Mock()
-        e.media.captures["record"] = capture
+        e.media.capture = capture
         e.pause_video(self.gen)
         self.assertTrue(e.paused)
         self.assertFalse(e.can_control(self.gen))
@@ -321,7 +320,7 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
         e._publish_frame(self.gen, "27", Mock(), video_frame(), m.cover.revision, clock_ms())
         self.assertTrue(e.can_control(self.gen))
         self.assertFalse(e.can_control(self.gen, previous))
-        self.assertFalse(e.paused or e.media.captures or control.enabled)
+        self.assertFalse(e.paused or e.media.capture or control.enabled)
         self.assertEqual(len(e.frames), 1)
 
     async def test_delayed_hid_preparation_never_sends_after_pause_and_resume(self):

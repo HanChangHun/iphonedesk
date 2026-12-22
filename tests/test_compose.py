@@ -50,7 +50,7 @@ class ComposerTests(InputWindowTestCase):
         self.assertIn("Enter", w.text_btn.toolTip())
         menu = w.make_menu()
         self.addCleanup(menu.deleteLater)
-        controls = next(a.menu() for a in menu.actions() if a.text() == "Input settings")
+        controls = next(a.menu() for a in menu.actions() if a.text() == "Input and control")
         next(a for a in controls.actions() if a.text() == "Compose\tCtrl+K").trigger()
         w.field.setText("draft")
         QTest.keyClick(w.field, K.Key_Tab)
@@ -72,7 +72,7 @@ class ComposerTests(InputWindowTestCase):
         w.compose()
         w.toast("Test")
         w.move_btn.click()
-        w.media_ui.changed(self.engine.generation, State(True, True, "on"))
+        w.media_ui.changed(self.engine.generation, State(True, "on"))
         self.app.processEvents()
         badge = w.media_ui.badge
         self.assertLess(badge.mapTo(w, badge.rect().bottomLeft()).y(), w.input_bar.y())

@@ -1,8 +1,9 @@
-"""Explicit PC paste and opt-in copies from the iPhone. No history, content logs or background reads of PC data."""
+"""Explicit paste, screenshots and opt-in copies. No history, content logs or background reads of PC data."""
 
 import asyncio
 import contextlib
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import win32clipboard as winclip
@@ -185,6 +186,28 @@ def publish(copy, hwnd):
         return True
     finally:
         winclip.CloseClipboard()
+
+
+def publish_screenshot(data: bytes, hwnd: int, sequence: int, valid: Callable[[], bool]) -> bool:
+    """Decode once on the save worker and keep the clipboard sequence from the capture request."""
+    if not sequence:
+        return False
+    image = decoded_image(data, b"png")
+    if not image:
+        return False
+    item = Copy((), sequence, time.monotonic(), dib=image[0], png=image[1])
+    for delay in (0, 0.045, 0.045, 0.045):
+        if delay:
+            time.sleep(delay)
+        if not valid():
+            return False
+        try:
+            return publish(item, hwnd)
+        except winclip.error as exc:
+            # Retry only a busy clipboard, never a partially completed write.
+            if exc.funcname != "OpenClipboard":
+                raise
+    return False
 
 
 class Receiver:

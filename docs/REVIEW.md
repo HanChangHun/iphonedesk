@@ -19,10 +19,10 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Do this | Expected result |
 | --- | --- |
 | Open the app with no iPhone connected. Close and reopen the window while it searches. | The device picker appears first and the search finishes. |
-| Turn **⋯ → Start with Windows** on, then off. (Installed) | It's off by default. Turning it off removes the shortcut from the Startup folder. Opening the app at sign-in never starts sharing. |
+| Turn **⋯ → Settings → Start with Windows** on, then off. (Installed) | It's off by default. Turning it off removes the shortcut from the Startup folder. Opening the app at sign-in never starts sharing. |
 | Turn on **Automatically check for updates** and leave the app in the tray. Dismiss any banner. (Installed) | Checks run about every six hours, or 15 minutes after a failure. A dismissed banner returns only when you click **Check now**. |
 | With an update available, quit and reopen the app, then click **Check now** and **Install & restart**. (Installed) | Quitting alone doesn't install it. **Install & restart** installs the update and reopens the app on the new version. |
-| Choose **⋯ → Updates → Check now**. (Portable) | It only tells you whether there's a new version. |
+| Choose **⋯ → Settings → Updates → Check now**. (Portable) | It only tells you whether there's a new version. |
 
 ## AI chat
 
@@ -50,7 +50,7 @@ If you use both USB and Wi-Fi, check each one.
 | Press `Ctrl + ↑` and pick an app, then click the bell twice. | The app opens. Notification Center opens and closes, and the next click works. |
 | Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |
 | Click the keyboard button in the bottom bar, write something and press `Esc`. | Nothing reaches the iPhone. |
-| Turn on **Auto-copy from iPhone** and copy text on the phone. Minimize the window, copy something else and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
+| Turn on **⋯ → Settings → Input → Auto-copy from iPhone** and copy text on the phone. Minimize the window, copy something else and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
 | Copy a word on the PC and paste it with `Ctrl + V`. | It goes in once. |
 | Scroll the city list and stop. Resize the window and look again. | Note any blur, ghosting, stutter or misplaced clicks. |
 | Minimize the window or close it with **×**, then open it again. | Sharing and tool access end and the device picker appears. Nothing reconnects by itself. |
@@ -67,7 +67,7 @@ Follow the [local command guide](COMMANDS.md) for these.
 | Turn local commands off and approve again with control. Give Codex a sum to work out while you type on the PC. | Your active window and pointer stay where they are. |
 | Request only status and screens for five minutes. | Screens and input are blocked after five minutes. |
 | Approve again, then lock and unlock Windows. | Sharing ends, and access is still off when you reconnect. |
-| Turn local commands off and check status. | It says `access: false`, and an earlier screen can't be used for input. |
+| Choose **⋯ → Turn off local commands · MCP** and check status. | It says `access: false`, and an earlier screen can't be used for input. |
 
 ## Recording and reconnection
 
@@ -75,8 +75,8 @@ Follow the [local command guide](COMMANDS.md) for these.
 | --- | --- |
 | Shrink the window to its minimum size, rotate the screen and take a screenshot. | The buttons don't cover the picture. The PNG is full resolution at any window size. |
 | Rotate the screen while recording. End recordings by stopping, disconnecting and quitting. | **REC** shows while recording. Each MP4 plays to the end and shows only the iPhone screen. |
-| Turn on diagnostics and the replay buffer, then press `F9` after 35 seconds. | It saves up to 30 seconds. `ms` in the diagnostic ZIP matches the position in the video. |
-| Turn the buffer off, or lock and unlock the iPhone, then press `F9`. | The earlier screen isn't saved. |
+| Under **⋯ → Settings → Screenshots and recording**, turn on **Also save a diagnostic ZIP**. Hide the sidebar and choose **⋯ → Start screen recording**, then **⋯ → Stop and save recording**. | The MP4 and diagnostic ZIP are in the same folder. `ms` in the ZIP matches the position in the video. |
+| Choose **⋯ → Screenshot** with **Copy screenshots to clipboard** off, then again with it on. | Both captures save a PNG. Only the second copies the image to the Windows clipboard. |
 | Click and hold speaker **+** and **−** and the lock button. | Volume changes for as long as you hold. The iPhone locks only once. |
 | Press `Ctrl + H` before Face ID recognizes you, then again after it does. | Only the second press closes the Lock Screen. |
 | Turn **Play iPhone audio** on and off while media plays. | Sound and picture match. |

@@ -1,4 +1,4 @@
-"""Test the update menus and a disposable Windows Startup folder, never the user's."""
+"""Test menu preferences and startup with disposable profiles and shortcuts."""
 
 import json
 from pathlib import Path
@@ -6,12 +6,36 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import pythoncom
+from PySide6.QtCore import QSettings
 from win32com.shell import shell
 
 from iphonedesk import updates
+from iphonedesk.engine import Engine
 from iphonedesk.ui import startup, taskbar
+from iphonedesk.ui.window import Window
 from iphonedesk.updates import available as list_available
 from tests.fixtures import WindowTestCase
+
+
+class KeyboardPreferenceTests(WindowTestCase):
+    def test_pc_keyboard_defaults_on_and_remembers_the_menu_choice(self):
+        profile = str(Path(self.enterContext(TemporaryDirectory())) / "window.ini")
+        self.open_window()
+        self.window.settings = QSettings(profile, QSettings.Format.IniFormat)
+        self.engine.enabled = self.engine.running = True
+        self.window.status("live", "USB")
+        settings = self.window.settings_actions()
+        self.addCleanup(settings.deleteLater)
+        keyboard = next(a for a in settings.actions() if a.text() == "PC 키보드로 입력")
+        self.assertTrue(keyboard.isChecked())
+        keyboard.trigger()
+        self.assertFalse(self.window.pc_mode)
+        self.window.settings.sync()
+        saved = QSettings(profile, QSettings.Format.IniFormat)
+        with patch("iphonedesk.ui.window.QSettings", return_value=saved):
+            restored = Window(Engine())
+        self.addCleanup(restored.deleteLater)
+        self.assertFalse(restored.pc_mode)
 
 
 class PreferenceTests(WindowTestCase):
@@ -42,7 +66,7 @@ class PreferenceTests(WindowTestCase):
         return self.window.updater
 
     def actions(self, name="업데이트"):
-        menu = self.window.make_menu()
+        menu = self.window.settings_actions()
         self.addCleanup(menu.deleteLater)
         top = {a.text(): a for a in menu.actions()}
         box = top[name].menu()

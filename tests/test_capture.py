@@ -20,10 +20,10 @@ from iphonedesk.device.link import Mirror
 from iphonedesk.device.picture import Picture
 from iphonedesk.engine import Engine
 from iphonedesk.media import capture, movie
-from iphonedesk.media.capture import Capture, ReplayRing, Saves
+from iphonedesk.media.capture import Capture, Saves
 from iphonedesk.media.diagnostics import Event, Meter, Options, Stats, Timeline
-from iphonedesk.media.movie import Movie, Sample, export_replay
-from iphonedesk.media.session import MediaSession, native_png
+from iphonedesk.media.movie import Movie, Sample
+from iphonedesk.media.session import MediaSession, export_png, native_png
 from tests.fixtures import app_screen, desktop_app, service_context, video_frame
 
 STATS = Stats(27, 4, 2)
@@ -46,31 +46,7 @@ def rows_for(path):
         return [json.loads(row) for row in archive.read("timeline.jsonl").splitlines()]
 
 
-class HistoryTests(unittest.TestCase):
-    def test_inclusive_thirty_second_boundary_and_expiry_during_idle(self):
-        ring = ReplayRing()
-        for t in (10, 11, 12, 30009, 30010):
-            ring.events.append(Event(t, "up"))
-            ring.add(Sample(t, b"jpeg", 0, STATS))
-        images, marks = ring.snapshot(30011)
-        self.assertEqual([f.at for f in images], [11, 12, 30009, 30010])
-        self.assertEqual([m.at for m in marks], [11, 12, 30009, 30010])
-        self.assertEqual(ring.size, 16)
-        ring.trim(60011)
-        self.assertEqual(ring.snapshot(60011), ((), ()))
-        self.assertEqual(ring.size, 0)
-
-    def test_byte_limit_drops_oldest_frame_and_its_events(self):
-        ring = ReplayRing(limit=8)
-        for t in range(80):
-            ring.events.append(Event(t, "down"))
-            ring.add(Sample(t, b"jpeg", 0, STATS))
-        frames, marks = ring.snapshot(80)
-        self.assertEqual([f.at for f in frames], [78, 79])
-        self.assertEqual([m.at for m in marks], [78, 79])
-        ring.clear()
-        self.assertEqual(ring.snapshot(81), ((), ()))
-
+class DiagnosticsTests(unittest.TestCase):
     def test_meter_has_no_estimate_of_network_or_end_to_end_delay(self):
         meter = Meter()
         meter.add(100, 9, False)
@@ -112,6 +88,19 @@ class FileTests(unittest.TestCase):
     def sample(self, at, angle=0):
         return Sample(at, self.source, angle, STATS)
 
+    def test_screenshot_clipboard_and_file_failures_are_independent(self):
+        data = png()
+        with patch("iphonedesk.media.session.publish_screenshot", side_effect=OSError):
+            message, path = export_png(self.folder, data, (12, 33), lambda: True)
+            self.assertEqual(message, capture.PNG_COPY_FAILED)
+            self.assertEqual(path.read_bytes(), data)
+        with (
+            patch("iphonedesk.media.session.publish_screenshot", side_effect=[True, False]),
+            patch("iphonedesk.media.session.save_png", side_effect=OSError("disk full")),
+        ):
+            for expected in (capture.PNG_FILE_FAILED, capture.PNG_FAILED):
+                self.assertEqual(export_png(self.folder, data, (12, 33), lambda: True), (expected, None))
+
     def test_protected_videos_folder_keeps_fragments_timeline_and_final_video_together(self):
         blocked = self.folder / "Videos" / "iPhoneDesk"
         fallback = self.folder / "iPhoneDesk" / "Captures"
@@ -141,7 +130,7 @@ class FileTests(unittest.TestCase):
         with av.open(path) as video:
             self.assertEqual(sum(1 for _ in video.decode(video=0)), 2)
 
-    def test_protected_existing_folder_redirects_png_and_saved_replay_on_first_open(self):
+    def test_protected_existing_folder_redirects_png_and_recording_on_first_open(self):
         blocked = self.folder / "protected"
         blocked.mkdir()
         fallback = self.folder / "Captures"
@@ -158,7 +147,10 @@ class FileTests(unittest.TestCase):
             patch.object(Path, "open", guarded),
         ):
             photo = movie.save_png(blocked, data)
-            clip = export_replay(blocked, Options(), [self.sample(50).compressed()], (), 500)
+            item = Movie(blocked, Options())
+            self.addCleanup(item.close)
+            item.write(self.sample(50), [])
+            clip = item.finish(500, [])
         self.assertEqual(photo.parent, fallback)
         self.assertEqual(photo.read_bytes(), data)
         self.assertEqual(clip.parent, fallback)
@@ -172,7 +164,7 @@ class FileTests(unittest.TestCase):
             patch.object(movie, "local_capture_folder", return_value=fallback),
             patch.object(movie, "destination", side_effect=PermissionError("private path")) as create,
         ):
-            lane = Capture(self.folder, Options(), False, self.saves)
+            lane = Capture(self.folder, Options(), self.saves)
             lane.offer(self.sample(120))
             lane.stop(690)
             self.saves.close()
@@ -214,7 +206,7 @@ class FileTests(unittest.TestCase):
             self.assertEqual(sum(1 for _ in video.decode(video=0)), 45)
 
     def test_slow_encoder_does_not_publish_an_incomplete_movie_or_lose_the_final_write(self):
-        lane = Capture(self.folder, Options(), False, self.saves)
+        lane = Capture(self.folder, Options(), self.saves)
         started, resume = threading.Event(), threading.Event()
         write = lane.movie.write
 
@@ -263,37 +255,30 @@ class FileTests(unittest.TestCase):
         self.assertLess(memoryview(frames[1].planes[0])[0], 22)
         self.assertGreater(memoryview(frames[1].planes[0])[437 * frames[1].planes[0].line_size + 200], 30)
 
-    def test_saved_replay_pts_and_report_use_only_the_requested_interval(self):
-        ring = ReplayRing()
-        for t in (7999, 8000, 8942, 17301, 37913):
-            ring.add(self.sample(t, 90 if t == 17301 else 0).compressed())
-        ring.events.extend(
-            [
-                Event(7999, "siri"),
-                Event(8000, "down", ((0.2, 0.6, 0.2, 0.6),)),
-                Event(8122, "drag", ((0.1, 0.3, 0.4, 0.7),)),
-                Event(37999, "home"),
-                Event(38001, "up"),
-            ]
-        )
-        images, marks = ring.snapshot(38000)
-        out = export_replay(self.folder, Options(True, True, True), images, marks, 38000)
+    def test_recording_and_report_align_after_rotation_and_include_final_events(self):
+        item = Movie(self.folder, Options(touches=True, metrics=True, report=True))
+        self.addCleanup(item.close)
+        item.write(self.sample(8000), [Event(8000, "down", ((0.2, 0.6, 0.2, 0.6),))])
+        item.write(self.sample(8942), [Event(8122, "drag", ((0.1, 0.3, 0.4, 0.7),))])
+        item.write(self.sample(9301, 90), [])
+        item.write(self.sample(11913), [])
+        out = item.finish(12000, [Event(11999, "home")])
         rows = rows_for(out)
-        self.assertEqual(rows[-1], {"duration_ms": 30000})
+        self.assertEqual(rows[-1], {"duration_ms": 4000})
         self.assertEqual(
             [(r["ms"], r["input"]) for r in rows if "input" in r],
-            [(0, "down"), (122, "drag"), (29999, "home")],
+            [(0, "down"), (122, "drag"), (3999, "home")],
         )
         with av.open(out) as video:
-            self.assertEqual(video.duration, 30_000_000)
+            self.assertEqual(video.duration, 4_000_000)
             frames = list(video.decode(video=0))
             self.assertEqual([round(f.time * 1000) for f in frames], [r["ms"] for r in rows if "fps" in r])
-        self.assertEqual([r["ms"] for r in rows if "fps" in r], [0, 942, 9301, 29913])
+        self.assertEqual([r["ms"] for r in rows if "fps" in r], [0, 942, 1301, 3913])
         self.assertEqual(rows[0]["clock"], "ms from first video frame")
         self.assertEqual(len(list(self.folder.iterdir())), 2)
 
     def test_still_holds_last_picture_until_stop_and_flushes_last_input(self):
-        lane = Capture(self.folder, Options(report=True), False, self.saves)
+        lane = Capture(self.folder, Options(report=True), self.saves)
         lane.offer(self.sample(7000))
         lane.sent(7642, "scroll", [(0, 1, 2, 3)])
         lane.stop(9080)
@@ -307,43 +292,9 @@ class FileTests(unittest.TestCase):
         with av.open(path) as video:
             self.assertEqual(video.duration, 2080000)
 
-    def test_replay_never_writes_without_save_and_late_compression_cannot_restore_it(self):
-        lane = Capture(self.folder, Options(report=True), True, self.saves)
-        started, release = threading.Event(), threading.Event()
-
-        def compress(scaler):
-            started.set()
-            release.wait(2)
-            return self.sample(41).compressed()
-
-        frame = Mock(at=41, compressed=compress)
-        lane.offer(frame)
-        self.assertTrue(started.wait(2))
-        lane.sent(45, "home", ())
-        lane.stop(47)
-        release.set()
-        lane.worker.shutdown(wait=True)
-        self.assertFalse(lane.ring.frames or lane.ring.events)
-        self.assertFalse(list(self.folder.iterdir()))
-        self.assertEqual(lane.save_recent(48), capture.NOT_READY)
-
-    def test_save_snapshots_survive_stop_and_do_not_include_later_events(self):
-        lane = Capture(self.folder, Options(report=True), True, self.saves)
-        lane.offer(self.sample(54))
-        lane.worker.submit(lambda: None).result(timeout=3)
-        lane.sent(74, "down", [])
-        lane.save_recent(500)
-        lane.sent(501, "lock", [])
-        lane.stop(600)
-        self.saves.close()
-        rows = rows_for(self.notices[0][1])
-        self.assertEqual([r["input"] for r in rows if "input" in r], ["down"])
-        self.assertEqual(rows[-1], {"duration_ms": 446})
-        self.assertEqual(lane.ring.size, 0)
-
     def test_report_failure_keeps_playable_video(self):
         with patch("iphonedesk.media.movie.bundle", side_effect=OSError("sensitive path")):
-            lane = Capture(self.folder, Options(report=True), False, self.saves)
+            lane = Capture(self.folder, Options(report=True), self.saves)
             lane.offer(self.sample(411))
             lane.stop(500)
             self.saves.close()
@@ -356,7 +307,7 @@ class FileTests(unittest.TestCase):
         path = self.folder / "previous.mp4"
         path.write_bytes(b"original")
         with patch.object(movie, "destination", return_value=path):
-            lane = Capture(self.folder, Options(), False, self.saves)
+            lane = Capture(self.folder, Options(), self.saves)
             lane.offer(self.sample(1))
             lane.stop(2)
             self.saves.close()
@@ -380,9 +331,9 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.engine.saves.close)
         self.addAsyncCleanup(self.media.close)
 
-    def start(self, mode):
-        self.media.request(mode, True, self.folder, Options(report=True), self.rev)
-        return self.media.captures[mode]
+    def start_recording(self):
+        self.media.request("record", True, self.folder, Options(report=True), self.rev)
+        return self.media.capture
 
     async def test_full_size_phone_png_and_no_fallback_to_desktop_pixels(self):
         data = png()
@@ -399,6 +350,31 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
         service.capture_screenshot.assert_awaited_once_with(
             display_unique_id="active-panel", requested_format="png"
         )
+
+    async def test_button_request_exports_the_same_native_png_to_the_file_and_clipboard(self):
+        data = png()
+        notices = []
+        self.engine.saves.notify = lambda *args: notices.append(args)
+        with (
+            patch("iphonedesk.media.session.native_png", return_value=data) as native,
+            patch("iphonedesk.media.session.publish_screenshot", return_value=True) as publish,
+        ):
+            self.engine.media_request(
+                self.engine.generation, "png", True, self.folder, Options(), clipboard=(12, 33)
+            )
+            await asyncio.sleep(0)
+            await self.media.screenshot
+            self.engine.saves.close()
+        native.assert_awaited_once()
+        publish.assert_called_once()
+        self.assertEqual(publish.call_args.args[:3], (data, 12, 33))
+        valid = publish.call_args.args[3]
+        self.assertTrue(valid())
+        self.mirror.cover.update({"lockScreenVisible": True})
+        self.assertFalse(valid())
+        path = next(self.folder.glob("*.png"))
+        self.assertEqual(path.read_bytes(), data)
+        self.assertEqual(notices, [(capture.PNG_SAVED_COPIED, path)])
 
     async def test_canceled_or_invalid_screenshot_cannot_be_written(self):
         ctx, service = service_context()
@@ -439,76 +415,49 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(engine.media)
         self.mirror.close.assert_awaited_once()
 
-    async def test_lock_discards_recent_and_finishes_regular_recording_once(self):
-        self.start("record")
-        recent = self.start("replay")
+    async def test_lock_finishes_the_recording_once_and_requires_a_new_frame(self):
+        recording = self.start_recording()
+        self.assertIs(self.start_recording(), recording)
         self.media.sent("down", [(3, 3, 4, 4)])
         self.mirror.cover.update({"lockScreenVisible": True})
-        self.assertFalse(self.media.captures)
-        self.assertFalse(recent.ring.events or recent.ring.frames)
+        self.assertTrue(recording.closed)
+        self.assertIsNone(self.media.capture)
         self.assertIsNone(self.media.latest)
         self.mirror.cover.update({"lockScreenVisible": False})
-        self.media.request("replay", True, self.folder, Options(), self.rev)
-        self.assertFalse(self.media.captures)
+        self.media.request("record", True, self.folder, Options(), self.mirror.cover.revision)
+        self.assertIsNone(self.media.capture)
         self.engine.saves.close()
         self.assertEqual(len(list(self.folder.glob("*.mp4"))), 1)
 
-    async def test_stall_allows_only_explicit_pre_stall_save_until_expiry(self):
+    async def test_stall_finishes_recording_at_last_visible_interval(self):
         with patch("iphonedesk.media.session.clock_ms", return_value=10_000):
-            recent = self.start("replay")
-        recent.worker.submit(lambda: None).result(timeout=3)
-        recent.sent(10_050, "home", ())
+            recording = self.start_recording()
+        recording.sent(10_050, "home", ())
         with patch("iphonedesk.media.session.clock_ms", return_value=11_000):
             self.engine.pause_video(self.engine.generation)
-        self.assertEqual(recent.frozen_at, 11_000)
-        recent.sent(11_003, "up", ())
-        recent.offer(Sample(12_000, video_frame()[0], 0, STATS))
-        self.assertEqual(recent.last, 10_000)
-        with patch("iphonedesk.media.session.clock_ms", return_value=12_000):
-            self.media.request("save", True, None, Options(), self.rev)
+        self.assertTrue(recording.closed)
+        self.assertIsNone(self.media.capture)
+        recording.sent(11_003, "up", ())
+        recording.offer(Sample(12_000, video_frame()[0], 0, STATS))
+        self.assertEqual(recording.last, 10_000)
+        self.assertIsNone(self.start_recording())
         self.engine.saves.close()
         path = next(self.folder.glob("*.mp4"))
         rows = rows_for(path)
         self.assertEqual([r["input"] for r in rows if "input" in r], ["home"])
         self.assertEqual(rows[-1], {"duration_ms": 1000})
-        self.assertFalse(recent.expire(40_000))
-        self.assertTrue(recent.expire(40_001))
-        self.assertEqual(recent.ring.size, 0)
-        self.assertEqual(recent.save_recent(40_001), capture.NOT_READY)
 
-    async def test_running_replay_honors_a_newly_remembered_video_folder_only_on_save(self):
-        fallback = self.folder / "Captures"
-        with patch("iphonedesk.media.session.clock_ms", return_value=1000):
-            recent = self.start("replay")
-        recent.worker.submit(lambda: None).result(timeout=3)
-        self.assertFalse(list(self.folder.iterdir()))
-        with patch("iphonedesk.media.session.clock_ms", return_value=2000):
-            self.media.request("save", True, fallback, Options(), self.rev)
-        self.engine.saves.close()
-        self.assertEqual(list(self.folder.iterdir()), [fallback])
-        self.assertEqual(rows_for(next(fallback.glob("*.mp4")))[-1], {"duration_ms": 1000})
-
-    async def test_stalled_replay_is_destroyed_at_lock_without_save(self):
-        recent = self.start("replay")
-        self.engine.pause_video(self.engine.generation)
-        self.mirror.cover.display({"backlightState": "off"})
-        self.assertTrue(recent.closed)
-        self.assertFalse(recent.ring.frames or recent.ring.events)
-        self.assertFalse(self.media.captures)
-        self.assertFalse(list(self.folder.iterdir()))
-
-    async def test_new_generation_cannot_save_old_replay_or_revive_recording(self):
-        recent = self.start("replay")
-        self.engine.change(True, "usb", "other")
-        self.media.request("record", True, self.folder, Options(), self.rev)
-        self.media.request("save", True, None, Options(), self.rev)
-        self.assertNotIn("record", self.media.captures)
-        await self.media.close()
-        self.assertFalse(recent.ring.events or recent.ring.frames)
+    async def test_observing_frames_and_switching_devices_never_starts_recording(self):
+        with patch("iphonedesk.media.session.Capture") as writer:
+            self.media.observe(video_frame(), self.rev, 10, False)
+            self.engine.change(True, "usb", "other")
+            self.assertIsNone(self.start_recording())
+            await self.media.close()
+            writer.assert_not_called()
         self.assertFalse(list(self.folder.iterdir()))
 
     async def test_successful_hid_sends_only_and_no_contact_payload_in_log(self):
-        recent = self.start("replay")
+        recording = self.start_recording()
         s = self.mirror.s
         s._ensure_hid = AsyncMock()
         s._uhs.send_touchscreen = AsyncMock()
@@ -520,5 +469,5 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
         s._uhs.send_touchscreen.side_effect = OSError
         with self.assertRaises(OSError):
             await self.mirror.touch((1, 1))
-        self.assertEqual([e.kind for e in recent.ring.events], ["down", "drag", "up", "scroll"])
-        self.assertTrue(all(not e.paths for e in recent.ring.events))
+        self.assertEqual([e.kind for e in recording.events], ["down", "drag", "up", "scroll"])
+        self.assertTrue(all(not e.paths for e in recording.events))

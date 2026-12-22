@@ -46,7 +46,7 @@ body:
     attributes:
       label: "Optional connection report · 연결 진단 요약 (선택)"
       description: |
-        Paste only the parts you need from ⋯ → Connection settings → Connection report. Don't attach recordings, diagnostic ZIPs or logs.
+        Paste only the parts you need from ⋯ → Settings → Connection settings → Connection report. Don't attach recordings, diagnostic ZIPs or logs.
 
-        ⋯ → 연결 설정 → 연결 진단 요약에서 필요한 부분만 붙여넣으세요. 영상, 진단 ZIP, 로그는 첨부하지 마세요.
+        ⋯ → 설정 → 연결 설정 → 연결 진단 요약에서 필요한 부분만 붙여넣으세요. 영상, 진단 ZIP, 로그는 첨부하지 마세요.
       render: text

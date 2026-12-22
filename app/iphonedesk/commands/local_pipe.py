@@ -27,7 +27,7 @@ FIRST_INSTANCE = 0x00080000
 MAX_REQUEST = 16_384
 MAX_REPLY = 6 * 1024 * 1024
 CHUNK = 32_768
-OFF = "Command access is off. In a control session, open Input settings and allow local commands."
+OFF = "Command access is off. In a control session, open Settings in iPhoneDesk and allow local commands."
 DOMAIN = b"iPhone Desk local command v2\x00"
 
 

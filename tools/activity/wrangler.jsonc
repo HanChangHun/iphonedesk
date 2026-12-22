@@ -8,7 +8,7 @@
   "send_metrics": false,
   "observability": { "enabled": false, "logs": { "enabled": false }, "traces": { "enabled": false } },
   "logpush": false,
-  "vars": { "ALLOWED_VERSIONS": "2.0.1,2.0.2,2.1.0" },
+  "vars": { "ALLOWED_VERSIONS": "2.0.1,2.0.2,2.1.0,2.2.0" },
   "d1_databases": [
     {
       "binding": "DB",

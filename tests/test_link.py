@@ -270,6 +270,22 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(NotReady):
             await screen.check(SimpleNamespace(get_value=change), "down")
 
+    async def test_control_center_cannot_dismiss_a_cover_or_survive_locking(self):
+        m = object.__new__(Mirror)
+        m.cover = app_screen()
+        m.cover.update({"lockScreenVisible": True})
+        with self.assertRaises(NotReady):
+            await m.cover.check(None, "control_center")
+        m.cover.update({"lockScreenVisible": False})
+        drag = AsyncMock()
+        m.s = SimpleNamespace(
+            _ensure_hid=AsyncMock(side_effect=lambda: m.cover.update({"lockScreenVisible": True})),
+            _indigo=SimpleNamespace(drag=drag),
+        )
+        with self.assertRaises(NotReady):
+            await m.swipe_cover(opening=True, control_center=True)
+        drag.assert_not_awaited()
+
     async def test_notification_swipes_follow_the_panel(self):
         from pymobiledevice3.remote.core_device.hid_service import (
             DIGITIZER_EDGE_BOTTOM,
@@ -281,6 +297,8 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         m = object.__new__(Mirror)
         drag = AsyncMock()
         m.s = SimpleNamespace(_ensure_hid=AsyncMock(), _indigo=SimpleNamespace(drag=drag))
+        sent = []
+        m.on_sent = sent.append
         for rotation, top, bottom in (
             (0, DIGITIZER_EDGE_TOP, DIGITIZER_EDGE_BOTTOM),
             (90, DIGITIZER_EDGE_LEFT, DIGITIZER_EDGE_RIGHT),
@@ -289,10 +307,20 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         ):
             m.s._display_rotation = rotation
             m.cover = app_screen()
+            await m.swipe_cover(opening=True, control_center=True)
+            self.assertEqual(sent[-1], "control_center")
+            self.assertEqual(drag.await_args.kwargs["edge"], top)
+            x1, y1, x2, y2 = drag.await_args.args
+            start = link.panel_point(x1, y1, -rotation)
+            end = link.panel_point(x2, y2, -rotation)
+            self.assertGreater(start[0], 0.75)
+            self.assertLess(start[1], 0.01)
+            self.assertGreater(end[1], 0.6)
             for opening, edge in ((True, top), (False, bottom)):
                 if not opening:
                     m.cover.update({"lockScreenVisible": True})
                 await m.swipe_cover(opening=opening)
+                self.assertEqual(sent[-1], "notifications")
                 x1, y1, x2, y2 = drag.await_args.args
                 self.assertEqual(drag.await_args.kwargs["edge"], edge)
                 self.assertTrue(all(0 < v < 1 for v in (x1, y1, x2, y2)))
@@ -310,7 +338,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         m.s._ensure_hid.side_effect = lambda: m.cover.display({"backlightState": "off"})
         with self.assertRaises(NotReady):
             await m.swipe_cover(opening=False)
-        self.assertEqual(drag.await_count, 8)
+        self.assertEqual(drag.await_count, 12)
 
     async def test_hid_attachment_clears_active_touch(self):
         m = object.__new__(Mirror)

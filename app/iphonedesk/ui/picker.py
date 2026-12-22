@@ -17,7 +17,7 @@ from iphonedesk.device import profile
 from iphonedesk.diagnostics import Code
 from iphonedesk.engine import READY, STOP_UNCONFIRMED
 from iphonedesk.ui.style import icon
-from iphonedesk.ui.widgets import DeskDialog, NetworkChoice, PhoneList, SetupSteps, ViewOnlyCheck, button
+from iphonedesk.ui.widgets import ChoiceBox, DeskDialog, PhoneList, SetupSteps, ViewOnlyCheck, button
 from support import APP_NAME
 
 REDISCOVERY_MS = (2000, 5000, 10000, 20000)
@@ -554,7 +554,7 @@ class PhonePicker(QWidget):
         network = None
         if len(sources) > 1:
             steps.append("iPhone과 같은 네트워크의 PC 주소를 선택하세요.")
-            network = NetworkChoice()
+            network = ChoiceBox()
             network.setAccessibleName(win.ui("PC의 네트워크 주소"))
             network.setPlaceholderText(win.ui("PC의 네트워크 주소"))
             network.addItems(sources)

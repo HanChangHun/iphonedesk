@@ -202,6 +202,8 @@ class InputQueue:
             await self._touch(action, args, stamp, late)
         elif action == "key":
             await m.key(*args)
+        elif action == "control_center" and m.point is None:
+            await m.swipe_cover(opening=True, control_center=True)
         elif action == "notifications" or (action in COVER_BUTTONS and m.cover.visible):
             # All cover buttons perform the same dismissal after unlock.
             if m.point is None:

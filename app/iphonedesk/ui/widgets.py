@@ -77,6 +77,25 @@ class TitleBar(QWidget):
         super().mouseDoubleClickEvent(ev)
 
 
+def sheet_header(dialog, title, ui):
+    bar = TitleBar(dialog)
+    bar.setObjectName("sheetBar")
+    bar.setFixedHeight(48)
+    header = row(bar, (16, 6, 8, 6), 9)
+    logo = QLabel()
+    logo.setPixmap(icon("logo").pixmap(QSize(24, 24)))
+    header.addWidget(logo)
+    heading = QLabel(title)
+    heading.setObjectName("sheetTitle")
+    for label in (heading, logo):
+        label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    header.addWidget(heading, 1)
+    close = button("close", ui("닫기"), dialog.reject)
+    close.setObjectName("close")
+    close.setAutoDefault(False)
+    header.addWidget(close)
+    return bar
+
 class DeskDialog(QDialog):
     """Use the app palette even when Windows' default dialog background is light."""
 
@@ -114,7 +133,7 @@ class DeskDialog(QDialog):
         stack = QVBoxLayout(sheet)
         stack.setContentsMargins(1, 1, 1, 1)
         stack.setSpacing(0)
-        stack.addWidget(self._header(title, ui))
+        stack.addWidget(sheet_header(self, title, ui))
         area = self._body(sheet, ui, paragraphs, device, shortcuts, address, saved, program, extra)
         stack.addWidget(area)
         if details:
@@ -122,25 +141,6 @@ class DeskDialog(QDialog):
         stack.addLayout(self._footer(ui, accept, decline, address, saved, destructive))
         self._fit_body(area, screen)
         self.adjustSize()
-
-    def _header(self, title, ui):
-        bar = TitleBar(self)
-        bar.setObjectName("sheetBar")
-        bar.setFixedHeight(48)
-        header = row(bar, (16, 6, 8, 6), 9)
-        logo = QLabel()
-        logo.setPixmap(icon("logo").pixmap(QSize(24, 24)))
-        header.addWidget(logo)
-        heading = QLabel(title)
-        heading.setObjectName("sheetTitle")
-        for label in (heading, logo):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        header.addWidget(heading, 1)
-        close = button("close", ui("닫기"), self.reject)
-        close.setObjectName("close")
-        close.setAutoDefault(False)
-        header.addWidget(close)
-        return bar
 
     @staticmethod
     def _paragraph(text):
@@ -344,7 +344,7 @@ class SetupSteps(QWidget):
             self.steps[2].setText(ui("USB 찾기를 누르세요."))
         else:
             self.steps[0].setText(ui("PC와 iPhone을 같은 네트워크에 연결하세요."))
-            self.steps[1].setText(ui("설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
+            self.steps[1].setText(ui("iPhone의 설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
             self.steps[2].setText(ui("무선 등록을 누르세요."))
         self.usb_help.setText(
             '<a style="color:#d9bcff" href="https://apps.microsoft.com/detail/9np83lwlpz9k">'
@@ -353,7 +353,7 @@ class SetupSteps(QWidget):
         )
 
 
-class NetworkChoice(QComboBox):
+class ChoiceBox(QComboBox):
     """Keep the native combo box behavior with a chevron matching the other controls."""
 
     def __init__(self):

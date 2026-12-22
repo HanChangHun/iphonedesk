@@ -37,8 +37,8 @@ def run_window(*, local_stats_port=None):
     if mutex and kernel.GetLastError() == 183:
         user32.FindWindowW.restype = ctypes.c_void_p
         prev = None
-        for flags in range(8):
-            prev = user32.FindWindowW(None, title(flags & 1, flags & 2, flags & 4))
+        for flags in range(4):
+            prev = user32.FindWindowW(None, title(flags & 1, flags & 2))
             if prev:
                 break
         if prev:

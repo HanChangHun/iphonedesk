@@ -118,7 +118,7 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 | [app/iphonedesk/ui/](../app/iphonedesk/ui/) | 기본 창 `window.py`, 기기 선택 `picker.py`, 화면과 마우스 `screen.py`, 키보드 `keyboard.py`, 메뉴 언어 `language.py`, AI 대화창 `chat.py` |
 | [app/iphonedesk/device/](../app/iphonedesk/device/) | USB와 화면 공유 `link.py`, Wi-Fi 검색 `wireless.py`, 케이블 없는 등록 `pairing.py`, 클립보드 `clipboard.py`, 영상 디코딩 `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI와 MCP `cli.py`, 로컬 파이프 `local_pipe.py`, 권한 확인 `control.py`, AI 대화용 도구 `chat.py` |
-| [app/iphonedesk/media/](../app/iphonedesk/media/) | 녹화, 최근 화면 보관, 진단 로그, 소리 재생 |
+| [app/iphonedesk/media/](../app/iphonedesk/media/) | 화면 캡처, 녹화, 진단 로그, 소리 재생 |
 | [tests/](../tests/) | 오프라인 테스트. 모의 창과 영상은 `fixtures.py`에 있습니다. |
 | [tools/](../tools/) | 검증과 빌드 도구, 실행기와 설치 프로그램의 C# 소스 |
 

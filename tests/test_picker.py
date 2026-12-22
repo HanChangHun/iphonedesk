@@ -535,7 +535,7 @@ class PreviewTests(WindowTestCase):
     def setUp(self):
         super().setUp()
         self.engine.send = Mock()
-        self.settings.value.return_value = False
+        self.settings.value.side_effect = lambda name, default=None, **_: default
         self.open_window((364, 700))
         self.phone = wireless.Phone(link.device_hash("sample"), "Example", True, True, "192.0.2.4")
         self.window.picker.show_phones(0, [self.phone], "")
@@ -755,22 +755,23 @@ class PreviewTests(WindowTestCase):
         self.assertIsNone(v.focusProxy())
         self.assertEqual(self.window.brand.text(), "보기 전용")
         menu = self.window.make_menu()
-        labels = [a.text().split("\t")[0] for a in menu.actions() if not a.isSeparator()]
+        labels = [a.text() for a in menu.actions() if not a.isSeparator()]
         self.assertEqual(
             labels,
             [
-                "화면 회전",
-                "전체 화면",
-                "녹화 및 스크린샷",
+                "화면 캡처",
+                "화면 녹화 시작",
                 "iPhone 재생 오디오",
-                "창 크기",
-                "연결 설정",
-                "언어 / Language",
-                "사용법과 단축키",
+                "화면 회전\tCtrl+R",
+                "전체 화면\tF11",
+                "설정\tCtrl+,",
                 "화면 공유 종료",
             ],
         )
         menu.deleteLater()
+        prefs = self.window.settings_actions()
+        self.addCleanup(prefs.deleteLater)
+        self.assertFalse({"PC 키보드로 입력", "iPhone → PC 자동 복사"} & {a.text() for a in prefs.actions()})
         pos = v.rect_on_screen.center()
         with patch.object(desk.QGuiApplication, "clipboard") as clipboard_access:
             for button in (LEFT, MIDDLE, RIGHT):
@@ -795,6 +796,7 @@ class PreviewTests(WindowTestCase):
                 self.window.back,
                 self.window.switcher,
                 self.window.notifications,
+                self.window.control_center,
                 self.window.compose,
                 self.window.paste,
                 self.window.copy_only,

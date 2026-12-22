@@ -4,7 +4,7 @@
 
 ## Sharing statistics
 
-From v2.0.1, the app asks once whether to share usage statistics, the first time your iPhone's screen appears. Nothing is sent unless you agree. You can change your answer any time under **⋯ → Connection settings → Share usage statistics**.
+From v2.0.1, the app asks once whether to share usage statistics, the first time your iPhone's screen appears. Nothing is sent unless you agree. You can change your answer any time under **⋯ → Settings → Connection settings → Share usage statistics**.
 
 Once a day, after the iPhone's screen has been visible for at least five minutes, the app sends its version and whether that happened on three or more of the last seven days. `{"version":"2.0.1","regular":true}` is the entire message. Screens, input, clipboard contents and device details are never sent.
 
@@ -43,7 +43,7 @@ $db = Join-Path $env:LOCALAPPDATA 'iPhoneDesk-activity-trial.sqlite'
 .\.venv\Scripts\python.exe -B tools\connection_stats.py trial $db
 ```
 
-1. Open **⋯ → Connection settings → Share usage statistics → Show details**. Check that the address is `http://127.0.0.1` and click **Agree**.
+1. Open **⋯ → Settings → Connection settings → Share usage statistics → Show details**. Check that the address is `http://127.0.0.1` and click **Agree**.
 2. Connect an iPhone and keep its screen visible for more than five minutes.
 3. Choose **⋯ → Quit** to see the day's result in PowerShell.
 
@@ -63,7 +63,7 @@ Invoke-Item -LiteralPath $chart
 
 ## Diagnostic codes
 
-These codes appear in **⋯ → Connection settings → Connection report**. `Last` is the most recent result and `Last error` is the last connection that failed. The app never sends this report anywhere.
+These codes appear in **⋯ → Settings → Connection settings → Connection report**. `Last` is the most recent result and `Last error` is the last connection that failed. The app never sends this report anywhere.
 
 | Code | What to check |
 | --- | --- |

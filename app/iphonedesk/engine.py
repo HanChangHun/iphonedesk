@@ -255,12 +255,14 @@ class Engine(QObject):
             return False
         return self.picture_current()
 
-    def media_request(self, gen, action, enabled, folder, options):
+    def media_request(self, gen, action, enabled, folder, options, *, clipboard=None):
         media = self.media
         if media is not None and media.gen == gen and self.current(gen) and self.running:
             revision = media.mirror.cover.revision
             with contextlib.suppress(RuntimeError):
-                self.loop.call_soon_threadsafe(media.request, action, enabled, folder, options, revision)
+                self.loop.call_soon_threadsafe(
+                    media.request, action, enabled, folder, options, revision, clipboard
+                )
 
     def picture_current(self):
         idle = self.idle_frame
@@ -286,7 +288,7 @@ class Engine(QObject):
         if self.inputs is not None:
             self.inputs.suspend()
         if self.media is not None:
-            self.media.revoke(stall=True)
+            self.media.revoke()
         self.video_changed.emit(gen, True)
 
     async def pump(self, m, gen, version):
