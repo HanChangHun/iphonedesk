@@ -17,6 +17,7 @@ from iphonedesk.ui.language import CAPTURE_SUFFIX
 from support import APP_NAME
 
 PRIVACY = "공유 전에 영상에 개인 정보가 있는지 확인하세요."
+WAKE_TIP = "iPhone 화면 깨우기  ·  Ctrl+Shift+H"
 
 
 def folder_for(action):
@@ -111,7 +112,9 @@ class MediaControls(QObject):
         if state.sound != "off":
             parts.append(win.ui("오디오 연결 중" if state.sound == "starting" else "오디오 켜짐"))
         paused = self.engine.paused and win.state == "live"
-        if paused:
+        if win.state == "live" and self.engine.can_wake():
+            parts = [win.ui(WAKE_TIP)]
+        elif paused:
             parts = [win.ui(STILL_VIEW if self.preview else MEDIA_WAIT)]
         if not parts:
             self.badge.hide()
@@ -253,7 +256,7 @@ class MediaControls(QObject):
 
     def add_capture(self, menu):
         ui, gen, state = self.win.ui, self.engine.generation, self.state
-        available = not self.engine.paused
+        available = not self.engine.paused and not self.engine.can_wake()
         menu.addAction(ui("화면 캡처"), lambda: self.request(gen, "png")).setEnabled(available)
         menu.addAction(
             ui("녹화 중지 및 저장" if state.recording else "화면 녹화 시작"),
@@ -301,14 +304,19 @@ class MediaControls(QObject):
         if (
             not e.current(gen)
             or e.view_only
-            or e.paused
             or not e.running
+            or w.state != "live"
             or w.isMinimized()
             or w.view.pressed
             or w.closing
         ):
             return
-        if name == "lock":
+        if name == "wake":
+            if not e.can_wake():
+                return
+        elif e.paused or e.can_wake():
+            return
+        if name in ("lock", "wake"):
             w.pc.reset()
             w.hide_editor()
         e.send(name)

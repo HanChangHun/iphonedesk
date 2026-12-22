@@ -85,6 +85,7 @@ class Engine(QObject):
         self.minimized = False
         self.input_cutoff = float("-inf")
         self.frame_time = 0.0
+        self.frame_revision = None
         self.idle_frame = None
         self.closing = False
         # Only hold this lock for synchronous state changes shared with Qt.
@@ -231,11 +232,17 @@ class Engine(QObject):
         if value and self.enabled:
             self.change(False)
 
+    def can_wake(self):
+        queue = self.inputs
+        return bool(
+            queue is not None and queue.active() and not self.minimized and queue.mirror.cover.can_wake
+        )
+
     def send(self, action, *args):
         queue = self.inputs
         if (
             self.running
-            and not self.paused
+            and (self.can_wake() if action == "wake" else not self.paused)
             and queue is not None
             and not self.view_only
             and not self.minimized
@@ -251,6 +258,11 @@ class Engine(QObject):
             or self.view_only
             or self.minimized
             or (stamp is not None and stamp <= self.input_cutoff)
+            or (
+                self.inputs is not None
+                and self.frame_revision is not None
+                and self.inputs.mirror.cover.revision != self.frame_revision
+            )
         ):
             return False
         return self.picture_current()
@@ -299,9 +311,21 @@ class Engine(QObject):
             return
         video = Playback(m, time.monotonic())
         self.idle_frame = video.idle
+        sleep_probe = 0.0
         while self.current(gen):
             viewing = not self.minimized
             now = time.monotonic()
+            if self.media is not None and m.cover.refresh_pending:
+                await m.refresh_cover()
+                continue
+            sleeping = self.can_wake()
+            if sleeping:
+                self.pause_video(gen)
+                if now >= sleep_probe:
+                    # A quiet UDP connection alone cannot tell us the phone is still here.
+                    await VideoRecovery(self, m, gen).check_sleep()
+                    sleep_probe = now + 5
+                    continue
             if (
                 self.media is not None
                 and self.running
@@ -316,6 +340,7 @@ class Engine(QObject):
                     running=self.running,
                     viewing=viewing,
                     view_only=self.view_only,
+                    sleeping=sleeping,
                 )
             except StreamInterrupted:
                 if not self.running or self.media is None:
@@ -348,6 +373,8 @@ class Engine(QObject):
                     self.pause_video(gen)
                 video.decoder_failed(time.monotonic(), self.loop.time())
                 continue
+            if self.can_wake() or (revision is not None and m.cover.revision != revision):
+                continue
             if frame is not None and (not self.paused or video.idle.receiving()):
                 self._publish_frame(gen, version, video, frame, revision, start)
 
@@ -357,6 +384,7 @@ class Engine(QObject):
             if not self.current(gen):
                 return
             self.frame_time = time.monotonic()
+            self.frame_revision = revision
             resumed = self.paused
             if resumed:
                 self.input_cutoff = self.frame_time
@@ -438,6 +466,7 @@ class Engine(QObject):
         if target:
             m.on_open = lambda: self.share_pending.emit(target, True)
         self.frame_time = 0.0
+        self.frame_revision = None
         monitor = None
         monitor_media = None
         tasks = []
@@ -457,6 +486,9 @@ class Engine(QObject):
             tasks.append(asyncio.create_task(self.awake(rsd, gen)))
             if not m.view_only:
                 self.inputs = InputQueue(self, m, gen)
+                # Invalidate queued input before exposing the wake button, even
+                # while the decoder is waiting for its next packet.
+                m.cover.on_sleep = lambda: self.pause_video(gen) if self.running else None
                 self.control = Commands(self, m, gen)
                 tasks.append(asyncio.create_task(self.inputs.run()))
                 self.receiver = m.receiver = Receiver(

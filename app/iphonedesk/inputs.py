@@ -9,6 +9,7 @@ from iphonedesk.device.profile import NotReady
 MAX_PENDING = 64
 TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
 INPUT_TTL = 1.8
+WAKE_COOLDOWN = 2.0
 DRAG_INTERVAL = 1 / 60
 STALE_FRAME = "입력을 취소했습니다. 영상이 다시 움직이면 시도하세요."
 STALE_INPUT = "입력이 지연되어 취소했습니다. 다시 시도해 주세요."
@@ -30,7 +31,9 @@ class InputQueue:
         self.processing = False
         self.down_at = 0.0
         self.queued_origin = self.contact_origin = None
+        self.cover_contact = None
         self.move_after = 0.0
+        self.last_wake = float("-inf")
 
     def active(self):
         e = self.engine
@@ -122,7 +125,10 @@ class InputQueue:
             await m.touch(m.point, False)
             if not self.active():
                 raise NotReady(RESET_QUEUE)
-        await m.prepare_input(action)
+        if action == "down" and self.cover_contact is not None:
+            # Commands use prepare_input("down") directly and never get this exception.
+            action = "cover_touch"
+        mode = await m.prepare_input(action)
         if not self.active() or self.engine.minimized or stamp <= self.engine.input_cutoff:
             raise NotReady(RESET_QUEUE)
         # A queued dismissal must not become a Home press or reopen the
@@ -133,6 +139,7 @@ class InputQueue:
             raise NotReady(STALE_FRAME)
         if time.monotonic() - stamp > INPUT_TTL:
             raise NotReady(STALE_INPUT)
+        return mode
 
     async def _transfer(self, action, payload):
         if action == "typing":
@@ -247,17 +254,70 @@ class InputQueue:
             raise NotReady("입력 연결이 중단되었습니다. 화면 공유를 다시 시작해 주세요.") from exc
         self.result(action, False, "입력을 다시 연결했습니다. 동작을 한 번 더 해 주세요.")
 
+    async def _wake(self, stamp):
+        """A sleeping display has no current picture. Only an explicit wake may proceed."""
+        from iphonedesk.device.link import WAKE_FAILED
+
+        m, e = self.mirror, self.engine
+
+        def valid():
+            return (
+                self.active()
+                and e.can_wake()
+                and stamp > e.input_cutoff
+                and stamp >= m.cover.changed_at
+                and time.monotonic() - stamp <= INPUT_TTL
+            )
+
+        if m.point is not None or not valid() or stamp - self.last_wake < WAKE_COOLDOWN:
+            return
+        self.last_wake = time.monotonic()
+        m.input_valid = valid
+        m.input_revision = m.cover.revision
+        try:
+            async with asyncio.timeout(INPUT_TTL):
+                await m.wake()
+        except Exception:  # noqa: BLE001 - never reattach or replay a power toggle
+            self.result("wake", False, WAKE_FAILED)
+        else:
+            self.result("wake", True, "iPhone에 화면 깨우기를 요청했습니다.")
+        finally:
+            m.input_valid = None
+            m.input_revision = None
+
     async def _manual(self, action, args, stamp):
+        if action == "wake":
+            await self._wake(stamp)
+            return
+        if action == "lock" and stamp - self.last_wake < WAKE_COOLDOWN:
+            return
         late = time.monotonic() - stamp > INPUT_TTL
         if not self._accept(action, stamp, late):
             return
         m = self.mirror
-        # A minimize/restore must still invalidate the pending operation after I/O.
-        m.input_valid = lambda: self.active() and self.engine.can_control(self.generation, stamp)
+        if action == "down":
+            self.cover_contact = (m.cover.revision, m.s._display_rotation) if m.cover.visible else None
+
+        def valid():
+            # Keep the initial screen throughout a drag, even if another input
+            # refreshes the mirror's revision while the left button is held.
+            if (
+                action in ("down", "move", "up")
+                and self.cover_contact is not None
+                and self.cover_contact != (m.cover.revision, m.s._display_rotation)
+            ):
+                return False
+            return self.active() and self.engine.can_control(self.generation, stamp)
+
+        m.input_valid = valid
         try:
             async with asyncio.timeout(15 if action in ("copy", "clipboard") else 6):
-                await self._prepare(action, stamp)
-                await self._send(action, args, stamp, late)
+                wheel = action == "scroll" and m.cover.visible and len(args[0]) == 1
+                mode = await self._prepare("cover_scroll" if wheel else action, stamp)
+                if wheel and mode == "browse":
+                    await m.browse_cover(args[0][0])
+                else:
+                    await self._send(action, args, stamp, late)
         except NotReady as exc:
             if action in ("up", "move", "down") and m.point is not None:
                 await asyncio.wait_for(m.touch(m.point, False), 0.5)

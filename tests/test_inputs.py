@@ -4,9 +4,9 @@ import asyncio
 import time
 import unittest
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
-from iphonedesk.device.link import Mirror
+from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE, Mirror, hid
 from iphonedesk.engine import Engine
 from iphonedesk.inputs import MAX_PENDING, InputQueue
 from tests.fixtures import app_screen, stop_task
@@ -273,7 +273,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m.home.assert_not_awaited()
         self.m.switcher.assert_not_awaited()
 
-    async def test_home_after_face_id_only_dismisses_on_a_new_request(self):
+    def lock_screen(self):
         m = object.__new__(Mirror)
         m.cover = app_screen()
         m.cover.display({"backlightState": "off"})
@@ -284,17 +284,177 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         m.reset_input = AsyncMock()
         m.home = AsyncMock()
         m.key = AsyncMock()
-        protection = AsyncMock(side_effect=[True, False])
-        drag = AsyncMock(side_effect=lambda *args, **kwargs: m.cover.update({"lockScreenVisible": False}))
         m.s = NS(
-            _rsd=NS(get_value=protection),
-            _uhs=NS(),
+            _rsd=NS(get_value=AsyncMock(return_value=True)),
+            _uhs=NS(send_touchscreen=AsyncMock(), multi_drag=AsyncMock()),
             _touch_service_id=1,
             _display_rotation=0,
             _ensure_hid=AsyncMock(),
-            _indigo=NS(drag=drag),
+            _indigo=NS(drag=AsyncMock()),
         )
         self.queue.mirror = m
+        return m
+
+    async def test_locked_wheel_uses_only_direction_on_each_display_rotation(self):
+        m = self.lock_screen()
+        send = m.s._uhs.send_touchscreen
+        self.enterContext(patch("iphonedesk.device.link.asyncio", wraps=asyncio, sleep=AsyncMock()))
+        for rotation in (0, 90, 180, 270):
+            m.s._display_rotation = rotation
+            for raw, fixed in (
+                (((0.77, 0.44), (0.77, 0.65)), ((0.09, 0.49), (0.09, 0.76))),
+                (((0.19, 0.71), (0.81, 0.71)), ((0.065, 0.37), (0.935, 0.37))),
+            ):
+                for direction in (1, -1):
+                    with self.subTest(rotation=rotation, raw=raw, direction=direction):
+                        path = tuple(v for p in raw[::direction] for v in hid(*p, rotation))
+                        start, end = (hid(*p, rotation) for p in fixed[::direction])
+                        self.enqueue("scroll", [path], 0.16)
+                        await self.drain()
+                        reports = [c.args for c in send.await_args_list]
+                        self.assertGreater(len(reports), 3)
+                        self.assertEqual(reports[0], (TOUCHSCREEN_STATE_CONTACT, *start))
+                        self.assertEqual(reports[-2], (TOUCHSCREEN_STATE_CONTACT, *end))
+                        self.assertEqual(reports[-1], (TOUCHSCREEN_STATE_RELEASE, *end))
+                        send.reset_mock()
+        m.s._uhs.multi_drag.assert_not_awaited()
+        m.reset_input.assert_not_awaited()
+
+    async def test_reverse_locked_scroll_requires_a_matching_widget_swipe(self):
+        m = self.lock_screen()
+        send = m.s._uhs.send_touchscreen
+        self.enterContext(patch("iphonedesk.device.link.asyncio", wraps=asyncio, sleep=AsyncMock()))
+        for right, permitted in ((False, False), (True, True), (False, True), (False, False)):
+            path = (100, 200, 300, 200) if right else (300, 200, 100, 200)
+            self.enqueue("scroll", [path], 0.16)
+            await self.drain()
+            self.assertEqual(send.await_count > 0, permitted)
+            send.reset_mock()
+
+    async def test_locked_wheel_releases_contact_on_rotation_or_cover_change(self):
+        for change in ("rotation", "cover"):
+            with self.subTest(change=change):
+                m = self.lock_screen()
+                send = m.s._uhs.send_touchscreen
+
+                def interrupt(m=m, change=change):
+                    if m.point is None:
+                        return
+                    if change == "rotation":
+                        m.s._display_rotation = 90
+                    else:
+                        m.cover.update({"lockScreenVisible": False})
+
+                m.s._ensure_hid.side_effect = interrupt
+                self.enqueue("scroll", [(100, 200, 100, 300)], 0.16)
+                await self.drain()
+                self.assertEqual(send.await_count, 2)
+                first, last = (c.args for c in send.await_args_list)
+                self.assertEqual(first[0], TOUCHSCREEN_STATE_CONTACT)
+                self.assertEqual(last, (TOUCHSCREEN_STATE_RELEASE, *first[1:]))
+                self.assertIsNone(m.point)
+                m.reset_input.assert_not_awaited()
+
+    async def test_locked_cover_rejects_keys_pinch_free_gestures_and_unverified_wheel(self):
+        m = self.lock_screen()
+        path = (100, 200, 100, 300)
+        self.enqueue("key", 80)
+        self.enqueue("gesture", [path], 0.23)
+        self.enqueue("scroll", [path, path], 0.22)
+        await self.drain()
+        self.enqueue("scroll", [(100, 200, 300, 400)], 0.16)
+        await self.drain()
+        m.s._rsd.get_value.return_value = None
+        self.enqueue("scroll", [path], 0.16)
+        await self.drain()
+        m.s._rsd.get_value.return_value = True
+        m.cover.display({"backlightState": "off"})
+        self.enqueue("scroll", [path], 0.16)
+        await self.drain()
+        m.key.assert_not_awaited()
+        m.s._uhs.multi_drag.assert_not_awaited()
+        m.s._uhs.send_touchscreen.assert_not_awaited()
+        m.reset_input.assert_not_awaited()
+
+    async def test_manual_click_before_and_after_face_id_and_after_relock(self):
+        m = self.lock_screen()
+        results = []
+        self.e.input_result.connect(lambda *args: results.append(args))
+        m.s._rsd.get_value.side_effect = [True, False, True]
+        points = ((10, 20), (30, 40), (50, 60))
+        for point in points:
+            self.enqueue("down", point)
+            self.enqueue("up", point)
+            await self.drain()
+        self.assertFalse(results)
+        self.assertTrue(m.cover.visible)
+        self.assertEqual(m.s._rsd.get_value.await_count, 3)
+        self.assertEqual(
+            [c.args for c in m.s._uhs.send_touchscreen.await_args_list],
+            [(state, *p) for p in points for state in (TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE)],
+        )
+        m.s._indigo.drag.assert_not_awaited()
+        m.reset_input.assert_not_awaited()
+
+    async def test_locked_drag_follows_mouse_and_releases_at_destination(self):
+        m = self.lock_screen()
+        start, middle, end = hid(0.76, 0.63), hid(0.58, 0.61), hid(0.24, 0.57)
+        self.enqueue("down", start)
+        self.enqueue("move", middle)
+        self.enqueue("up", end)
+        await self.drain()
+        reports = [c.args for c in m.s._uhs.send_touchscreen.await_args_list]
+        self.assertEqual(reports[0], (TOUCHSCREEN_STATE_CONTACT, *start))
+        self.assertIn((TOUCHSCREEN_STATE_CONTACT, *middle), reports)
+        self.assertEqual(reports[-2], (TOUCHSCREEN_STATE_CONTACT, *end))
+        self.assertEqual(reports[-1], (TOUCHSCREEN_STATE_RELEASE, *end))
+        self.assertIsNone(m.point)
+        m.s._rsd.get_value.assert_awaited_once_with(key="PasswordProtected")
+        m.s._uhs.multi_drag.assert_not_awaited()
+
+    async def test_locked_drag_cannot_move_onto_a_changed_screen(self):
+        for change in ("rotation", "dismiss", "sleep"):
+            with self.subTest(change=change):
+                m = self.lock_screen()
+                self.enqueue("down", (100, 200))
+                await self.drain()
+                if change == "rotation":
+                    m.s._display_rotation = 90
+                elif change == "dismiss":
+                    m.cover.update({"lockScreenVisible": False})
+                    # An intervening action may have refreshed the mirror's state.
+                    m.input_revision = m.cover.revision
+                else:
+                    m.cover.display({"backlightState": "off"})
+                self.enqueue("move", (5000, 6000))
+                self.enqueue("up", (7000, 8000))
+                await self.drain()
+                self.assertEqual(
+                    [c.args for c in m.s._uhs.send_touchscreen.await_args_list],
+                    [(TOUCHSCREEN_STATE_CONTACT, 100, 200), (TOUCHSCREEN_STATE_RELEASE, 100, 200)],
+                )
+
+    async def test_cover_click_requires_current_video_and_known_lock_state(self):
+        m = self.lock_screen()
+        m.s._rsd.get_value.side_effect = [None, TimeoutError(), "false"]
+        for _ in range(3):
+            self.enqueue("down", (10, 20))
+            self.enqueue("up", (10, 20))
+            await self.drain()
+        self.e.frame_time = time.monotonic() - 3
+        self.enqueue("down", (30, 40))
+        self.enqueue("up", (30, 40))
+        await self.drain()
+        self.assertEqual(m.s._rsd.get_value.await_count, 3)
+        m.s._uhs.send_touchscreen.assert_not_awaited()
+        m.reset_input.assert_not_awaited()
+
+    async def test_home_after_face_id_only_dismisses_on_a_new_request(self):
+        m = self.lock_screen()
+        protection = m.s._rsd.get_value
+        protection.side_effect = [True, False]
+        drag = m.s._indigo.drag
+        drag.side_effect = lambda *args, **kwargs: m.cover.update({"lockScreenVisible": False})
         self.enqueue("home")
         await self.drain()
         drag.assert_not_awaited()

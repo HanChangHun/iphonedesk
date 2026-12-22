@@ -29,7 +29,7 @@ from iphonedesk.ui import diagnostics, startup, taskbar
 from iphonedesk.ui.chat import ChatPanel
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
-from iphonedesk.ui.media import MediaControls, check, title
+from iphonedesk.ui.media import WAKE_TIP, MediaControls, check, title
 from iphonedesk.ui.picker import PhonePicker
 from iphonedesk.ui.preferences import DEFAULT_BOTTOM, Preferences
 from iphonedesk.ui.screen import Screen
@@ -150,6 +150,7 @@ class Window(QWidget):
     def _register_shortcuts(self):
         for key, cb in [
             ("Ctrl+H", self.home),
+            ("Ctrl+Shift+H", lambda: self.media_ui.side_button(self.engine.generation, "wake")),
             ("Ctrl+K", self.compose),
             ("Ctrl+R", self.rotate),
             ("Ctrl+,", self.show_preferences),
@@ -296,7 +297,9 @@ class Window(QWidget):
         )
 
         def phone_button(action, tip, *, repeat=False):
-            b = button(action, tip, lambda: self.media_ui.side_button(self.engine.generation, action))
+            # A release must never send a press started on another iPhone.
+            b = button(action, tip, lambda: self.media_ui.side_button(b.property("pressGeneration"), action))
+            b.pressed.connect(lambda: b.setProperty("pressGeneration", self.engine.generation))
             if repeat:
                 b.setAutoRepeat(True)
                 b.setAutoRepeatInterval(160)
@@ -305,10 +308,11 @@ class Window(QWidget):
         self.volume_up_btn = phone_button("volume_up", "iPhone 음량 높이기", repeat=True)
         self.volume_down_btn = phone_button("volume_down", "iPhone 음량 낮추기", repeat=True)
         self.lock_btn = phone_button("lock", "iPhone 잠그기")
+        self.wake_btn = phone_button("wake", WAKE_TIP)
         self.phone_buttons = (self.volume_up_btn, self.volume_down_btn, self.lock_btn)
         self.stop_btn = button("stopSharing", "화면 공유 종료", self.deactivate, color="#ff99ae")
         self.stop_btn.setObjectName("stopSharing")
-        for b in (self.capture_btn, self.record_btn, *self.phone_buttons, self.stop_btn):
+        for b in (self.capture_btn, self.record_btn, *self.phone_buttons, self.wake_btn, self.stop_btn):
             if b is self.stop_btn:
                 self.stop_divider = QLabel()
                 self.stop_divider.setObjectName("divider")
@@ -587,15 +591,18 @@ class Window(QWidget):
 
     def update_controls(self):
         live = self.state == "live"
-        ready = live and not self.engine.paused
         view_only = self.engine.view_only if live else self.picker.view_check.isChecked()
+        wake = live and not view_only and self.engine.can_wake()
+        ready = live and not self.engine.paused and not wake
         for item in (self.capture_btn, self.record_btn, self.stop_divider, self.stop_btn):
             item.setVisible(live)
         self.capture_btn.setEnabled(ready)
         self.record_btn.setEnabled(ready)
         for b in self.phone_buttons:
-            b.setVisible(live and not view_only)
+            b.setVisible(live and not view_only and not (wake and b is self.lock_btn))
             b.setEnabled(ready and not view_only)
+        self.wake_btn.setVisible(wake)
+        self.wake_btn.setEnabled(wake)
         has_buttons = self.navigation.layout().count() > 0
         height = self.bottom.height() if has_buttons and not view_only else 0
         self.navigation_space.changeSize(0, height, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Maximum)
@@ -644,10 +651,17 @@ class Window(QWidget):
         self.picker.present(state, message)
 
     def refresh(self):
-        if self.engine.paused and self.state == "live" and not self.isMinimized():
+        if self.state != "live" or self.isMinimized():
+            return
+        # Backlight events can arrive without a frame or a change in video health.
+        if self.wake_btn.isEnabled() != self.engine.can_wake():
+            self.close_menu()
+            self.update_controls()
+            self.media_ui.update()
+        if self.engine.paused:
             self.media_ui.refresh_preview()
             return
-        if not self.isMinimized() and self.engine.running and self.engine.frames and self.state == "live":
+        if self.engine.running and self.engine.frames:
             try:
                 frame = self.engine.frames.pop()
             except IndexError:
@@ -1091,9 +1105,17 @@ class Window(QWidget):
         menu = QMenu(self)
         ui = self.ui
         live = self.engine.running and self.state == "live"
-        interactive = live and not self.engine.view_only and not self.engine.paused
+        wake = live and not self.engine.view_only and self.engine.can_wake()
+        interactive = live and not self.engine.view_only and not self.engine.paused and not wake
         if live:
-            if interactive:
+            if wake:
+                gen = self.engine.generation
+                menu.addAction(
+                    ui("iPhone 화면 깨우기") + "\tCtrl+Shift+H",
+                    lambda: self.media_ui.side_button(gen, "wake"),
+                )
+                menu.addSeparator()
+            elif interactive:
                 self._add_access_actions(menu)
             self.media_ui.add_capture(menu)
             menu.addSeparator()
@@ -1225,6 +1247,7 @@ class Window(QWidget):
                 "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.",
                 "무선 등록은 기기 선택 화면의 ⋯ → Wi-Fi 관리 → 케이블 없이 등록에서 시작하세요.",
                 "화면만 보려면 연결 전에 보기 전용을 켜세요. 조작하려면 끄고 다시 연결하세요.",
+                "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다.",
                 "iPhone 입력란을 클릭하고 PC로 입력하세요. 잠시 멈추면 iPhone 클립보드를 통해 붙여넣습니다.",
                 "로컬 명령은 ⋯ 메뉴에서 확인 번호를 대조한 뒤 허용하세요. 5분간 입력이 없으면 꺼집니다.",
             ],
@@ -1234,6 +1257,7 @@ class Window(QWidget):
                 ("설정", "Ctrl + ,"),
                 ("창 작게 · 크게", "F7  /  F8"),
                 ("홈 · 앱 전환기", "Ctrl + H  /  Ctrl + ↑"),
+                ("iPhone 화면 깨우기", "Ctrl + Shift + H"),
                 ("알림 센터", "Ctrl + ↓"),
                 ("뒤로 가기", "우클릭  /  Alt + ←"),
                 ("확대 · 축소", "Ctrl + 휠"),

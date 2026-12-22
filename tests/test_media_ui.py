@@ -10,6 +10,7 @@ from PySide6.QtCore import QPoint, QSettings, QUrl
 from PySide6.QtTest import QTest
 
 from iphonedesk.engine import Engine
+from iphonedesk.inputs import InputQueue
 from iphonedesk.media.capture import PNG_SAVED, REPORT_FAILED, SAVED, WRITE_FAILED
 from iphonedesk.media.diagnostics import Options
 from iphonedesk.media.session import State
@@ -174,6 +175,91 @@ class MediaMenuTests(InputWindowTestCase):
         QTest.mouseClick(w.lock_btn, LEFT)
         self.assertTrue(w.composer.isHidden())
         self.assertEqual(self.events, [("lock",)])
+
+    def test_sleeping_screen_replaces_lock_with_wake_even_while_video_is_paused(self):
+        w, e = self.window, self.engine
+        cover = app_screen()
+        e.inputs = InputQueue(e, NS(cover=cover), self.gen)
+        w.resize(322, 442)
+        self.app.processEvents()
+        slot = w.lock_btn.geometry()
+        shortcut = next(s for s in w.shortcuts if s.key().toString() == "Ctrl+Shift+H")
+        self.assertFalse(shortcut.autoRepeat() or w.wake_btn.autoRepeat())
+        shortcut.activated.emit()
+        self.assertFalse(self.events)
+        cover.display({"backlightState": "off"})
+        e.paused = True
+        e.video_changed.emit(self.gen, True)
+        self.app.processEvents()
+        self.assertTrue(w.wake_btn.isVisible() and w.wake_btn.isEnabled())
+        self.assertFalse(w.lock_btn.isVisible() or w.volume_up_btn.isEnabled())
+        self.assertEqual(w.wake_btn.geometry(), slot)
+        self.assertEqual(w.wake_btn.accessibleName(), "iPhone 화면 깨우기")
+        self.assertEqual(self.controls.badge.text(), w.wake_btn.toolTip())
+        self.assertIn("Ctrl+Shift+H", self.controls.badge.text())
+        self.assertTrue(self.view.rect().contains(self.controls.badge.geometry()))
+        w.set_language("en")
+        self.assertEqual(w.wake_btn.accessibleName(), "Wake iPhone")
+        self.assertEqual(self.controls.badge.text(), "Wake iPhone  ·  Ctrl+Shift+H")
+        self.assertTrue(item(self.menu(), "Wake iPhone").isEnabled())
+        w.set_language("ko")
+        QTest.mouseClick(w.wake_btn, LEFT)
+        self.assertEqual(self.events, [("wake",)])
+        w.hide_sidebar_btn.click()
+        menu = self.menu()
+        self.assertNotIn("입력 및 제어", labels(menu))
+        wake = item(menu, "iPhone 화면 깨우기")
+        wake.trigger()
+        shortcut.activated.emit()
+        self.assertEqual(self.events, [("wake",)] * 3)
+        # Light can return before the next frame. Only the latter restores input.
+        cover.display({"backlightState": "activeOn"})
+        w.refresh()
+        self.assertTrue(w.wake_btn.isHidden())
+        self.assertFalse(w.lock_btn.isEnabled())
+        self.assertEqual(self.controls.badge.text(), media.MEDIA_WAIT)
+        e.paused = False
+        e.video_changed.emit(self.gen, False)
+        w.show_sidebar_btn.click()
+        self.assertTrue(w.lock_btn.isEnabled() and w.lock_btn.isVisible())
+        wake.trigger()
+        shortcut.activated.emit()
+        self.assertEqual(self.events, [("wake",)] * 3)
+
+    def test_power_actions_do_not_follow_backlight_or_session_changes(self):
+        w, e = self.window, self.engine
+        cover = app_screen()
+        e.inputs = InputQueue(e, NS(cover=cover), self.gen)
+        lock = item(item(self.menu(), "입력 및 제어").menu(), "iPhone 잠그기")
+        cover.display({"backlightState": "alwaysOn"})
+        w.refresh()
+        self.assertTrue(w.wake_btn.isVisible())
+        lock.trigger()
+        QTest.mousePress(w.wake_btn, LEFT)
+        cover.display({"backlightState": "activeOn"})
+        w.refresh()
+        QTest.mouseRelease(w.wake_btn, LEFT)
+        self.assertTrue(w.lock_btn.isVisible())
+        cover.display({"backlightState": "off"})
+        w.refresh()
+        # The previous foreground app is no longer authoritative. Wait for
+        # the lock monitor to report a state before offering another wake.
+        self.assertFalse(w.wake_btn.isVisible())
+        cover.update({"lockScreenVisible": True})
+        w.refresh()
+        wake = item(self.menu(), "iPhone 화면 깨우기")
+        QTest.mousePress(w.wake_btn, LEFT)
+        e.change(True, "usb", "other")
+        e.running = True
+        e.inputs = InputQueue(e, NS(cover=cover), e.generation)
+        self.assertTrue(e.can_wake())
+        QTest.mouseRelease(w.wake_btn, LEFT)
+        wake.trigger()
+        e.view_only = True
+        w.update_controls()
+        self.assertFalse(w.wake_btn.isVisible() or w.lock_btn.isVisible())
+        self.assertNotIn("iPhone 화면 깨우기\tCtrl+Shift+H", labels(self.menu()))
+        self.assertFalse(self.events)
 
     def test_sidebar_toggles_in_place_without_moving_navigation_or_interrupting_input(self):
         w = self.window

@@ -13,7 +13,7 @@ from iphonedesk import connection, recovery
 from iphonedesk.commands.control import Commands
 from iphonedesk.device.link import DisplayService, LinkLost, Mirror, NotReady, device_hash
 from iphonedesk.engine import Engine
-from iphonedesk.inputs import InputQueue
+from iphonedesk.inputs import INPUT_TTL, InputQueue
 from iphonedesk.media.diagnostics import Options, clock_ms
 from iphonedesk.media.session import MediaSession
 from iphonedesk.video import StreamInterrupted
@@ -278,6 +278,139 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(isinstance(caught.exception, LinkLost), identity == m.previous_stream[0])
         service.stop_media_stream.assert_not_awaited()
         m.s._ensure_fresh_stream.assert_not_awaited()
+
+
+class ManualWakeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.e = e = setup_engine()
+        self.m = m = share(e)
+        self.addAsyncCleanup(e.media.close)
+        self.addCleanup(e.saves.close)
+        e.inputs = InputQueue(e, m, e.generation)
+        m.cover.update({"lockScreenVisible": True})
+        m.cover.display({"backlightState": "off"})
+        m.s._display_id = 1
+        m.s._ensure_hid = AsyncMock()
+        self.button = AsyncMock()
+        m.s._indigo = NS(send_button=self.button)
+        m.prepare_input = AsyncMock()
+        m.reset_input = AsyncMock()
+        ctx, info = service_context()
+        self.enterContext(patch("iphonedesk.device.link.DeviceInfoService", return_value=ctx))
+        self.display = info.get_display_info
+        self.display.return_value = {"displays": [{"displayId": 1, "backlightState": "off"}]}
+
+    async def send(self, *actions):
+        for action in actions:
+            self.e.send(action)
+        await asyncio.sleep(0)  # Run the engine's call_soon_threadsafe callbacks.
+        queue = self.e.inputs
+        while queue.pending:
+            await queue._manual(*queue.pending.popleft())
+
+    async def test_paused_share_allows_only_one_explicit_wake_until_cooldown(self):
+        e = self.e
+        e.pause_video(e.generation)
+        self.assertTrue(e.can_wake())
+        await self.send("home", "lock", "wake", "wake")
+        self.display.assert_awaited_once_with()
+        self.assertEqual([a.args for a in self.button.await_args_list], [(12, 0x30, 1), (12, 0x30, 2)])
+        self.m.prepare_input.assert_not_awaited()
+        self.assertTrue(e.paused)
+        self.assertFalse(e.can_control(e.generation))
+        self.assertIsNone(self.m.input_valid)
+        self.assertIsNone(self.m.input_revision)
+
+    async def test_stale_picture_allows_waking_an_always_on_display(self):
+        self.e.frame_time = time.monotonic() - INPUT_TTL - 1
+        self.m.cover.update({"lockScreenVisible": False})
+        self.m.cover.display({"backlightState": "alwaysOn"})
+        self.display.return_value = {"displays": [{"displayId": 1, "backlightState": "alwaysOn"}]}
+        self.assertFalse(self.e.can_control(self.e.generation))
+        await self.send("lock", "wake")
+        self.m.prepare_input.assert_not_awaited()
+        self.assertEqual(self.button.await_count, 2)
+
+    async def test_wake_requires_confirmed_sleep_and_a_current_interactive_share(self):
+        e, cover = self.e, self.m.cover
+        for state in (None, "activeOn", "inactive", "inactiveOn", "unknown"):
+            cover.display({"backlightState": state})
+            self.assertFalse(e.can_wake())
+            await self.send("wake")
+        cover.display({"backlightState": "off"})
+        for state in ({}, {"lockScreenVisible": True, "standByVisible": True}):
+            cover.update(state)
+            self.assertFalse(e.can_wake())
+            await self.send("wake")
+        cover.update({"lockScreenVisible": True})
+        for attr, value in (("minimized", True), ("view_only", True), ("running", False)):
+            with patch.object(e, attr, value):
+                self.assertFalse(e.can_wake())
+                await self.send("wake")
+        e.change(True, "usb", OTHER)
+        self.assertFalse(e.can_wake())
+        await self.send("wake")
+        self.m.s._ensure_hid.assert_not_awaited()
+        self.button.assert_not_awaited()
+
+    async def test_wake_rechecks_the_target_and_all_builtin_panels(self):
+        off = {"displayId": 1, "backlightState": "off"}
+        on = {"displayId": 2, "backlightState": "activeOn"}
+        for panels in ([], [{"displayId": 2, "backlightState": "off"}], [{"displayId": 1}], [off, on]):
+            self.display.return_value = {"displays": panels}
+            with self.assertRaises(NotReady):
+                await self.m.wake()
+        self.button.assert_not_awaited()
+
+    async def test_wake_expires_before_hid_or_if_the_display_cycles_during_attachment(self):
+        stamp = time.monotonic()
+        with patch("iphonedesk.inputs.time", monotonic=lambda: stamp + INPUT_TTL + 1):
+            await self.e.inputs._manual("wake", (), stamp)
+        self.m.s._ensure_hid.assert_not_awaited()
+
+        def cycle():
+            self.m.cover.display({"backlightState": "activeOn"})
+            self.m.cover.display({"backlightState": "off"})
+
+        self.m.s._ensure_hid.side_effect = cycle
+        await self.send("wake")
+        self.m.s._ensure_hid.assert_awaited_once()
+        self.button.assert_not_awaited()
+
+    async def test_wake_cancels_if_phone_wakes_during_display_query(self):
+        def stale_reply():
+            self.m.cover.display({"backlightState": "activeOn"})
+            return self.display.return_value
+
+        self.display.side_effect = stale_reply
+        await self.send("wake")
+        self.display.assert_awaited_once_with()
+        self.button.assert_not_awaited()
+
+    async def test_sleep_probe_survives_a_concurrent_cover_event(self):
+        def change():
+            self.m.cover.update({"lockScreenVisible": False})
+            return self.display.return_value
+
+        self.display.side_effect = change
+        await recovery.VideoRecovery(self.e, self.m, self.e.generation).check_sleep()
+        self.assertTrue(self.e.can_wake())
+
+    async def test_new_lock_button_cannot_consume_second_half_of_double_click(self):
+        await self.send("wake")
+        self.m.cover.display({"backlightState": "activeOn"})
+        self.m.cover.update({"lockScreenVisible": False})
+        await self.send("lock")
+        self.m.prepare_input.assert_not_awaited()
+        self.assertEqual(self.button.await_count, 2)
+
+    async def test_failed_wake_still_releases_the_button_without_replay_or_hid_reset(self):
+        self.button.side_effect = [ConnectionResetError(), None]
+        await self.send("wake", "wake")
+        self.assertEqual([a.args for a in self.button.await_args_list], [(12, 0x30, 1), (12, 0x30, 2)])
+        self.m.reset_input.assert_not_awaited()
+        self.assertIsNone(self.m.input_valid)
+        self.assertIsNone(self.m.input_revision)
 
 
 class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):

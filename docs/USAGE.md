@@ -16,6 +16,7 @@ In **Settings → Bottom bar**, choose up to five buttons from left to right. Us
 | Scroll, zoom | Wheel, `Ctrl` + wheel |
 | Back | Right click |
 | Home | Click the wheel or press `Ctrl + H` |
+| Wake a sleeping iPhone during sharing | Sun button in the right sidebar or `Ctrl + Shift + H` |
 | App switcher | `Ctrl + ↑` |
 | Control Center | Second button from the left on the bottom bar by default |
 | Notification Center | `Ctrl + ↓` |
@@ -34,6 +35,14 @@ To use the iPhone’s hardware keyboard layout, turn off **⋯ → Settings → 
 **Minimizing or closing the window ends sharing.** So does locking Windows. To bring back a closed window, click the icon in the system tray.
 
 To watch without controlling the phone, check **View only** before you connect.
+
+## Lock Screen
+
+When a connected iPhone goes to sleep, a **sun button** replaces the lock in the sidebar. Click it once and wait for video to resume. Wake the iPhone directly if it stops reporting its display state or disconnects.
+
+- While locked, scroll down for older notifications. Hold `Shift` and scroll up to open the widget view or down to go back. Your iPhone’s Lock Screen settings determine which views you can access.
+- Use the left mouse button to click or drag widgets and notifications while locked. To dismiss the Lock Screen, authenticate on the iPhone and press `Ctrl + H`.
+- Enter your passcode on the iPhone. Keyboard input, paste and local commands require the Home Screen or an app.
 
 ## Clipboard
 
@@ -111,7 +120,7 @@ To unpair it, open **Settings → Privacy & Security → Safety Check → Manage
 | The app can't confirm that the last session ended. | Select the same iPhone and click **Check sharing**. |
 | Clicks do nothing. | If the title bar says **View only**, clear the checkbox and reconnect. Otherwise press `F5`. Some apps don't accept input from the PC. |
 | Text doesn't go in. | Close Notification Center. If that doesn't help, copy some plain text on the iPhone and try again. |
-| The screen is black or shows the Lock Screen. | Unlock the iPhone. If you still see the Lock Screen, press `Ctrl + H`. |
+| The screen is black or shows the Lock Screen. | During sharing, try `Ctrl + Shift + H` to wake the display. To dismiss the [Lock Screen](#lock-screen), authenticate on the iPhone and press `Ctrl + H`. |
 | The camera or microphone won't work. | Stop screen sharing first. |
 | An AI tool is missing from the list. | Choose **Rescan installed AI tools** in the menu at the top of the chat. |
 

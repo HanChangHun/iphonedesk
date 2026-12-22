@@ -78,6 +78,9 @@ Follow the [local command guide](COMMANDS.md) for these.
 | Under **⋯ → Settings → Screenshots and recording**, turn on **Also save a diagnostic ZIP**. Hide the sidebar and choose **⋯ → Start screen recording**, then **⋯ → Stop and save recording**. | The MP4 and diagnostic ZIP are in the same folder. `ms` in the ZIP matches the position in the video. |
 | Choose **⋯ → Screenshot** with **Copy screenshots to clipboard** off, then again with it on. | Both captures save a PNG. Only the second copies the image to the Windows clipboard. |
 | Click and hold speaker **+** and **−** and the lock button. | Volume changes for as long as you hold. The iPhone locks only once. |
+| On USB and Wi-Fi, turn the display off for 10 seconds while sharing. Click the sun or press `Ctrl + Shift + H` twice in quick succession. | One wake request is sent. Normal input waits for new video. An awake display or a view-only session never gets a wake request. |
+| Before Face ID recognizes you, click a widget and drag the notification list using the left mouse button. Try scrolling and `Shift + wheel` too. | You can interact with items that iOS allows while locked. Protected actions still require authentication on the iPhone. |
+| Click and drag before and after authentication and again after relocking. Turn the display off during a drag. | The drag ends when the display turns off. Keyboard input, paste and local commands remain blocked on the Lock Screen. |
 | Press `Ctrl + H` before Face ID recognizes you, then again after it does. | Only the second press closes the Lock Screen. |
 | Turn **Play iPhone audio** on and off while media plays. | Sound and picture match. |
 | Turn on auto-reconnect and briefly interrupt USB or Wi-Fi. Cancel during a retry. | It returns only to the same iPhone over the same connection. View only stays on and local command access is off. Canceling stops the retries. |

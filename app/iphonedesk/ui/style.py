@@ -159,6 +159,12 @@ def icon(symbol, color=FG):
         line((17, 7.5), (17, 10))
         box(4, 10, 16, 11.5, 2.5)
         line((12, 14.5), (12, 17))
+    elif symbol == "wake":
+        p.translate(12, 12)
+        p.drawEllipse(QPointF(0, 0), 4.6, 4.6)
+        for _ in range(8):
+            line((0, -7.8), (0, -10.3))
+            p.rotate(45)
     elif symbol == "refresh":
         p.drawArc(QRectF(4, 4, 16, 16), 92 * 16, 304 * 16)
         line((18.5, 3), (18.5, 8), (13.5, 8))

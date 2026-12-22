@@ -294,6 +294,14 @@ ENGLISH = {
     "저장 위치를 열지 못했습니다.": "Couldn’t open the saved item.",
     "Siri 호출": "Activate Siri",
     "iPhone 잠그기": "Lock iPhone",
+    "iPhone 화면 깨우기": "Wake iPhone",
+    "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다.": (
+        "On the Lock Screen, click or drag with the left mouse button. "
+        "Scroll for notifications or Shift+scroll for widgets."
+    ),
+    "iPhone 화면 깨우기  ·  Ctrl+Shift+H": "Wake iPhone  ·  Ctrl+Shift+H",
+    "화면을 깨울 수 없습니다. iPhone에서 화면을 켜 주세요.": "Couldn't wake your iPhone. Wake it on the device.",
+    "iPhone에 화면 깨우기를 요청했습니다.": "Sent a wake request to your iPhone.",
     "홈 바 클릭과 더블클릭": "Click or double-click the Home bar",
     "연결 설정": "Connection settings",
     "사용 통계 공유": "Share usage statistics",

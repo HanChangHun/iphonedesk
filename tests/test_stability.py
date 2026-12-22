@@ -13,6 +13,7 @@ from iphonedesk.device import link, wireless
 from iphonedesk.device.link import NotReady
 from iphonedesk.device.picture import Render
 from iphonedesk.engine import Engine
+from iphonedesk.recovery import VideoRecovery
 from iphonedesk.ui.window import Window
 from tests.fixtures import app_screen, desktop_app, stop_task, video_frame
 
@@ -60,6 +61,59 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             _display_rotation=0,
         )
         return e, NS(s=s, q=q)
+
+    async def test_sleep_keeps_hid_attached_until_a_current_frame_after_wake(self):
+        from selfcheck import SAMPLE
+
+        e, m = self.prepare()
+        e.running = True
+        m.point = None
+        m.cover = m.s.cover = app_screen()
+        m.sleeping_display = AsyncMock(return_value=True)
+        e.inputs = engine.InputQueue(e, m, e.generation)
+        e.media = Mock()
+        e.frame_time = e.loop.time()
+        e.frame_revision = m.cover.revision
+        m.cover.display({"backlightState": "off"})
+        self.assertFalse(e.can_control(e.generation))
+        m.cover.update({"lockScreenVisible": True})
+        m.s._last_packet_t = m.s._stream_started_t = e.loop.time() - 30
+        packet = b"\0\0\0\0\2" + SAMPLE
+
+        async def packets():
+            self.assertTrue(e.paused and e.can_wake())
+            yield packet
+            self.assertFalse(e.frames or e.received)
+            m.cover.display({"backlightState": "activeOn"})
+            self.assertFalse(e.can_wake() or e.can_control(e.generation))
+            yield packet
+            self.assertFalse(e.paused)
+            self.assertTrue(e.can_control(e.generation))
+            self.assertEqual(e.received, 1)
+            self.assertEqual(e.frame_revision, m.cover.revision)
+            m.cover.update({"lockScreenVisible": False})
+            self.assertFalse(e.can_control(e.generation))
+            e.change(False)
+            yield b""
+
+        m.q.get = packets().__anext__
+        await asyncio.wait_for(e.pump(m, e.generation, "27"), 2)
+        m.sleeping_display.assert_awaited_once()
+
+    async def test_sleep_never_hides_a_disconnection_or_missing_receiver(self):
+        e, m = self.prepare()
+        m.cover = app_screen()
+        playback = video.Playback(m, 0)
+        args = {"running": True, "viewing": True, "view_only": False, "sleeping": True}
+        m.s._active_recv_task = None
+        with self.assertRaises(video.StreamInterrupted):
+            playback.poll(90, 90, **args)
+        m.s._device_disconnected.set()
+        with self.assertRaises(link.LinkLost):
+            playback.poll(91, 91, **args)
+        m.sleeping_display = AsyncMock(side_effect=ConnectionResetError)
+        with self.assertRaises(link.LinkLost):
+            await VideoRecovery(e, m, e.generation).check_sleep()
 
     async def test_late_power_service_does_not_keep_an_old_phone_awake(self):
         e, _ = self.prepare()

@@ -41,6 +41,16 @@ class VideoRecovery:
     def __init__(self, engine, mirror, gen):
         self.engine, self.mirror, self.gen = engine, mirror, gen
 
+    async def check_sleep(self):
+        """Bound silent sleep by a live display query, not the last video packet."""
+        revision = self.mirror.cover.revision
+        try:
+            sleeping = await asyncio.wait_for(self.mirror.sleeping_display(), 2)
+        except (*TRANSPORT_ERRORS, OSError) as exc:
+            raise LinkLost(DISCONNECTED) from exc
+        if not sleeping and self.mirror.cover.revision == revision and self.engine.can_wake():
+            raise NotReady("iPhone 화면 상태를 확인하지 못했습니다. 다시 연결해 주세요.")
+
     async def check_owner(self):
         mirror, stream = self.mirror, self.mirror.s
         async with DisplayService(stream._rsd) as service:

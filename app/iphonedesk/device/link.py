@@ -76,6 +76,8 @@ SIDE_BUTTONS = {
 COVER_BUTTONS = ("home", "switcher", "notifications")
 UNLOCK_HINT = "iPhone에서 잠금을 푼 뒤 PC에서 Ctrl+H를 누르세요."
 UNKNOWN_LOCK = "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요."
+WAKE_FAILED = "화면을 깨울 수 없습니다. iPhone에서 화면을 켜 주세요."
+SLEEP_STATES = ("off", "alwaysOn")
 
 
 class LinkLost(NotReady):
@@ -251,21 +253,32 @@ class CoverState:
         self.changed_at = 0.0
         self.on_change = None
         self.on_media = None
+        self.on_sleep = None
+        self.refresh_pending = False
         # Older developer images omit backlight events. Keep normal app
         # input working, but require an observed wake for a new cover.
         self.awake = True
         self.wake_confirmed = False
+        self.backlight = None
         self.slept = False
+
+    @property
+    def can_wake(self):
+        # A dimming screen, StandBy and missing display reports are not proof of sleep.
+        return self.backlight in SLEEP_STATES and self.visible is not None and not self.standby
 
     def changed(self):
         self.revision += 1
         self.changed_at = time.monotonic()
+        if self.can_wake and self.on_sleep:
+            self.on_sleep()
         if self.on_media:
             self.on_media()
         if self.on_change:
             self.on_change()
 
     def update(self, state):
+        self.refresh_pending = False
         old, standby = self.visible, self.standby
         value = state.get("lockScreenVisible")
         self.visible = value if isinstance(value, bool) else None
@@ -281,9 +294,15 @@ class CoverState:
         # Ignore transient brightness changes. A screen-off event invalidates
         # continuity with the previously interactive foreground app.
         state = display.get("backlightState")
+        previous, self.backlight = self.backlight, state
         if state == "activeOn":
             self.wake_confirmed = True
             if not self.awake:
+                # Display and lock notifications are independent. Never carry a
+                # pre-sleep foreground app into a potentially locked new frame.
+                if self.visible is False:
+                    self.visible = None
+                    self.refresh_pending = True
                 self.awake = True
                 self.changed()
             if self.visible is False and not self.standby:
@@ -293,7 +312,8 @@ class CoverState:
             self.wake_confirmed = False
             self.slept = True
             self.from_app = False
-            self.changed()
+            if previous != state:
+                self.changed()
 
     def allow_text(self):
         if self.visible is not False or self.standby or not self.awake:
@@ -306,15 +326,11 @@ class CoverState:
             raise NotReady("iPhone 화면을 켜고 잠금을 풀어 주세요.")
         if not self.visible:
             return
-        # Face ID can unlock the phone while the cover is still visible.
-        # Without an uninterrupted app-to-cover transition, only allow a
-        # single edge swipe. Never promote a successful check to touch access.
-        if action in COVER_BUTTONS:
+        # A visible cover can be locked, authenticated, or Notification Center.
+        # Only the manual input queue requests cover_touch and cover_scroll.
+        if action in COVER_BUTTONS or action in ("down", "scroll", "gesture", "cover_touch", "cover_scroll"):
             if not self.from_app and not self.wake_confirmed:
                 raise NotReady(UNKNOWN_LOCK)
-        elif action in ("down", "scroll", "gesture"):
-            if not self.from_app:
-                raise NotReady(UNLOCK_HINT)
         else:
             self.allow_text()
         # Notification Center also sets lockScreenVisible. Always read
@@ -329,6 +345,11 @@ class CoverState:
         if protected is True:
             self.from_app = False
             self.slept = True
+            if self.wake_confirmed:
+                if action == "cover_touch":
+                    return
+                if action == "cover_scroll":
+                    return "browse"
             raise NotReady(UNLOCK_HINT)
         if protected is not False:
             raise NotReady(UNKNOWN_LOCK)
@@ -459,6 +480,7 @@ def clip_revision(snapshot):
 
 class Mirror:
     point = None
+    widget_swipe = None
     receiver = None
     on_open = None
     on_sent = None
@@ -550,6 +572,27 @@ class Mirror:
                 self.cover.update({})
             await asyncio.sleep(1.0)
 
+    async def refresh_cover(self):
+        """Request the current cover again if our monitor saw no change while asleep."""
+        revision = self.cover.revision
+        self.cover.refresh_pending = False
+        try:
+            async with (
+                asyncio.timeout(1),
+                DeviceInfoService(self.s._rsd) as info,
+                contextlib.aclosing(info.standby_state_updates()) as states,
+            ):
+                state = await anext(states)
+                if (
+                    state.get("lockScreenVisible") is False
+                    and await self.s._rsd.get_value(key="PasswordProtected") is not False
+                ):
+                    return
+                if revision == self.cover.revision and self.cover.visible is None:
+                    self.cover.update(state)
+        except Exception:  # noqa: BLE001 - stay unavailable until the regular monitor reports
+            return
+
     async def attach_input(self):
         if self.view_only or self.closed:
             raise NotReady("현재 연결은 입력 장치를 사용할 수 없습니다.")
@@ -593,9 +636,48 @@ class Mirror:
             await self.reset_input()
         self.ensure_session()
         self.last_input = asyncio.get_running_loop().time()
-        await self.cover.check(s._rsd, action)
+        mode = await self.cover.check(s._rsd, action)
         self.input_revision = self.cover.revision
         self.ensure_current()
+        return mode
+
+    async def browse_cover(self, path):
+        """Use only wheel direction for the predefined Lock Screen swipes."""
+        self.ensure_current()
+        if not self.cover.visible or not self.cover.wake_confirmed or self.point is not None:
+            raise NotReady(UNKNOWN_LOCK)
+        rotation = self.s._display_rotation
+        x1, y1, x2, y2 = path
+        ax, ay = panel_point(x1 / 65535, y1 / 65535, -rotation)
+        bx, by = panel_point(x2 / 65535, y2 / 65535, -rotation)
+        if ax == bx and ay != by:
+            # Stay away from the home indicator and the center of the keypad.
+            start, end = (0.09, 0.49), (0.09, 0.76)
+            forward = by > ay
+        elif ay == by and ax != bx:
+            start, end = (0.065, 0.37), (0.935, 0.37)
+            forward = bx > ax
+            # A second left swipe from the main Lock Screen can open Camera.
+            # Only offer one return for a widget swipe on this same screen.
+            if not forward and self.widget_swipe != (self.cover.revision, rotation):
+                return
+            self.widget_swipe = None
+        else:
+            raise NotReady(UNLOCK_HINT)
+        if not forward:
+            start, end = end, start
+        try:
+            for step in range(13):
+                if step:
+                    await asyncio.sleep(1 / 60)
+                px = start[0] + (end[0] - start[0]) * step / 12
+                py = start[1] + (end[1] - start[1]) * step / 12
+                await self.touch(hid(px, py, rotation), rotation=rotation)
+        finally:
+            if self.point is not None:
+                await self.touch(self.point, False)
+        if ay == by and forward:
+            self.widget_swipe = (self.input_revision, rotation)
 
     async def swipe_cover(self, *, opening, control_center=False):
         revision = self.cover.revision
@@ -620,13 +702,15 @@ class Mirror:
         if self.on_sent:
             self.on_sent("control_center" if control_center else "notifications")
 
-    async def touch(self, point, down=True):
+    async def touch(self, point, down=True, *, rotation=None):
         s = self.s
         previous = self.point
         if down:
             self.ensure_current()
             await s._ensure_hid()
             self.ensure_current()
+            if rotation is not None and rotation != s._display_rotation:
+                raise NotReady("화면이 바뀌었습니다. 다시 시도해 주세요.")
             # Treat a cancelled write as possibly delivered. Cleanup may
             # release this point, but must never create a fresh HID to do so.
             self.point = point
@@ -793,13 +877,44 @@ class Mirror:
     async def home(self):
         await self.button("home")
 
+    async def sleeping_display(self):
+        """Check all built-in panels before using the side button, which is a toggle."""
+        s = self.s
+        revision = self.cover.revision
+        async with DeviceInfoService(s._rsd) as info:
+            reply = await info.get_display_info()
+        panels = [d for d in reply["displays"] if not d.get("external")]
+        current = next((d for d in panels if d.get("displayId") == s._display_id), None)
+        if current is None or self.cover.revision != revision:
+            return False
+        if current.get("backlightState") == "activeOn":
+            self.cover.display(current)
+        return all(d.get("backlightState") in SLEEP_STATES for d in panels)
+
+    async def wake(self):
+        self.ensure_current()
+        s = self.s
+        if not self.cover.can_wake or self.point is not None:
+            raise NotReady(WAKE_FAILED)
+        await s._ensure_hid()
+        self.ensure_current()
+        if not await self.sleeping_display():
+            raise NotReady(WAKE_FAILED)
+        self.ensure_current()
+        if not self.cover.can_wake:
+            raise NotReady(WAKE_FAILED)
+        await self._press("wake", *SIDE_BUTTONS["lock"])
+
     async def button(self, name):
         usage, hold = (0x40, 0.062) if name == "home" else SIDE_BUTTONS[name]
         s = self.s
         self.ensure_current()
         await s._ensure_hid()
         self.ensure_current()
-        send = s._indigo.send_button
+        await self._press(name, usage, hold)
+
+    async def _press(self, name, usage, hold):
+        send = self.s._indigo.send_button
         try:
             await send(0x0C, usage, HID_BUTTON_STATE_DOWN)
             if self.on_sent:

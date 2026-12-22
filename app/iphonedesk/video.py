@@ -93,6 +93,7 @@ class Playback:
         self.key = False
         self.first = self.last_ok = self.last_healthy = now
         self.last_refresh = now - MIN_REFRESH_INTERVAL
+        self.last_sleep = None
 
     def _check_stream(self, now, loop_time, running):
         if running and self.idle.quiet():
@@ -104,7 +105,7 @@ class Playback:
         if (
             self.s._device_silent
             or self.s._active_recv_task is None
-            or loop_time - max(self.s._last_packet_t, self.s._stream_started_t) > 4
+            or loop_time - max(self.s._last_packet_t, self.s._stream_started_t, self.last_sleep or 0) > 4
         ):
             raise StreamInterrupted("iPhone 연결이 끊겼습니다.")
         if self.s._active_recv_task.done():
@@ -119,9 +120,16 @@ class Playback:
         self.last_refresh = now
         self.detail.requested()
 
-    def poll(self, now, loop_time, *, running, viewing, view_only):
+    def poll(self, now, loop_time, *, running, viewing, view_only, sleeping=False):
         """Return the time until the next health, recovery or quality check."""
+        # A sleeping phone may stop sending video. Restarting the stream here
+        # would detach the HID service the user needs to wake the same phone.
+        if sleeping:
+            self.last_sleep = loop_time
+            self.last_healthy = now
         self._check_stream(now, loop_time, running)
+        if sleeping:
+            return POLL_INTERVAL
         if not running:
             return POLL_INTERVAL
         if self.idle.confirmed(now):
