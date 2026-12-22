@@ -35,6 +35,7 @@ from iphonedesk.ui.style import ACCENT, SUBTLE, icon
 from iphonedesk.ui.widgets import DeskDialog, button, row
 
 WIDTH = 364
+MIN_DOCK_WIDTH = 254
 PHONE_ACTIVITY = {
     "iphone_status": "iPhone 연결 확인 중…",
     "iphone_screen": "화면 확인 중…",
@@ -146,25 +147,29 @@ class Bubble(QTextEdit):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.document().setDocumentMargin(0)
+        self.document().documentLayout().documentSizeChanged.connect(
+            lambda size: self.setFixedHeight(ceil(size.height()) + 20)
+        )
         self.ensurePolished()
         self.display(text)
+
+    def sizeHint(self):
+        # Prefer the full bubble width, but let the transcript wrap it on a narrow desktop.
+        return QSize(self.maximumWidth(), self.height())
 
     def display(self, text):
         selection = self.textCursor()
         anchor, position = selection.anchor(), selection.position()
         fm = self.fontMetrics()
         width = min(WIDTH - 96, max(fm.horizontalAdvance(line) for line in text.split("\n")) + 4)
-        self.setFixedWidth(width + 24)
+        self.setMaximumWidth(width + 24)
         self.setPlainText(text)
-        doc = self.document()
         if anchor != position:
             cursor = self.textCursor()
-            end = doc.characterCount() - 1
+            end = self.document().characterCount() - 1
             cursor.setPosition(min(anchor, end))
             cursor.setPosition(min(position, end), QTextCursor.MoveMode.KeepAnchor)
             self.setTextCursor(cursor)
-        doc.setTextWidth(width)
-        self.setFixedHeight(ceil(doc.size().height()) + 20)
 
     def keyPressEvent(self, event):
         if event.matches(QKeySequence.StandardKey.Copy):
@@ -407,9 +412,10 @@ class ChatPanel(QWidget):
         self.reply = None
         self.pending = ""
         self.granted = False
-        self.docked_width = 0
-        self.expanded = False
-        self.shift = 0
+        self.phone_minimum = win.minimumWidth()
+        self.compact = False
+        self.docked = False
+        self.dock_geometry = None
         self.floating = False
         self.poll = QTimer(self)
         self.poll.setInterval(250)
@@ -434,10 +440,10 @@ class ChatPanel(QWidget):
         body = column(self)
         header = QWidget()
         header.setObjectName("chatBar")
-        bar = row(header, (15, 8, 9, 8), 2)
-        logo = QLabel()
-        logo.setPixmap(icon("sparkles", ACCENT).pixmap(23, 23))
-        bar.addWidget(logo)
+        bar = self.header = row(header, (15, 8, 9, 8), 2)
+        self.logo = QLabel()
+        self.logo.setPixmap(icon("sparkles", ACCENT).pixmap(23, 23))
+        bar.addWidget(self.logo)
         self.provider_btn = action(lambda: self.settings.popup("provider"), "chatTitle")
         bar.addWidget(self.provider_btn)
         bar.addStretch()
@@ -447,7 +453,14 @@ class ChatPanel(QWidget):
         self.new_btn = button("plus", "새 대화", self.new_chat, color=SUBTLE)
         self.float_btn = button("detach", "", self.toggle_float, color=SUBTLE)
         self.close_btn = button("close", "대화창 닫기", self.dismiss, color=SUBTLE)
-        for b in (self.memory_btn, self.history_btn, self.new_btn, self.float_btn, self.close_btn):
+        self.header_buttons = (
+            self.memory_btn,
+            self.history_btn,
+            self.new_btn,
+            self.float_btn,
+            self.close_btn,
+        )
+        for b in self.header_buttons:
             b.setFixedWidth(30)
             bar.addWidget(b)
         body.addWidget(header)
@@ -470,6 +483,8 @@ class ChatPanel(QWidget):
         self.caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         body.addWidget(self.caption)
         self.feed = QStackedWidget()
+        # The welcome page must not set the minimum height of a conversation.
+        self.feed.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
         body.addWidget(self.feed, 1)
         self.welcome = QWidget()
         intro = column(self.welcome, 6, 9)
@@ -479,7 +494,9 @@ class ChatPanel(QWidget):
         intro.addWidget(self.star)
         self.hero = label("chatHero")
         intro.addWidget(self.hero)
-        self.note = label("chatNote", wrap=True)
+        # Both translations have explicit line breaks. Word wrapping here would
+        # propagate the welcome page's height-for-width to the main window.
+        self.note = label("chatNote")
         intro.addWidget(self.note)
         intro.addSpacing(9)
         self.read_example = action(self.fill_example, "suggestion")
@@ -506,7 +523,7 @@ class ChatPanel(QWidget):
         self.editor.submitted.connect(self.submit)
         self.editor.textChanged.connect(self.sync_send)
         box.addWidget(self.editor)
-        controls = row(None, gap=5)
+        controls = self.controls = row(None, gap=5)
         self.access_btn = action(self.access_menu, "access")
         self.access_btn.setIcon(icon("phone", ACCENT))
         controls.addWidget(self.access_btn)
@@ -602,6 +619,13 @@ class ChatPanel(QWidget):
         self.caption.setToolTip(self.title.replace("<", "‹"))
 
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Resize and obj is self.feed:
+            # Leave room for the editor, disclosure and any status message.
+            height = event.size().height()
+            self.star.setVisible(height >= 235)
+            self.act_example.setVisible(height >= 180)
+            self.note.setVisible(height >= 135)
+            self.hero.setVisible(height >= 90)
         # Prevent phone shortcuts (including paste) from escaping the chat editor.
         if event.type() == QEvent.Type.ShortcutOverride:
             event.accept()
@@ -611,9 +635,29 @@ class ChatPanel(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._caption()
-        self.star.setVisible(self.height() >= 490)
-        self.act_example.setVisible(self.height() >= 450)
-        self.note.setVisible(self.height() >= 410)
+        self.logo.setVisible(self.width() >= 336)
+        compact = self.width() < 300
+        if compact == self.compact:
+            return
+        self.compact = compact
+        self.header.setContentsMargins(5 if compact else 15, 8, 3 if compact else 9, 8)
+        for b in self.header_buttons:
+            b.setFixedWidth(24 if compact else 30)
+        for widget, normal, narrow in ((self.conversation, 13, 4), (self.welcome, 6, 0), (self.box, 9, 4)):
+            side = narrow if compact else normal
+            widget.layout().setContentsMargins(side, normal, side, normal)
+        self.controls.setSpacing(2 if compact else 5)
+
+    def sizeHint(self):
+        return QSize(WIDTH, super().sizeHint().height())
+
+    @property
+    def docked_width(self):
+        return self.width() if self.docked else 0
+
+    @property
+    def expanded(self):
+        return self.dock_geometry is not None
 
     def has_focus(self):
         focus = QApplication.focusWidget()
@@ -635,9 +679,6 @@ class ChatPanel(QWidget):
     def place(self, floating):
         win = self.win
         area = win.screen().availableGeometry()
-        large = win.isMaximized() or win.isFullScreen()
-        if not large and win.width() + WIDTH > area.width():
-            floating = True
         self.hide()
         self.setParent(win, Qt.WindowType.Window if floating else Qt.WindowType.Widget)
         # A detached panel has its own native window. A docked panel uses the main window again.
@@ -652,9 +693,10 @@ class ChatPanel(QWidget):
                 x = win.x() - WIDTH - 10
             self.move(max(area.left(), x), max(area.top(), win.y()))
         else:
-            self.setMinimumHeight(0)
-            self.setFixedWidth(WIDTH)
-            self.docked_width = WIDTH
+            self.setMinimumSize(MIN_DOCK_WIDTH, 0)
+            self.setMaximumWidth(WIDTH)
+            self.docked = True
+            win.content.setColumnMinimumWidth(0, self.phone_minimum - win.sidebar.width())
             win.content.addWidget(self, 0, 2, 2, 1)
             self.fit_window()
         win.ai_btn.setChecked(True)
@@ -674,31 +716,36 @@ class ChatPanel(QWidget):
         win = self.win
         if win.isMaximized() or win.isFullScreen() or win.isMinimized():
             return
-        if self.expanded == bool(self.docked_width):
+        if self.expanded == self.docked:
             return
         area = win.screen().availableGeometry()
-        if self.docked_width:
-            if win.width() + WIDTH > area.width():
-                self._remove()
-                self.place(True)
-                return
-            self.shift = max(0, win.x() + win.width() + WIDTH - area.right() - 1)
-            win.setGeometry(win.x() - self.shift, win.y(), win.width() + WIDTH, win.height())
-            win.setMinimumWidth(322 + WIDTH)
-        else:
-            width = win.width() - WIDTH
-            x = min(win.x() + self.shift, area.right() + 1 - width)
+        if self.docked:
+            # Share the existing width when the desktop cannot fit a full extension.
+            before = win.geometry()
+            width = min(area.width(), win.width() + WIDTH)
+            x = max(area.left(), min(win.x(), area.right() + 1 - width))
             win.setGeometry(x, win.y(), width, win.height())
-            self.shift = 0
-        self.expanded = bool(self.docked_width)
+            win.setMinimumWidth(self.phone_minimum + MIN_DOCK_WIDTH)
+            self.dock_geometry = before, win.geometry()
+        else:
+            # Undo automatic changes, but preserve the phone size after a manual resize.
+            before, after = self.dock_geometry
+            self.dock_geometry = None
+            win.setMinimumWidth(self.phone_minimum)
+            resized = win.width() != after.width()
+            width = win.width() - WIDTH if resized else before.width()
+            width = max(self.phone_minimum, min(area.width(), width))
+            x = win.x() if resized or win.x() != after.x() else before.x()
+            x = max(area.left(), min(x, area.right() + 1 - width))
+            win.setGeometry(x, win.y(), width, win.height())
 
     def _remove(self):
         self.hide()
-        if self.docked_width:
+        if self.docked:
             win = self.win
             win.content.removeWidget(self)
-            win.setMinimumWidth(322)
-            self.docked_width = 0
+            win.content.setColumnMinimumWidth(0, 0)
+            self.docked = False
             self.fit_window()
 
     def toggle_float(self):

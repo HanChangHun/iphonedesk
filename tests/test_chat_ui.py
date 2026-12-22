@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
-from PySide6.QtCore import QEvent, QPoint, QSettings, Qt
+from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, Qt
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QLineEdit, QMenu
@@ -205,9 +205,103 @@ class ChatWindowTests(WindowTestCase):
         self.assertGreater(self.w.ai_btn.y(), self.w.stop_btn.geometry().bottom())
         self.assertGreater(self.w.hide_sidebar_btn.y(), self.w.ai_btn.geometry().bottom())
 
-    def test_narrow_desktop_uses_popup_and_tray_dismisses_it(self):
-        self.w.resize(self.w.screen().availableGeometry().width() - 40, 550)
+    def test_chat_can_shrink_from_tall_to_phone_minimum(self):
+        self.live()
+        height = self.w.minimumHeight()
         p = self.open_chat()
+        for language in ("ko", "en"):
+            self.w.set_language(language)
+            for status in ("", "no_cli"):
+                self.w.resize(self.w.width(), 620)
+                p.set_status(status)
+                self.app.processEvents()
+                self.assertLessEqual(self.w.minimumSizeHint().height(), height)
+                self.assertLessEqual(self.w.layout().minimumHeightForWidth(self.w.width()), height)
+                self.w.resize(self.w.width(), height)
+                self.app.processEvents()
+                self.assertEqual(self.w.height(), height)
+                self.assertGreaterEqual(p.box.height(), p.box.minimumSizeHint().height())
+                self.assertGreaterEqual(
+                    p.disclosure.height(), p.disclosure.heightForWidth(p.disclosure.width())
+                )
+                self.assertTrue(p.read_example.isVisible())
+                self.assertTrue(p.welcome.rect().contains(p.read_example.geometry()))
+        self.complete("질문", "답변\n" * 30)
+        p.set_status("options")
+        self.app.processEvents()
+        self.assertLessEqual(self.w.minimumSizeHint().height(), height)
+        self.assertGreater(p.scroll.viewport().height(), 0)
+        self.assertGreaterEqual(p.box.height(), p.box.minimumSizeHint().height())
+
+    def test_dock_shares_space_and_undoes_only_the_available_expansion(self):
+        self.live()
+        area = self.w.screen().availableGeometry()
+        for space in (40, 0):
+            self.w.setGeometry(area.left() + space, area.top(), area.width() - space, 550)
+            before = self.w.geometry()
+            p = self.open_chat()
+            self.assertFalse(p.isWindow())
+            self.assertEqual(self.w.width(), area.width())
+            self.assertTrue(area.contains(self.w.geometry()))
+            self.assertEqual(p.geometry().right(), self.w.rect().right())
+            self.assertGreater(self.w.view.width(), 0)
+            p.editor.setPlainText("draft")
+            p.float_btn.click()
+            self.app.processEvents()
+            self.assert_offscreen(p)
+            self.assertEqual(self.w.geometry(), before)
+            p.float_btn.click()
+            self.app.processEvents()
+            self.assertFalse(p.isWindow())
+            self.assertEqual(p.editor.toPlainText(), "draft")
+            self.assertTrue(area.contains(self.w.geometry()))
+            p.dismiss()
+            self.assertEqual(self.w.geometry(), before)
+
+    def test_dock_fits_a_compact_work_area(self):
+        self.live()
+        area = QRect(80, 20, 576, 560)
+        self.w.setGeometry(140, 40, 450, 442)
+        before = self.w.geometry()
+        with patch.object(self.w, "screen") as screen:
+            screen.return_value.availableGeometry.return_value = area
+            p = self.open_chat()
+            self.assertFalse(p.isWindow())
+            self.assertTrue(area.contains(self.w.geometry()))
+            self.assertEqual(self.w.height(), before.height())
+            self.assertEqual(self.w.sidebar.geometry().right() + 1, p.x())
+            self.assertEqual(p.geometry().right(), self.w.rect().right())
+            self.assertTrue(p.rect().contains(p.close_btn.mapTo(p, p.close_btn.rect().bottomRight())))
+            self.assertGreaterEqual(p.read_example.width(), p.read_example.sizeHint().width())
+            self.complete("질문", "긴 답변" * 100)
+            self.app.processEvents()
+            self.assertEqual(p.scroll.horizontalScrollBar().maximum(), 0)
+            self.assertEqual(p.scroll.findChildren(Bubble)[-1].verticalScrollBar().maximum(), 0)
+            p.dismiss()
+            self.assertEqual(self.w.geometry(), before)
+
+    def test_resizing_docked_window_reflows_messages_and_keeps_new_phone_size(self):
+        self.live()
+        area = self.w.screen().availableGeometry()
+        self.w.setGeometry(area.left(), area.top(), area.width() - 40, 550)
+        p = self.open_chat()
+        self.complete("질문", "긴 답변" * 100)
+        answer = p.scroll.findChildren(Bubble)[-1]
+        for width in (640, 576, 744):
+            self.w.resize(width, 442)
+            self.app.processEvents()
+            self.assertEqual(self.w.width(), width)
+            self.assertEqual(p.docked_width, width - self.w.sidebar.geometry().right() - 1)
+            self.assertLessEqual(answer.width(), p.scroll.viewport().width())
+            self.assertEqual(answer.verticalScrollBar().maximum(), 0)
+        video = self.w.view.size()
+        p.dismiss()
+        self.app.processEvents()
+        self.assertEqual(self.w.view.size(), video)
+
+    def test_tray_dismisses_explicitly_detached_chat(self):
+        p = self.open_chat()
+        p.float_btn.click()
         self.assert_offscreen(p)
         self.start("상태 확인")
         self.w.stop_for_background()
@@ -227,6 +321,23 @@ class ChatWindowTests(WindowTestCase):
         for _ in range(3):
             self.app.processEvents()
         self.assertEqual(self.w.width(), width)
+
+    def test_redock_while_maximized_keeps_both_panes_on_restore(self):
+        minimum = self.w.minimumWidth()
+        p = self.open_chat()
+        docked = self.w.minimumWidth()
+        self.w.showMaximized()
+        self.app.processEvents()
+        p.toggle_float()
+        p.toggle_float()
+        self.w.showNormal()
+        self.app.processEvents()
+        self.assertEqual(self.w.minimumWidth(), docked)
+        self.w.resize(minimum, 442)
+        self.app.processEvents()
+        self.assertEqual(p.geometry().right(), self.w.rect().right())
+        p.dismiss()
+        self.assertEqual(self.w.minimumWidth(), minimum)
 
     def test_rename_pin_search_archive_restore_and_last_selected(self):
         p = self.open_chat()
