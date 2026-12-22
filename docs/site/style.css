@@ -128,7 +128,7 @@ h1 span {
   text-wrap: pretty;
 }
 .lead:lang(ko) { line-height: 1.72; font-size: clamp(1rem, 1.34vw, 1.15rem); max-width: min(23.3rem, 94%); }
-.lead strong, .steps h2 span { color: var(--purple); white-space: nowrap; }
+.steps h2 span { color: var(--purple); white-space: nowrap; }
 .actions { margin-top: 2.05rem; gap: clamp(1rem, 2vw, 1.85rem); flex-wrap: wrap; }
 .button {
   justify-content: center;
