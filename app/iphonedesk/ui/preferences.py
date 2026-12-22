@@ -2,7 +2,7 @@
 
 from html import escape
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -10,18 +10,22 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from iphonedesk.ui.style import icon
 from iphonedesk.ui.widgets import ChoiceBox, row, sheet_header
+
+DEFAULT_BOTTOM = ("notifications", "control_center", "home", "switcher", "compose")
 
 STYLE = """
 QTabWidget::pane {border:0;}
 QTabBar::tab {
     font-family:'Segoe UI','Malgun Gothic';font-size:13px;color:#c4bcd3;
-    padding:10px 9px;border-bottom:2px solid #3a314a;
+    padding:10px 5px;border-bottom:2px solid #3a314a;
 }
 QTabBar::tab:selected {color:#eadbff;border-color:#bf97ff;font-weight:600;}
 QTabBar::tab:hover {background:#302640;}
@@ -34,7 +38,117 @@ QPushButton#setting:disabled, QCheckBox#switch:disabled {color:#a7a0b6;}
 QCheckBox#switch {spacing:0;padding-right:48px;}
 QCheckBox#switch::indicator {width:0;height:0;border:0;}
 QComboBox {background:#211b2c;min-height:31px;padding-right:22px;}
+QWidget#barPreview {background:#17151f;border:1px solid #40364f;border-radius:11px;}
+QLabel#homePreview {background:#352751;border-radius:15px;}
+QPushButton#restoreBar {background:#393048;height:34px;padding:0 12px;color:#e2ceff;}
+QPushButton#restoreBar:hover {background:#483a5d;}
+QPushButton#restoreBar:disabled {color:#938aa4;background:#2b2538;}
 """
+
+
+class BottomBarEditor(QWidget):
+    """Edit five positions without sending any of their actions to the phone."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        ui = win.ui
+        body = QVBoxLayout(self)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(12)
+        preview = QWidget()
+        preview.setObjectName("barPreview")
+        preview.setFixedHeight(58)
+        self.preview = row(preview, (10, 0, 10, 0))
+        body.addWidget(preview)
+        hint = QLabel(ui("왼쪽부터 버튼을 선택하세요. 이미 있는 버튼을 고르면 두 버튼의 위치가 바뀝니다."))
+        hint.setObjectName("description")
+        hint.setWordWrap(True)
+        body.addWidget(hint)
+        card = QWidget()
+        card.setObjectName("group")
+        body.addWidget(card)
+        rows = QVBoxLayout(card)
+        rows.setContentsMargins(12, 10, 10, 10)
+        rows.setSpacing(8)
+        self.choices = []
+        titles = {"record": ui("화면 녹화"), "fullscreen": ui("전체 화면")}
+        for i in range(len(DEFAULT_BOTTOM)):
+            line = row(None, gap=6)
+            rows.addLayout(line)
+            number = QLabel(str(i + 1))
+            number.setFixedSize(22, 22)
+            number.setObjectName("number")
+            number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            line.addWidget(number)
+            combo = ChoiceBox()
+            combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            combo.setAccessibleName(ui("하단 버튼 {n}").format(n=i + 1))
+            combo.setIconSize(QSize(18, 18))
+            for key, control in win.bottom_buttons.items():
+                combo.addItem(control.icon(), titles.get(key, control.accessibleName()), key)
+            combo.addItem(ui("숨김"), "hidden")
+            combo.activated.connect(lambda index, pos=i, box=combo: self.choose(pos, box.itemData(index)))
+            self.choices.append(combo)
+            line.addWidget(combo, 1)
+            for step, symbol, name in ((-1, "collapse", "위로 이동"), (1, "expand", "아래로 이동")):
+                move = QPushButton(icon(symbol, "#d5baff"), "")
+                move.setFixedSize(28, 32)
+                move.setAutoDefault(False)
+                move.setCursor(Qt.CursorShape.PointingHandCursor)
+                move.setToolTip(ui(name))
+                move.setAccessibleName(combo.accessibleName() + " · " + ui(name))
+                move.setEnabled(0 <= i + step < len(DEFAULT_BOTTOM))
+                move.clicked.connect(lambda checked=False, a=i, b=i + step: self.swap(a, b))
+                line.addWidget(move)
+        self.reset = QPushButton(ui("기본 배치로 되돌리기"))
+        self.reset.setObjectName("restoreBar")
+        self.reset.setAutoDefault(False)
+        self.reset.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.reset.clicked.connect(lambda: self.apply(DEFAULT_BOTTOM))
+        body.addWidget(self.reset, 0, Qt.AlignmentFlag.AlignRight)
+        self.refresh()
+
+    def choose(self, pos, key):
+        order = list(self.win.bottom_order)
+        if key != "hidden" and key in order:
+            self.swap(pos, order.index(key))
+        else:
+            order[pos] = key
+            self.apply(tuple(order))
+
+    def swap(self, a, b):
+        order = list(self.win.bottom_order)
+        order[a], order[b] = order[b], order[a]
+        self.apply(tuple(order))
+
+    def apply(self, order):
+        if order != self.win.bottom_order:
+            self.win.set_bottom_order(order)
+            self.refresh()
+
+    def refresh(self):
+        while self.preview.count():
+            old = self.preview.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for combo, key in zip(self.choices, self.win.bottom_order, strict=True):
+            combo.setCurrentIndex(combo.findData(key))
+            if key == "hidden":
+                continue
+            label = QLabel()
+            label.setFixedSize(42, 32)
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            if key == "home":
+                label.setObjectName("homePreview")
+            label.setPixmap(combo.itemIcon(combo.currentIndex()).pixmap(22, 22))
+            label.setToolTip(combo.currentText())
+            self.preview.addWidget(label, 1, Qt.AlignmentFlag.AlignCenter)
+        if not self.preview.count():
+            self.preview.addWidget(
+                QLabel(self.win.ui("하단 버튼이 모두 숨겨졌습니다.")), 0, Qt.AlignmentFlag.AlignCenter
+            )
+        self.reset.setEnabled(self.win.bottom_order != DEFAULT_BOTTOM)
 
 
 class Switch(QCheckBox):
@@ -261,8 +375,13 @@ class Preferences(QDialog):
             self.group(capture, sections[2], ui("이번 공유의 녹화 옵션"))
         connection = groups[ui("연결 설정")]
         self.group(self.page(connection.title()), connection.actions())
+        self.page(ui("하단 바")).addWidget(BottomBarEditor(self.win))
         if model.input_actions:
             self.group(self.page(ui("입력")), model.input_actions)
+        if self.tabs.tabBar().sizeHint().width() > self.width() - 2:
+            for index, title in ((1, ui("캡처")), (2, ui("연결"))):
+                self.tabs.setTabToolTip(index, self.tabs.tabText(index))
+                self.tabs.setTabText(index, title)
         if current < self.tabs.count():
             self.tabs.setCurrentIndex(current)
             self.tabs.currentWidget().verticalScrollBar().setValue(scroll)

@@ -6,6 +6,8 @@ For installation and your first connection, see [Get started](../README.md#get-s
 
 Choose **⋯ → Settings** or press `Ctrl+,` (comma). You can leave the settings window open while you use your iPhone. To change the menu language, choose **Language / 언어** on the **General** tab. The **Input** tab appears only when you can control the iPhone.
 
+In **Settings → Bottom bar**, choose up to five buttons from left to right. Use the arrows to reorder them or choose **Hidden** to leave a button out. Choosing a button already on the bar swaps the two positions. Changes apply immediately and persist after you restart the app. Select **Restore default layout** to start over.
+
 ## Mouse and keyboard
 
 | Action | How |
@@ -15,7 +17,7 @@ Choose **⋯ → Settings** or press `Ctrl+,` (comma). You can leave the setting
 | Back | Right click |
 | Home | Click the wheel or press `Ctrl + H` |
 | App switcher | `Ctrl + ↑` |
-| Control Center | Second button from the left on the bottom bar |
+| Control Center | Second button from the left on the bottom bar by default |
 | Notification Center | `Ctrl + ↓` |
 | Write a long message, then enter it all at once | `Ctrl + K` |
 | Paste text or an image from the PC | `Ctrl + V` |

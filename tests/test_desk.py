@@ -4,10 +4,12 @@ import asyncio
 import unittest
 import warnings
 from itertools import pairwise
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QSettings, Qt
 from PySide6.QtGui import QInputMethodEvent, QWheelEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QCheckBox, QComboBox, QPushButton
@@ -15,10 +17,12 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QPushButton
 from iphonedesk.device import wireless
 from iphonedesk.device.link import Mirror, device_hash, hid
 from iphonedesk.device.picture import annex_b
+from iphonedesk.engine import Engine
 from iphonedesk.ui.keyboard import CTRL, SHIFT, K, key_usages
 from iphonedesk.ui.screen import LEFT, MIDDLE, RIGHT
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.widgets import border_hit
+from iphonedesk.ui.window import Window
 from tests.fixtures import InputWindowTestCase, app_screen, video_frame
 
 
@@ -28,7 +32,6 @@ class CoreTests(unittest.TestCase):
         import os
         import subprocess
         import sys
-        from tempfile import TemporaryDirectory
 
         from support import ROOT
 
@@ -374,7 +377,8 @@ class GuiTests(InputWindowTestCase):
         self.assertIs(self.window.preferences, dialog)
         tabs = dialog.tabs
         self.assertEqual(
-            [tabs.tabText(i) for i in range(tabs.count())], ["일반", "캡처 및 녹화", "연결 설정", "입력"]
+            [tabs.tabText(i) for i in range(tabs.count())],
+            ["일반", "캡처 및 녹화", "연결 설정", "하단 바", "입력"],
         )
         buttons = tabs.currentWidget().findChildren(QPushButton)
         self.assertIn("사용법과 단축키", [b.text() for b in buttons])
@@ -383,6 +387,7 @@ class GuiTests(InputWindowTestCase):
         self.app.processEvents()
         self.assertEqual(dialog.windowTitle(), "Settings")
         self.assertEqual(tabs.tabText(0), "General")
+        self.assertEqual(tabs.tabText(3), "Bottom bar")
         tabs.setCurrentIndex(1)
         toggle = next(c for c in tabs.currentWidget().findChildren(QCheckBox) if "clipboard" in c.text())
         self.assertFalse(toggle.isChecked())
@@ -401,10 +406,11 @@ class GuiTests(InputWindowTestCase):
         self.window.show_preferences()
         dialog = self.window.preferences
         tabs = dialog.tabs
-        self.assertEqual(tabs.count(), 3)
+        self.assertEqual(tabs.count(), 4)
+        self.assertEqual(tabs.tabText(3), "하단 바")
         self.live()
         self.app.processEvents()
-        self.assertEqual(tabs.count(), 4)
+        self.assertEqual(tabs.count(), 5)
         tabs.setCurrentIndex(1)
         for recording in (True, False):
             self.engine.media_changed.emit(self.engine.generation, State(recording=recording))
@@ -412,15 +418,112 @@ class GuiTests(InputWindowTestCase):
             options = {c.text(): c.isEnabled() for c in tabs.currentWidget().findChildren(QCheckBox)}
             self.assertEqual(options["진단 ZIP 함께 저장"], not recording)
             self.assertTrue(options["캡처 시 클립보드에 복사"])
-        tabs.setCurrentIndex(3)
+        tabs.setCurrentIndex(4)
         stale = next(c for c in tabs.currentWidget().findChildren(QCheckBox) if "PC 키보드" in c.text())
         self.window.status("pause", "")
         stale.click()
         self.app.processEvents()
         self.assertTrue(self.window.pc_mode)
-        self.assertEqual(tabs.count(), 3)
+        self.assertEqual(tabs.count(), 4)
         QTest.keyClick(dialog, K.Key_Escape)
         self.assertFalse(dialog.isVisible())
+
+    def choose_bottom_button(self, position, action):
+        tabs = self.window.preferences.tabs
+        tabs.setCurrentIndex(3)
+        choices = tabs.currentWidget().findChildren(QComboBox)
+        self.assertEqual(len(choices), 5)
+        combo = choices[position]
+        index = combo.findData(action)
+        self.assertGreaterEqual(index, 0, action)
+        combo.setCurrentIndex(index)
+        combo.activated.emit(index)
+        self.app.processEvents()
+
+    def test_bottom_bar_swaps_live_and_remembers_changes_and_reset(self):
+        w = self.window
+        profile = str(Path(self.enterContext(TemporaryDirectory())) / "window.ini")
+        w.settings = QSettings(profile, QSettings.Format.IniFormat)
+
+        def restored_order():
+            w.settings.sync()
+            saved = QSettings(profile, QSettings.Format.IniFormat)
+            with patch("iphonedesk.ui.window.QSettings", return_value=saved):
+                restored = Window(Engine())
+            self.addCleanup(restored.deleteLater)
+            return restored.bottom_order
+
+        self.live()
+        w.show_preferences()
+        defaults = ("notifications", "control_center", "home", "switcher", "compose")
+        self.assertEqual(w.bottom_order, defaults)
+        self.choose_bottom_button(0, "home")
+        self.assertLess(w.home_btn.x(), w.control_center_btn.x())
+        self.assertLess(w.control_center_btn.x(), w.bell_btn.x())
+        self.choose_bottom_button(1, "fullscreen")
+        self.assertFalse(w.isFullScreen() or w.control_center_btn.isVisible())
+        self.choose_bottom_button(4, "hidden")
+        self.assertFalse(w.text_btn.isVisible())
+        self.assertEqual(restored_order(), ("home", "fullscreen", "notifications", "switcher", "hidden"))
+        buttons = w.preferences.tabs.currentWidget().findChildren(QPushButton)
+        next(b for b in buttons if b.text() == "기본 배치로 되돌리기").click()
+        self.app.processEvents()
+        self.assertEqual(restored_order(), defaults)
+        self.assertTrue(w.control_center_btn.isVisible() and w.text_btn.isVisible())
+        self.assertEqual(self.events, [])
+
+    def test_bottom_bar_arrows_and_optional_actions(self):
+        w = self.window
+        self.live()
+        w.show_preferences()
+        self.choose_bottom_button(0, "back")
+        page = w.preferences.tabs.currentWidget()
+        moves = [b for b in page.findChildren(QPushButton) if b.toolTip() == "아래로 이동"]
+        self.assertFalse(moves[-1].isEnabled())
+        moves[0].click()
+        self.assertEqual(w.bottom_order[:2], ("control_center", "back"))
+        for pos, key in enumerate(("chat", "rotate", "fullscreen"), 2):
+            self.choose_bottom_button(pos, key)
+        self.assertFalse(self.events)
+        w.preferences.close()
+        controls = w.bottom_buttons
+        with patch.object(self.view, "gesture") as gesture:
+            controls["back"].click()
+            gesture.assert_called_once()
+        with patch.object(w, "chat", None), patch("iphonedesk.ui.window.ChatPanel") as panel:
+            controls["chat"].click()
+            panel.return_value.open_panel.assert_called_once()
+        controls["rotate"].click()
+        self.assertEqual(w.offset, 90)
+        controls["fullscreen"].click()
+        self.assertTrue(w.isFullScreen())
+        self.assertEqual(controls["fullscreen"].accessibleName(), "전체 화면 종료")
+        controls["fullscreen"].click()
+        self.assertFalse(w.isFullScreen())
+
+    def test_empty_bottom_bar_still_allows_reopening_the_sidebar(self):
+        w = self.window
+        w.show_preferences()
+        for position in range(5):
+            self.choose_bottom_button(position, "hidden")
+        self.live()
+        self.assertTrue(w.bottom.isHidden())
+        w.hide_sidebar_btn.click()
+        self.assertTrue(w.show_sidebar_btn.isVisible())
+        self.assertFalse(w.navigation.isVisible())
+        w.show_sidebar_btn.click()
+        self.assertTrue(w.sidebar.isVisible() and w.bottom.isHidden())
+        self.assertFalse(self.events)
+
+    def test_invalid_bottom_button_preferences_restore_the_default_layout(self):
+        for value in ("home", "home,home,back,rotate,compose", "unknown,hidden,home,switcher,compose"):
+            with self.subTest(value=value):
+                self.settings.value.side_effect = lambda key, default=None, saved=value, **_: (
+                    saved if key == "bottomButtons" else default
+                )
+                restored = Window(Engine())
+                self.addCleanup(restored.deleteLater)
+                self.assertEqual(restored.bottom_order, self.window.bottom_order)
 
     def test_click_and_drag(self):
         self.window.resize(520, 969)

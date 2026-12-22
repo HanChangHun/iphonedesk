@@ -187,8 +187,9 @@ class MediaControls(QObject):
             if self.copy_screenshots
             else "화면 캡처  ·  원본 크기 PNG 저장"
         )
-        self.win.capture_btn.setProperty("sourceTip", tip)
-        self.win.capture_btn.setToolTip(self.win.ui(tip))
+        for control in (self.win.capture_btn, self.win.bottom_buttons["capture"]):
+            control.setProperty("sourceTip", tip)
+            control.setToolTip(self.win.ui(tip))
 
     def set_copy_screenshots(self, enabled):
         self.copy_screenshots = enabled

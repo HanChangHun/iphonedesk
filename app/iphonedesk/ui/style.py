@@ -86,6 +86,16 @@ def icon(symbol, color=FG):
         )
     elif symbol == "back":
         line((15, 4), (7, 12), (15, 20))
+    elif symbol in ("full", "exitfull"):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                d, length = (8, -5.4) if symbol == "full" else (3, 5.4)
+                x, y = 12 + sx * d, 12 + sy * d
+                line((x + sx * length, y), (x, y), (x, y + sy * length))
+    elif symbol == "rotate":
+        p.drawArc(QRectF(3, 3, 18, 18), 135 * 16, 270 * 16)
+        line((5.6, 1.5), (5.6, 5.7), (1.4, 5.7))
+        box(9, 7, 6, 10, 1.2)
     elif symbol in ("expand", "collapse"):
         dy = 3 if symbol == "expand" else -3
         line((5, 12 - dy), (12, 12 + dy), (19, 12 - dy))

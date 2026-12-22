@@ -31,7 +31,7 @@ from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
 from iphonedesk.ui.media import MediaControls, check, title
 from iphonedesk.ui.picker import PhonePicker
-from iphonedesk.ui.preferences import Preferences
+from iphonedesk.ui.preferences import DEFAULT_BOTTOM, Preferences
 from iphonedesk.ui.screen import Screen
 from iphonedesk.ui.style import ACCENT, SUBTLE, WINDOW_STYLE, icon
 from iphonedesk.ui.widgets import DeskDialog, TitleBar, border_hit, button, row
@@ -339,10 +339,12 @@ class Window(QWidget):
         recording = self.media_ui.state.recording
         tip = "녹화 중지 및 저장" if recording else "iPhone 화면 녹화 시작"
         if self.record_btn.property("sourceTip") != tip:
-            self.record_btn.setProperty("sourceTip", tip)
-            self.record_btn.setToolTip(self.ui(tip))
-            self.record_btn.setAccessibleName(self.ui(tip))
-            self.record_btn.setIcon(icon("recordStop", "#ff89a1") if recording else icon("record", "#d6b9ff"))
+            graphic = icon("recordStop", "#ff89a1") if recording else icon("record", "#d6b9ff")
+            for control in (self.record_btn, self.bottom_buttons["record"]):
+                control.setProperty("sourceTip", tip)
+                control.setToolTip(self.ui(tip))
+                control.setAccessibleName(self.ui(tip))
+                control.setIcon(graphic)
 
     def toggle_chat(self):
         if not self.chat:
@@ -400,14 +402,13 @@ class Window(QWidget):
         area = QWidget()
         bar.addWidget(area, 1)
         self.navigation = QWidget()
-        self.navigation.setMaximumWidth(516)
         row(area).addWidget(self.navigation)
         self.show_sidebar_btn = button("showSidebar", "사이드바 열기", self.toggle_sidebar, color=ACCENT)
         self.show_sidebar_btn.setObjectName("showSidebar")
         self.show_sidebar_btn.setFixedSize(self.sidebar.width(), self.bottom.height())
         self.show_sidebar_btn.setIconSize(QSize(22, 22))
         bar.addWidget(self.show_sidebar_btn)
-        bottom = row(self.navigation, (8, 6, 8, 6), 0)
+        row(self.navigation, (8, 6, 8, 6), 0)
         self.bell_btn = button("bell", "알림 센터  ·  Ctrl+↓", self.notifications, True)
         self.control_center_btn = button("control_center", "제어 센터", self.control_center, True)
         self.home_btn = button("home", "홈  ·  휠 클릭 / Ctrl+H", self.home, True, "#d6b9ff")
@@ -416,12 +417,59 @@ class Window(QWidget):
         self.text_btn = button(
             "text", "문장 작성  ·  Ctrl+K\nEnter로 iPhone에 붙여넣습니다.", self.compose, True
         )
-        for b in (self.bell_btn, self.control_center_btn, self.home_btn, self.switch_btn, self.text_btn):
-            bottom.addWidget(b, 1, Qt.AlignmentFlag.AlignCenter)
+        self.bottom_buttons = {
+            "notifications": self.bell_btn,
+            "control_center": self.control_center_btn,
+            "home": self.home_btn,
+            "switcher": self.switch_btn,
+            "compose": self.text_btn,
+            "back": button("back", "뒤로 가기  ·  Alt+←", self.back, True),
+            "fullscreen": button("full", "전체 화면  ·  F11", self.full, True),
+            "rotate": button("rotate", "화면 회전  ·  Ctrl+R", self.rotate, True),
+            "capture": button("camera", "화면 캡처", self.capture_btn.click, True, "#d6b9ff"),
+            "record": button("record", "iPhone 화면 녹화 시작", self.record_btn.click, True, "#d6b9ff"),
+            "chat": button("sparkles", "AI 대화", self.ai_btn.click, True, "#d6b5ff"),
+        }
+        for control in self.bottom_buttons.values():
+            control.setParent(self.navigation)
+        saved = self.settings.value("bottomButtons")
+        order = tuple(saved.split(",")) if isinstance(saved, str) else ()
+        visible = [key for key in order if key != "hidden"]
+        if (
+            len(order) != len(DEFAULT_BOTTOM)
+            or len(visible) != len(set(visible))
+            or not all(key in self.bottom_buttons for key in visible)
+        ):
+            order = DEFAULT_BOTTOM
+        self._layout_bottom(order)
         self.content.addWidget(self.bottom, 1, 0)
         # Reserve the navigation row in the picker. Long setup instructions can borrow the space.
         self.navigation_space = QSpacerItem(0, 0)
         self.content.addItem(self.navigation_space, 1, 0)
+
+    def _layout_bottom(self, order):
+        self.bottom_order = order
+        layout = self.navigation.layout()
+        for control in self.bottom_buttons.values():
+            layout.removeWidget(control)
+            control.hide()
+        for key in order:
+            if key != "hidden":
+                control = self.bottom_buttons[key]
+                layout.addWidget(control, 1, Qt.AlignmentFlag.AlignCenter)
+                control.show()
+        self.navigation.setMaximumWidth(16 + 100 * layout.count())
+
+    def set_bottom_order(self, order):
+        self._layout_bottom(order)
+        self.update_controls()
+        if order == DEFAULT_BOTTOM:
+            self.settings.remove("bottomButtons")
+        else:
+            self.settings.setValue("bottomButtons", ",".join(order))
+        self.settings.sync()
+        if self.settings.status() == QSettings.Status.AccessError:
+            self.toast("하단 바 설정을 저장하지 못했습니다.")
 
     def eventFilter(self, obj, event):
         if obj is self.picker and event.type() == QEvent.Type.Resize and not self.message.isHidden():
@@ -548,10 +596,12 @@ class Window(QWidget):
         for b in self.phone_buttons:
             b.setVisible(live and not view_only)
             b.setEnabled(ready and not view_only)
-        height = 0 if view_only else self.bottom.height()
+        has_buttons = self.navigation.layout().count() > 0
+        height = self.bottom.height() if has_buttons and not view_only else 0
         self.navigation_space.changeSize(0, height, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Maximum)
         self.content.invalidate()
-        navigate = ready and not view_only
+        navigate = ready and not view_only and has_buttons
+        self.navigation.setEnabled(navigate)
         self.navigation.setVisible(navigate)
         self.show_sidebar_btn.setVisible(self.sidebar.isHidden())
         self.bottom.setVisible(navigate or self.sidebar.isHidden())
@@ -717,6 +767,11 @@ class Window(QWidget):
         caption = self.ui("이전 크기로" if large else "최대화")
         self.max_btn.setToolTip(caption)
         self.max_btn.setAccessibleName(caption)
+        full = self.bottom_buttons["fullscreen"]
+        full.setIcon(icon("exitfull" if self.isFullScreen() else "full"))
+        tip = self.ui("전체 화면 종료  ·  F11" if self.isFullScreen() else "전체 화면  ·  F11")
+        full.setToolTip(tip)
+        full.setAccessibleName(tip.split("  ")[0])
 
     def rotate(self):
         if not self.engine.running:

@@ -87,6 +87,40 @@ class MediaMenuTests(InputWindowTestCase):
         self.assertFalse(w.stop_btn.isVisible() or w.stop_divider.isVisible())
         self.assertIsNone(self.view.history)
 
+    def test_custom_bottom_buttons_share_sidebar_media_state(self):
+        w, e = self.window, self.engine
+        w.hide_sidebar_btn.click()
+        w.set_bottom_order(("back", "fullscreen", "rotate", "capture", "record"))
+        w.resize(322, 442)
+        self.app.processEvents()
+        self.assertEqual(w.width(), 322)
+        capture, record = w.bottom_buttons["capture"], w.bottom_buttons["record"]
+        self.assertTrue(w.sidebar.isHidden() and capture.isVisible() and record.isVisible())
+        self.controls.set_copy_screenshots(True)
+        self.assertIn("클립보드", capture.toolTip())
+        e.media_request.assert_not_called()
+        QTest.mouseClick(capture, LEFT)
+        e.media_request.assert_called_once_with(
+            self.gen, "png", True, media.folder_for("png"), Options(), clipboard=self.target
+        )
+        QTest.mouseClick(record, LEFT)
+        e.media_request.assert_called_with(self.gen, "record", True, media.folder_for("record"), Options())
+        e.media_changed.emit(self.gen, State(recording=True))
+        self.assertEqual(record.icon().cacheKey(), w.record_btn.icon().cacheKey())
+        w.set_language("en")
+        self.assertEqual(record.accessibleName(), "Stop and save recording")
+        self.assertIn("clipboard", capture.toolTip())
+        QTest.mouseClick(record, LEFT)
+        e.media_request.assert_called_with(self.gen, "record", False, None, Options())
+        e.media_request.reset_mock()
+        e.paused = True
+        e.video_changed.emit(self.gen, True)
+        self.assertFalse(capture.isVisible() or record.isEnabled())
+        capture.click()
+        record.click()
+        e.media_request.assert_not_called()
+        self.assertFalse(self.events)
+
     def test_sidebar_recording_follows_confirmed_state_and_menu(self):
         w, e = self.window, self.engine
         b = w.record_btn
