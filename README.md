@@ -7,9 +7,7 @@
 
 <h1 align="center">iPhoneDesk</h1>
 
-<p align="center">
-  <strong>Control your iPhone over Wi-Fi with your Windows PC's mouse and keyboard.</strong>
-</p>
+<p align="center">Wireless mouse and keyboard control for your iPhone, from a Windows PC</p>
 
 <p align="center">
   <a href="#get-started"><img src="docs/site/badges/windows.svg" alt="Windows 11 x64"></a>
@@ -18,17 +16,63 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.2/iPhoneDesk-2.0.2-Setup-x64.exe">Download v2.0.2 for Windows</a></strong>
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.2/iPhoneDesk-2.0.2-Setup-x64.exe">Download for Windows</a></strong>
+  &ensp;<a href="https://hanchanghun.github.io/iphonedesk/#demo">Demo video</a>
   &ensp;<a href="docs/README.ko.md">한국어</a>
 </p>
 
 ![The mouse pans a map on the iPhone over Wi-Fi. Typing 서울숲 on the PC finds Seoul Forest on both screens.](docs/wifi.gif)
 
-The map is a mockup. The [full demo](https://hanchanghun.github.io/iphonedesk/#demo) also shows switching apps.
+Map is a mockup
 
-## AI chat
+## Get started
 
-An AI model can see your iPhone's screen and control the phone through [Codex or Claude Code](docs/USAGE.md#ai-chat) on your PC. You decide whether it can only look or also control.
+Windows 11 x64 PC, iPhone on iOS 27 or later, USB data cable
+
+1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) and iPhoneDesk on the PC<br>
+   Publisher warning from Windows: [check the file first](docs/SECURITY.md#verify-the-first-download)
+2. Unlock the iPhone, plug it in and tap [**Trust**](https://support.apple.com/en-us/109054)
+3. On the iPhone, turn on **Settings → Privacy & Security → Developer Mode**, restart and confirm<br>
+   Weakens some security protections, so read [Apple's guide](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) first · [No switch?](docs/USAGE.md#developer-mode)
+4. In iPhoneDesk, select the iPhone and click **Use USB**
+
+About 154 MiB more downloaded during setup · New versions under [**⋯ → Updates**](docs/USAGE.md#windows-startup-and-updates)
+
+## Wi-Fi
+
+One-time pairing, no cable after that
+
+1. iPhone and PC on the same network (Ethernet is fine for the PC)
+2. With the cable still in, choose **⋯ → Stop sharing**, select the iPhone again and click **Set up Wi-Fi**
+3. When an IP address appears, click **Use Wi-Fi**, then unplug once you see the screen
+
+Lasting wireless access for the paired PC, so only on your own PC and a network you trust
+
+Other ways: [pair without a cable](docs/USAGE.md#pair-without-a-cable) · [find by IP address](docs/USAGE.md#find-a-paired-phone-by-ip-address)
+
+## Controls
+
+| Action | On the PC |
+| --- | --- |
+| Tap, drag | Left click, drag |
+| Scroll, zoom | Wheel, `Ctrl` + wheel |
+| Home | Click the wheel |
+| Back | Right click |
+| App switcher | `Ctrl + ↑` |
+| Notification Center | `Ctrl + ↓` |
+| Type | Click a text field on the iPhone, then use the PC keyboard |
+| Paste text or an image from the PC | `Ctrl + V` |
+| Bring copied text back to the PC | Turn on [auto-copy](docs/USAGE.md#clipboard) |
+| Screenshot, recording, volume, lock, stop sharing | Right sidebar |
+
+[All controls](docs/USAGE.md#mouse-and-keyboard)
+
+## Also works with AI
+
+- Ask in chat
+- Uses [Codex or Claude Code](docs/USAGE.md#ai-chat) on your PC
+- Screen only, or screen and control
+- Chat and the screens the AI requests go to the AI provider you pick
 
 <p align="center">
   <a href="https://hanchanghun.github.io/iphonedesk/#ai">
@@ -39,59 +83,21 @@ An AI model can see your iPhone's screen and control the phone through [Codex or
   </a>
 </p>
 
-## Get started
+From other tools on your PC: [local commands and MCP](docs/COMMANDS.md)
 
-You need a Windows 11 x64 PC, an iPhone on iOS 27 or later and a USB data cable.
+## Good to know
 
-1. Install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) on the PC, then run the iPhoneDesk installer. It downloads about 154 MiB more. Windows may warn about an unknown publisher, so [check the file first](docs/SECURITY.md).
-2. Unlock your iPhone, plug it in and [trust the computer](https://support.apple.com/en-us/109054).
-3. On the iPhone, turn on **Settings → Privacy & Security → Developer Mode**, restart and confirm. It weakens some security protections, so read [Apple's guide](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) first. [Don't see the switch?](docs/USAGE.md#developer-mode)
-4. Open iPhoneDesk, pick your iPhone and click **Use USB**.
+- Unlocking, passwords and payments on the iPhone itself
+- **View only** before connecting, to watch without control
+- Sharing ends when you minimize or close the window
+- To quit, right-click the tray icon and choose **Quit**
+- Clicks not working: `F5`. Some apps ignore PC input
+- Anything else: [troubleshooting](docs/USAGE.md#troubleshooting), then [report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose)
 
-Already have iPhoneDesk? Update it from [**⋯ → Updates**](docs/USAGE.md#windows-startup-and-updates).
+## Development and license
 
-## Wi-Fi
-
-Pair the phone once over USB and you won't need the cable next time.
-
-1. Put the iPhone and PC on the same network. The PC can use Ethernet.
-2. Leave the cable plugged in and choose **⋯ → Stop sharing**. Select your iPhone and click **Set up Wi-Fi**.
-3. When an IP address appears under the iPhone's name, click **Use Wi-Fi**. You can unplug the cable once the screen appears.
-
-Pairing gives this PC lasting wireless access to the phone, so only do it on your own PC and a network you trust. You can also [pair without a cable](docs/USAGE.md#pair-without-a-cable) or [find a phone by IP address](docs/USAGE.md#find-a-paired-phone-by-ip-address).
-
-## Controls
-
-| Action | On the PC |
-| --- | --- |
-| Tap, drag | Left click, drag |
-| Scroll, zoom | Wheel, `Ctrl` + wheel |
-| Home | Click the wheel |
-| App switcher | `Ctrl + ↑` |
-| Notification Center | `Ctrl + ↓` |
-| Back | Right click |
-| Paste text or an image from the PC | `Ctrl + V` |
-| Screenshot, recording, volume, lock, stop sharing | Right sidebar |
-
-To type, click a text field on the phone and use your PC keyboard. To bring copied text back to the PC, turn on [auto-copy](docs/USAGE.md#clipboard). The rest is in the [user guide](docs/USAGE.md#mouse-and-keyboard).
-
-## Local commands and MCP
-
-Codex and other tools on your PC can control the iPhone through [local commands or MCP](docs/COMMANDS.md) while you use the mouse and keyboard for something else.
-
-## Before you use it
-
-- Unlock the phone, enter passwords and make payments on the iPhone itself.
-- To watch without controlling the phone, check **View only** before connecting.
-- **Minimizing or closing the window ends sharing.** To exit the app, choose **⋯ → Quit**.
-- Some apps ignore input from the PC. If clicks stop working in several apps, press `F5`.
-
-If something goes wrong, try [troubleshooting](docs/USAGE.md#troubleshooting) first, then [report a bug](https://github.com/HanChangHun/iphonedesk/issues/new/choose).
-
-## Contribute
-
-You can run the tests without an iPhone. See the [contributing guide](docs/CONTRIBUTING.md) and the [development guide](docs/DEVELOPMENT.md). Issues and pull requests are welcome in English or Korean.
-
-## Source and license
-
-iPhoneDesk is licensed under [GPL-3.0-or-later](LICENSE). Dependencies keep their own licenses. Please [report security issues privately](docs/SECURITY.md).
+- [Contributing guide](docs/CONTRIBUTING.md) · [Development guide](docs/DEVELOPMENT.md)
+- Tests run without an iPhone
+- Issues and pull requests welcome in English or Korean
+- Security issues: [report privately](docs/SECURITY.md)
+- [GPL-3.0-or-later](LICENSE), dependencies under their own licenses
