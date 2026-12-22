@@ -66,12 +66,19 @@ header a:hover, .brand:hover { color: var(--purple); }
   color: var(--ink);
   white-space: nowrap;
 }
-.brand img { filter: drop-shadow(0 2px 4px #4d249217); }
+.mark { flex: none; }
+.brand .mark { filter: drop-shadow(0 2px 4px #4d249217); }
 nav { gap: clamp(1.5rem, 3.05vw, 3.05rem); }
 .tools { gap: 1.35rem; }
 .tools a { gap: .52rem; min-height: 40px; }
-.language { font-size: .92rem; }
+.language { font-size: .92rem; white-space: nowrap; }
 .language .icon { width: 18px; height: 18px; }
+.theme { display: grid; place-items: center; width: 40px; height: 40px; margin-inline: -.6rem; color: #3a384e; }
+.theme:hover { color: var(--purple); }
+.theme .icon { width: 20px; height: 20px; }
+.theme .sun { display: none; }
+/* Keep its place until the script shows it. */
+.theme[hidden] { display: grid !important; visibility: hidden; }
 .github { padding: 0 .95rem; border: 1px solid var(--border); border-radius: .72rem; }
 .github .icon { width: 21px; height: 21px; }
 .github:hover { border-color: #bfacf0; }
@@ -223,7 +230,7 @@ h1 span {
   border-radius: 4px;
   background: #723ce3;
 }
-.fallback { font-weight: 600; }
+.fallback { font-weight: 600; line-height: 42px; }
 .mobile-controls { display: none; }
 
 /* AI chat, setup and help. */
@@ -360,7 +367,7 @@ details .links { display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; margin-top: 
 footer { border-top: 1px solid var(--line); }
 footer .wrap { min-height: 105px; gap: 2rem; flex-wrap: wrap; padding-block: 1.7rem; font-size: .92rem; }
 footer .brand { font-size: 1.06rem; gap: .38rem; }
-footer .brand img { width: 29px; }
+footer .mark { width: 29px; height: 29px; }
 footer .brand + a { margin-right: auto; }
 footer a { color: var(--copy); gap: .32rem; }
 .up { transform: rotate(180deg); }
@@ -423,7 +430,7 @@ footer a { color: var(--copy); gap: .32rem; }
   .header-row { height: 65px; }
   .header-row nav { display: none; }
   .header-row .brand { font-size: 1.15rem; gap: .35rem; }
-  .header-row .brand img { width: 32px; }
+  .header-row .mark { width: 32px; height: 32px; }
   .github { border: 0; padding: 0; }
   .github .icon { width: 23px; height: 23px; }
   .tools { gap: 1.24rem; }
@@ -490,6 +497,7 @@ footer a { color: var(--copy); gap: .32rem; }
   h3, .steps h3 { font-size: 1.07rem; }
 }
 @media (max-width: 355px) {
+  .header-row { gap: .25rem; }
   .actions { gap: .5rem; }
   .actions .button { padding-inline: .48rem; }
 }
@@ -501,5 +509,6 @@ footer a { color: var(--copy); gap: .32rem; }
 @media (forced-colors: active) {
   .example[aria-current] { outline: 2px solid Highlight; }
   h1 span { -webkit-text-fill-color: currentColor; }
+  .mark { --mark: CanvasText; }
   .chapters button[aria-current] { text-decoration: underline; }
 }

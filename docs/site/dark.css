@@ -1,0 +1,66 @@
+/* Dark theme, loaded after style.css. theme.js changes the condition of this one rule, so keep everything inside it. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f2effb;
+    --copy: #c0b9d4;
+    --muted: #b1a8c9;
+    --purple: #b59aff;
+    --dark: #d6c8ff;
+    --line: #292339;
+    --border: #3b3353;
+    --tint: #181424;
+    --mark: #e9e7f9;
+    --cursor: #ad92ff;
+    color-scheme: dark;
+    background: #110e1a;
+  }
+  :focus-visible { outline-color: #b08fff; }
+  .skip { background: #241d38; }
+  header { border-color: var(--line); }
+  header a, .theme { color: #d5cfe5; }
+  .brand .mark { filter: none; }
+  .github:hover { border-color: #7a62bd; }
+  .theme .moon { display: none; }
+  .theme .sun { display: block; }
+
+  .hero {
+    background:
+      radial-gradient(ellipse 40% 72% at 76% 55%, #5b34ad59, transparent 100%),
+      radial-gradient(ellipse 49% 91% at 90% 90%, #3a2370a6, transparent 100%),
+      linear-gradient(115deg, #110e1a 21%, #151021 56%, #1b142c);
+  }
+  .hero::after, .picker::before { background-image: radial-gradient(#b99cff2e 1px, transparent 1.25px); }
+  h1 span { background-image: linear-gradient(110deg, #a785ff 5%, #c08bff 60%, #dd8df5); }
+  .primary { box-shadow: 0 7px 20px -6px #7b3df080, inset 0 1px #ffffff33; }
+  .primary:hover { background: #7d4cf0; box-shadow: 0 9px 22px -6px #7b3df0a6; }
+  .actions .text-link { color: #d8cff0; }
+  .scene { filter: drop-shadow(0 0 1px #a58ae080) drop-shadow(0 25px 21px #0000008c); }
+  .connection span { color: #bda2ff; background: #241c3a; box-shadow: 0 2px 11px #0006; }
+  .demo small { color: var(--muted); }
+  .play-toggle { background: #231c36; border-color: #43395f; box-shadow: none; }
+  .play-toggle:hover { background: #2e2547; border-color: #7a62bd; }
+  .chapters button { color: #bab1d0; }
+  .chapters button[aria-current], .chapters button:hover { color: #d6c8ff; }
+  .chapters button[aria-current]::after { background: #a17cff; }
+
+  .steps li:not(:last-child)::after { border-color: #362c52; }
+  .steps li::before { background: #2a2143; }
+  .steps li:last-child::before { background: #7341e6; }
+  .steps li > p, .picker p { color: var(--copy); }
+  b { color: #e8e3f5; }
+  .picker { background: linear-gradient(155deg, #1d1730, #2f2354 55%, #1c162e); }
+  .picker img { box-shadow: 0 0 0 1px #4a3f6b, 0 18px 37px -12px #000000b3; }
+
+  #ai-timer .example-icon { color: #ffb067; background: #3a2615; }
+  #ai-notes .example-icon { color: #f0cc62; background: #342b12; }
+  #ai-battery .example-icon { color: #67d9a0; background: #13332a; }
+  .example[aria-current], .example:hover { border-color: #7a62bd; }
+  .example[aria-current] { border-color: var(--purple); }
+  .ai-screen { box-shadow: 0 0 0 1px #3d3458, 0 16px 50px -18px #000000b3; }
+
+  summary { color: var(--ink); }
+
+  @media (max-width: 775px) {
+    .hero { background: radial-gradient(ellipse 95% 53% at 55% 85%, #45298a99, transparent), linear-gradient(#110e1a 10%, #1a142a); }
+  }
+}

@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>iPhoneDesk | Control your iPhone from Windows</title>
   <meta name="description" content="Control your iPhone from Windows with your mouse and keyboard. Wi-Fi and USB, plus chat with Codex and Claude Code.">
-  <meta name="theme-color" content="#faf9ff">
+  <meta name="theme-color" content="#faf9ff" data-theme="light" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#110e1a" data-theme="dark" media="(prefers-color-scheme: dark)">
   <meta name="referrer" content="no-referrer">
   <meta property="og:type" content="website">
   <meta property="og:title" content="iPhoneDesk | Control your iPhone from Windows">
@@ -23,13 +24,15 @@
   <link rel="icon" type="image/svg+xml" href="site/mark.svg">
   <link rel="preload" href="site/wanted-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site/style.css">
+  <link rel="stylesheet" href="site/dark.css">
+  <script src="site/theme.js"></script>
   <script src="site/site.js" defer></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap header-row">
-      <a class="brand" href="#top"><img src="site/mark.png" width="38" height="38" alt="">iPhoneDesk</a>
+      <a class="brand" href="#top"><svg aria-hidden="true" class="mark" width="38" height="38" viewBox="0 0 100 100"><use href="site/symbols.svg#mark"></use></svg>iPhoneDesk</a>
       <nav aria-label="Main navigation">
         <a href="#setup">Wi-Fi setup</a>
         <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#mouse-and-keyboard">Controls</a>
@@ -37,6 +40,7 @@
         <a href="#faq">Help</a>
       </nav>
       <div class="tools">
+        <button type="button" class="theme" aria-label="Dark mode" title="Dark mode" aria-pressed="false" hidden><svg aria-hidden="true" class="icon moon" viewBox="0 0 24 24"><use href="site/symbols.svg#moon"></use></svg><svg aria-hidden="true" class="icon sun" viewBox="0 0 24 24"><use href="site/symbols.svg#sun"></use></svg></button>
         <a class="language" href="ko/" lang="ko" hreflang="ko"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#globe"></use></svg>한국어</a>
         <a class="github" href="https://github.com/HanChangHun/iphonedesk" aria-label="GitHub"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#github"></use></svg><span>GitHub</span></a>
       </div>
@@ -218,7 +222,7 @@
 
   <footer id="contribute">
     <div class="wrap">
-      <a class="brand" href="#top"><img src="site/mark.png" width="38" height="38" alt="">iPhoneDesk</a>
+      <a class="brand" href="#top"><svg aria-hidden="true" class="mark" width="38" height="38" viewBox="0 0 100 100"><use href="site/symbols.svg#mark"></use></svg>iPhoneDesk</a>
       <a href="https://github.com/HanChangHun/iphonedesk/blob/main/LICENSE">GPL-3.0-or-later</a>
       <a href="https://github.com/HanChangHun/iphonedesk/releases/tag/v2.1.0">Releases</a>
       <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/SECURITY.md">Security</a>
