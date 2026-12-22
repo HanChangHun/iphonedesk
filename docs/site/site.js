@@ -4,10 +4,18 @@
 const language = document.querySelector(".language");
 function syncSection() {
   const id = location.hash.slice(1);
-  language.hash = document.getElementById(id) ? id : "";
+  const section = document.getElementById(id);
+  language.hash = section ? id : "";
+  if (section instanceof HTMLDetailsElement) section.open = true;
 }
 window.addEventListener("hashchange", syncSection);
 syncSection();
+for (const item of document.querySelectorAll("details[id]")) {
+  item.addEventListener("toggle", () => {
+    if (item.open) language.hash = item.id;
+    else if (language.hash === "#" + item.id) language.hash = item.closest("section").id;
+  });
+}
 
 function initDemo() {
   const demo = document.querySelector(".demo");
@@ -26,7 +34,8 @@ function initDemo() {
   let requestedTime = null;
 
   function updateButton() {
-    toggle.textContent = video.paused ? toggle.dataset.play : toggle.dataset.pause;
+    toggle.classList.toggle("playing", !video.paused);
+    toggle.setAttribute("aria-label", video.paused ? toggle.dataset.play : toggle.dataset.pause);
   }
 
   function updateChapter() {
@@ -124,7 +133,8 @@ function initChatExamples() {
   let current = links[0];
 
   function updateButton() {
-    toggle.textContent = video.paused ? toggle.dataset.play : toggle.dataset.pause;
+    toggle.classList.toggle("playing", !video.paused);
+    toggle.setAttribute("aria-label", video.paused ? toggle.dataset.play : toggle.dataset.pause);
   }
 
   function showStill() {
