@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>iPhoneDesk | Control your iPhone from Windows</title>
-  <meta name="description" content="Control your iPhone over Wi-Fi from Windows with your mouse and keyboard. Ask Codex or Claude Code to start a timer or summarize a note in iPhoneDesk.">
-  <meta name="theme-color" content="#faf9ff">
+  <meta name="description" content="Control your iPhone from a Windows PC with your mouse and keyboard, over Wi-Fi or USB. You can also ask Codex or Claude Code to do things on the iPhone, like start a timer.">
+  <meta name="theme-color" content="#ffffff">
   <meta name="referrer" content="no-referrer">
   <meta property="og:type" content="website">
   <meta property="og:title" content="iPhoneDesk | Control your iPhone from Windows">
-  <meta property="og:description" content="Control your iPhone over Wi-Fi from Windows with your mouse and keyboard. Ask Codex or Claude Code to start a timer or summarize a note in iPhoneDesk.">
+  <meta property="og:description" content="Control your iPhone from a Windows PC with your mouse and keyboard, over Wi-Fi or USB. You can also ask Codex or Claude Code to do things on the iPhone, like start a timer.">
   <meta property="og:image" content="https://hanchanghun.github.io/iphonedesk/overview.png">
-  <meta property="og:image:alt" content="The Windows app on the left switches apps, searches for Seoul Forest and moves the map on the iPhone on the right.">
+  <meta property="og:image:alt" content="iPhoneDesk on the left and an iPhone on the right, both showing the app switcher with a note called Seoul walk.">
   <meta property="og:url" content="https://hanchanghun.github.io/iphonedesk/">
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
@@ -28,224 +28,121 @@
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
   <header>
-    <div class="wrap header-row">
-      <a class="brand" href="#top"><img src="site/mark.png" width="38" height="38" alt="">iPhoneDesk</a>
-      <nav aria-label="Main navigation">
-        <a class="ai-nav" href="#ai"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#sparkles"></use></svg>AI chat</a>
-        <a href="#setup">Wi-Fi setup</a>
-        <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#mouse-and-keyboard">Controls</a>
-        <a href="#faq">FAQ</a>
-        <a href="#contribute">Contribute</a>
-      </nav>
-      <div class="tools">
-        <a class="language" href="ko/" lang="ko" hreflang="ko"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#globe"></use></svg>한국어</a>
-        <a class="github" href="https://github.com/HanChangHun/iphonedesk" aria-label="GitHub"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#github"></use></svg><span>GitHub</span></a>
-      </div>
-    </div>
+    <a class="brand" href="#top"><img src="site/mark.png" width="32" height="32" alt="">iPhoneDesk</a>
+    <nav aria-label="Main navigation">
+      <a href="#ai">AI chat</a>
+      <a href="#setup">Setup</a>
+      <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md">User guide</a>
+      <a href="https://github.com/HanChangHun/iphonedesk">GitHub</a>
+      <a class="language" href="ko/" lang="ko" hreflang="ko">한국어</a>
+    </nav>
   </header>
   <main id="main">
-    <section class="hero" aria-labelledby="headline">
-      <div class="wrap hero-inner">
-        <div class="intro">
-          <a class="version" href="https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.1">
-            <strong>v2.0.1</strong> Stable release <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#chevron"></use></svg>
-          </a>
-          <h1 id="headline">Your iPhone,<br>on <span>Windows.</span></h1>
-          <p class="lead">Control your iPhone <strong>over Wi-Fi</strong> with your PC mouse and keyboard. Pair over USB or on the same trusted network.</p>
-          <div class="actions">
-            <a class="button primary" href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Setup-x64.exe"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#windows"></use></svg>Download for Windows</a>
-            <a class="text-link" href="#setup">Wi-Fi setup<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#down"></use></svg></a>
-          </div>
-          <p class="requirements">Windows 11 x64 · iOS 27+ · Developer Mode required</p>
-          <a class="text-link mobile-ai" href="#ai"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#sparkles"></use></svg>See AI chat examples</a>
+    <div class="intro">
+      <h1>Control your iPhone from Windows</h1>
+      <p class="lead">iPhoneDesk shows your iPhone’s screen in a window on your PC, and you control it with your mouse and keyboard. Set it up once over USB, and after that you can connect over <span class="nowrap">Wi-Fi</span>.</p>
+      <p class="get">
+        <a class="button" href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Setup-x64.exe">Download for Windows</a>
+        <span><a href="https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.1">Version 2.0.1</a>. There’s also a <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Portable-x64.zip">portable ZIP</a>.</span>
+      </p>
+      <p class="note">You need Windows 11 (x64) and an iPhone on iOS 27 or later with <a href="#setup">Developer Mode</a> turned on.</p>
+    </div>
+
+    <figure id="demo" class="demo" aria-label="Demo">
+      <!-- Match the two device outlines in the 928 × 660 synthetic demo frames. -->
+      <svg class="masks" width="0" height="0" aria-hidden="true">
+        <defs>
+          <clipPath id="devices" clipPathUnits="objectBoundingBox">
+            <rect x="0.06250000" y="0.03636364" width="0.39008621" height="0.92727273" rx="0.01293103" ry="0.01818182"/>
+            <rect x="0.64547414" y="0.06818182" width="0.29525862" height="0.86363636" rx="0.04956897" ry="0.06969697"/>
+          </clipPath>
+        </defs>
+      </svg>
+      <img class="poster" src="overview.png" width="928" height="660" fetchpriority="high" alt="iPhoneDesk on the left and an iPhone on the right, both showing the app switcher with a note called Seoul walk.">
+      <video width="928" height="660" muted loop playsinline preload="none" disablepictureinpicture hidden
+             poster="overview.png" data-src="site/controls.mp4" aria-label="In the iPhoneDesk window on the left, someone switches apps, searches for Seoul Forest and moves the map. The iPhone on the right shows the same screen."></video>
+      <figcaption>
+        <div class="playback" hidden>
+          <button type="button" class="play-toggle" data-play="Play" data-pause="Pause">Play</button>
+          <button type="button" data-time="0.44">Switch apps</button>
+          <button type="button" data-time="4.68">Type</button>
+          <button type="button" data-time="7.65">Move the map</button>
         </div>
-        <figure id="demo" class="demo" aria-label="Illustrated demo">
-          <!-- Match the two device outlines in the 928 × 660 synthetic demo frames. -->
-          <svg class="masks" width="0" height="0" aria-hidden="true">
-            <defs>
-              <clipPath id="devices" clipPathUnits="objectBoundingBox">
-                <rect x="0.06250000" y="0.03636364" width="0.39008621" height="0.92727273" rx="0.01293103" ry="0.01818182"/>
-                <rect x="0.64547414" y="0.06818182" width="0.29525862" height="0.86363636" rx="0.04956897" ry="0.06969697"/>
-              </clipPath>
-            </defs>
-          </svg>
-          <div class="scene">
-            <img class="poster" src="overview.png" width="928" height="660" fetchpriority="high" alt="The Windows app on the left switches apps, searches for Seoul Forest and moves the map on the iPhone on the right.">
-            <video width="928" height="660" muted loop playsinline preload="none" disablepictureinpicture hidden
-                   poster="overview.png" data-src="site/controls.mp4" aria-label="The Windows app on the left switches apps, searches for Seoul Forest and moves the map on the iPhone on the right."></video>
-            <div class="connection" aria-hidden="true"><span><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#wifi"></use></svg></span></div>
-          </div>
-          <figcaption>
-            <div class="playback" hidden>
-              <button type="button" class="play-toggle" aria-label="Play demo" data-play="Play demo" data-pause="Pause demo">
-                <svg aria-hidden="true" class="icon play" viewBox="0 0 24 24"><use href="site/symbols.svg#play"></use></svg><svg aria-hidden="true" class="icon pause" viewBox="0 0 24 24"><use href="site/symbols.svg#pause"></use></svg>
-              </button>
-              <div class="chapters">
-                <button type="button" data-time="0.44">Switch apps</button>
-                <button type="button" data-time="4.68">Type</button>
-                <button type="button" data-time="7.65">Move map</button>
-              </div>
-            </div>
-            <a class="fallback" href="demo.gif">Watch the GIF <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#arrow"></use></svg></a>
-            <small>Illustrated demo</small>
-            <a class="mobile-controls" href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#mouse-and-keyboard">Mouse and keyboard controls</a>
-          </figcaption>
-        </figure>
-      </div>
+        <a class="fallback" href="demo.gif">Watch the GIF</a>
+        <span class="note">The phone screens are mockups.</span>
+      </figcaption>
+    </figure>
+
+    <section class="controls" aria-labelledby="controls-heading">
+      <h2 id="controls-heading">Controls</h2>
+      <table>
+        <tr><th scope="row">Tap, drag</th><td>Left click, drag</td></tr>
+        <tr><th scope="row">Scroll, zoom</th><td>Wheel, <kbd>Ctrl</kbd> + wheel</td></tr>
+        <tr><th scope="row">Home</th><td>Click the wheel</td></tr>
+        <tr><th scope="row">Back</th><td>Right click</td></tr>
+        <tr><th scope="row">App switcher</th><td><kbd>Ctrl + ↑</kbd></td></tr>
+        <tr><th scope="row">Notification Center</th><td><kbd>Ctrl + ↓</kbd></td></tr>
+        <tr><th scope="row">Type</th><td>Click a text field and type</td></tr>
+        <tr><th scope="row">Paste from the PC</th><td><kbd>Ctrl + V</kbd></td></tr>
+      </table>
+      <p>The buttons on the right side of the window take screenshots, record the screen, change the volume, lock the iPhone, stop sharing and open the AI chat. Other shortcuts are in the <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#mouse-and-keyboard">user guide</a>.</p>
     </section>
 
-    <section class="wrap section ai" id="ai" aria-labelledby="ai-heading">
-      <div class="ai-intro">
-        <h2 id="ai-heading">Control your iPhone <span>in chat</span></h2>
-        <p class="network">Click the sparkles in the sidebar and choose Codex or Claude&nbsp;Code on your PC. Pick a prompt to watch an example.</p>
-      </div>
-      <div class="examples" role="group" aria-label="Play a chat example">
-          <a class="example" id="ai-timer" href="site/ai/timer.en.mp4" data-poster="site/ai/timer.en.png"
-             data-result="Codex starts the countdown and confirms it will ring at 9:51 AM." aria-controls="ai-view" aria-current="true">
-            <svg aria-hidden="true" class="icon example-icon" viewBox="0 0 24 24"><use href="site/symbols.svg#timer"></use></svg>
-            <span>Start a 10-minute timer in Clock.<small>Codex · Screen and control</small></span>
-            <svg aria-hidden="true" class="icon example-play" viewBox="0 0 24 24"><use href="site/symbols.svg#play"></use></svg>
-          </a>
-          <a class="example" id="ai-notes" href="site/ai/notes.en.mp4" data-poster="site/ai/notes.en.png"
-             data-result="Claude Code lists the Friday launch and two tasks in chat, leaving the note untouched." aria-controls="ai-view">
-            <svg aria-hidden="true" class="icon example-icon" viewBox="0 0 24 24"><use href="site/symbols.svg#notes"></use></svg>
-            <span>Summarize the open meeting note as decisions and next steps.<small>Claude Code · Screen only</small></span>
-            <svg aria-hidden="true" class="icon example-play" viewBox="0 0 24 24"><use href="site/symbols.svg#play"></use></svg>
-          </a>
-          <a class="example" id="ai-battery" href="site/ai/battery.en.mp4" data-poster="site/ai/battery.en.png"
-             data-result="Codex opens Battery in Settings and finds that Maps accounted for 32% of usage." aria-controls="ai-view">
-            <svg aria-hidden="true" class="icon example-icon" viewBox="0 0 24 24"><use href="site/symbols.svg#battery"></use></svg>
-            <span>In Settings, find the app that used the most battery today.<small>Codex · Screen and control</small></span>
-            <svg aria-hidden="true" class="icon example-play" viewBox="0 0 24 24"><use href="site/symbols.svg#play"></use></svg>
-          </a>
+    <section class="chat" id="ai" aria-labelledby="ai-heading">
+      <h2 id="ai-heading">AI chat</h2>
+      <p>Ask Codex or Claude Code to do something on the iPhone, and it taps and types there while you watch. It has no access until you allow it, and you choose whether it can only see the screen or also control the iPhone. Access ends after five minutes without a tap or keystroke from the AI. Your messages and any screens it asks for are sent to whichever of the two you’re using.</p>
+      <div class="examples" role="group" aria-label="Chat examples">
+        <a class="example" id="ai-timer" href="site/ai/timer.en.mp4" data-poster="site/ai/timer.en.png"
+           data-result="Codex replies that the timer will ring at 9:51 AM." aria-controls="ai-view" aria-current="true"><span>Start a 10-minute timer in Clock.<small>Codex</small></span></a>
+        <a class="example" id="ai-notes" href="site/ai/notes.en.mp4" data-poster="site/ai/notes.en.png"
+           data-result="Claude Code replies that the launch is on Friday at 10 AM and lists two next steps." aria-controls="ai-view"><span>Summarize the open meeting note as decisions and next steps.<small>Claude Code, screen only</small></span></a>
+        <a class="example" id="ai-battery" href="site/ai/battery.en.mp4" data-poster="site/ai/battery.en.png"
+           data-result="Codex replies that Maps used the most battery, 32%." aria-controls="ai-view"><span>In Settings, find the app that used the most battery today.<small>Codex</small></span></a>
       </div>
       <figure id="ai-view">
-        <div class="ai-screen">
-          <img src="site/ai/timer.en.png" width="1384" height="1320" alt="A running timer beside a Codex conversation in iPhoneDesk." loading="lazy">
-          <video muted playsinline preload="none" width="1384" height="1320" aria-describedby="ai-result" hidden></video>
-        </div>
+        <img src="site/ai/timer.en.png" width="1384" height="1320" alt="A running timer beside a Codex conversation in iPhoneDesk." loading="lazy">
+        <video muted playsinline preload="none" width="1384" height="1320" aria-describedby="ai-result" hidden></video>
         <figcaption>
-          <button type="button" class="play-toggle" hidden data-play="Play example" data-pause="Pause example">
-            <svg aria-hidden="true" class="icon play" viewBox="0 0 24 24"><use href="site/symbols.svg#play"></use></svg><svg aria-hidden="true" class="icon pause" viewBox="0 0 24 24"><use href="site/symbols.svg#pause"></use></svg>
-          </button>
-          <p aria-live="polite" id="ai-result">Codex starts the countdown and confirms it will ring at 9:51 AM.</p>
-          <a class="ai-full" href="site/ai/timer.en.mp4" aria-label="Open the full-size video"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#launch"></use></svg></a>
+          <button type="button" class="play-toggle" hidden data-play="Play" data-pause="Pause">Play</button>
+          <a class="ai-full" href="site/ai/timer.en.mp4">Full-size video</a>
+          <span class="note">The phone screens and replies are mockups.</span>
+          <span class="unseen" aria-live="polite" id="ai-result">Codex replies that the timer will ring at 9:51 AM.</span>
         </figcaption>
       </figure>
+      <p>To use the chat, install Codex CLI or Claude Code on the PC and sign in. Then click the sparkles button on the right side of the window. Other tools can control the iPhone through <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/COMMANDS.md">local commands or MCP</a> once you approve them in the app.</p>
     </section>
 
-    <section class="wrap setup section" id="setup" aria-labelledby="setup-heading">
-      <div class="steps" id="wifi">
-        <h2 id="setup-heading">Connect over <span>Wi-Fi</span></h2>
-        <p class="network">Your iPhone and PC need to be on the same trusted network. The PC can use Ethernet.</p>
-        <ol role="list">
-          <li>
-            <h3>Connect your iPhone by USB</h3>
-            <p>Install <a href="https://apps.microsoft.com/detail/9np83lwlpz9k">Apple Devices</a> and <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Setup-x64.exe">iPhoneDesk</a> on Windows. Connect your unlocked iPhone with a USB data cable. Tap <b>Trust</b> only for your own PC.</p>
-            <p>Already have Developer Mode on? Try <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#pair-without-a-cable">pairing without a cable</a>.</p>
-            <details id="first-setup">
-              <summary>Turn on Developer Mode<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-              <p>Developer Mode reduces some security protections. Read <a href="https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device">Apple’s guide</a> first.</p>
-              <p>On your iPhone, open <b>Settings → Privacy &amp; Security → Developer Mode</b>. Turn it on, restart and confirm. If it’s missing, check the <a href="https://support.apple.com/en-us/109054">trust prompt</a>.</p>
-            </details>
-          </li>
-          <li>
-            <h3>Set up Wi-Fi on this PC</h3>
-            <p>In iPhoneDesk, click <b>Find USB</b>, select your phone and click <b>Use USB</b>. Once the screen appears, choose <b>⋯ → Stop sharing</b>. Keep the cable connected.</p>
-            <p>Select your phone again, click <b>Set up Wi-Fi</b> and confirm. This PC stays paired after you unplug.</p>
-          </li>
-          <li>
-            <h3>Switch to Wi-Fi</h3>
-            <p>When the IP address appears, click <b>Use Wi-Fi</b>. Unplug the cable once you see your iPhone screen on the PC.</p>
-          </li>
-        </ol>
-      </div>
-      <figure class="picker">
-        <img src="devices.en.png" width="812" height="908" loading="lazy" alt="The selected iPhone shows its IP address above the purple Use Wi-Fi button.">
-        <figcaption>
-          <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#wifi"></use></svg>
-          <div>
-            <h3>Next time, skip the cable</h3>
-            <p>Unlock your iPhone, select it in iPhoneDesk and click <b>Use Wi-Fi</b>.</p>
-            <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#wi-fi">Manage Wi-Fi access<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#arrow"></use></svg></a>
-          </div>
-        </figcaption>
-      </figure>
+    <section class="setup" id="setup" aria-labelledby="setup-heading">
+      <h2 id="setup-heading">Setup</h2>
+      <img src="devices.en.png" width="812" height="908" loading="lazy" alt="The device list in iPhoneDesk. The selected iPhone shows its IP address, with Use USB and Use Wi-Fi below.">
+      <ol>
+        <li>Install the <a href="https://apps.microsoft.com/detail/9np83lwlpz9k">Apple Devices</a> app on the PC, then <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Setup-x64.exe">iPhoneDesk</a>. The iPhoneDesk installer downloads about 154&nbsp;MiB more. It isn’t code-signed, so Windows may warn about an unknown publisher. <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/SECURITY.md">Check the file</a> before you run it.</li>
+        <li>Unlock the iPhone and connect it to the PC with a USB data cable. When the iPhone asks whether to trust the computer, tap <b>Trust</b>.</li>
+        <li>On the iPhone, turn on <b>Settings →</b> <b>Privacy &amp; Security →</b> <b>Developer Mode</b>. iPhoneDesk can’t work without it, but it weakens some security protections, so read <a href="https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device">Apple’s guide</a> first. The iPhone restarts and asks you to confirm. If you don’t see the switch, check the <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#developer-mode">user guide</a>.</li>
+        <li>Open iPhoneDesk, select the iPhone and click <b>Use USB</b>. If the iPhone isn’t listed, press <kbd>F5</kbd>. Once its screen appears, you can start using it.</li>
+        <li>To use Wi-Fi, put the iPhone and the PC on the same network. The PC can use Ethernet. Leave the USB cable in and choose <b>⋯ → Stop sharing</b> at the top of the window. Then select the iPhone again, click <b>Set up Wi-Fi</b> and confirm with <b>Pair</b>.</li>
+        <li>When an IP address appears under the iPhone’s name, click <b>Use Wi-Fi</b>. You can unplug the cable once the screen appears.</li>
+      </ol>
+      <p>From then on, unlock the iPhone, select it and click <b>Use Wi-Fi</b>. The PC can keep connecting until you <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#remove-a-phone">unpair it on the iPhone</a>, so only set up Wi-Fi on your own PC and on a network you trust.</p>
+      <p>If no IP address appears, unlock the iPhone and press <kbd>F5</kbd>, or <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#find-a-paired-phone-by-ip-address">enter the address yourself</a>. Guest networks and some company networks block the connection, so use USB there.</p>
     </section>
 
-    <section class="faq" id="faq" aria-labelledby="faq-heading">
-      <div class="wrap section">
-        <div class="faq-intro">
-          <p class="eyebrow">Help</p>
-          <h2 id="faq-heading">Common questions</h2>
-          <a class="text-link" href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#troubleshooting">Troubleshooting guide<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#arrow"></use></svg></a>
-        </div>
-        <div class="questions">
-          <details id="wifi-help">
-            <summary>What if my paired iPhone won’t connect over Wi-Fi?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Unlock your iPhone, check that both devices are on the same network and refresh the list. If your phone still has no address, try <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#find-a-paired-phone-by-ip-address">finding it by IP address</a>.</p>
-          </details>
-          <details id="developer-mode">
-            <summary>Do I need Developer Mode?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Yes, even if you only want to watch. To watch without sending input, select your iPhone and check <b>View only</b> before connecting. If the Developer Mode switch is missing, follow the <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#developer-mode">Developer Mode instructions</a>.</p>
-          </details>
-          <details id="lock">
-            <summary>Can I control a locked iPhone?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Unlock it on the phone itself. If the Lock Screen is still visible after authentication, press <b>Ctrl + H</b> on your PC. iPhoneDesk dismisses it once the phone confirms it is unlocked. Stop sharing before entering passwords or making payments directly on your iPhone.</p>
-          </details>
-          <details id="sidebar">
-            <summary>How do I take a screenshot or adjust the volume?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>The right sidebar fills in when sharing starts. Click the camera to save a full-resolution PNG in a subfolder of Pictures. Click or hold the <b>+</b> or <b>−</b> speaker button to adjust volume. Click the padlock below them to lock your iPhone. <b>View only</b> hides the volume and lock buttons.</p>
-            <p>Click <b>Hide sidebar</b> at the bottom of the sidebar. To bring it back, click <b>Show sidebar</b> at the right end of the bottom bar. The app remembers your choice.</p>
-          </details>
-          <details id="stop">
-            <summary>How do I stop sharing?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Click the monitor with an <b>×</b> in the right sidebar or choose <b>⋯ → Stop sharing</b>. Minimizing or closing the window also ends sharing. If the app cannot confirm that sharing ended, check <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#device-hub">Device Hub</a> on your iPhone.</p>
-            <p>Closing the window leaves the app in the Windows system tray. Click its tray icon or launch iPhoneDesk again to return to the device picker. To exit, choose <b>Quit</b> from the app or tray menu.</p>
-          </details>
-          <details id="clipboard">
-            <summary>How do typing and the clipboard work?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Click a field on the phone and type in English or Korean using your Windows keyboard. Pause briefly to send the text. This uses the iPhone clipboard temporarily. To bring new copies from your phone to Windows, enable <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#clipboard">Auto-copy from iPhone</a> for that device.</p>
-          </details>
-          <details id="ai-access">
-            <summary>What carries over when I switch chats?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>New chats use your last <b>Effort</b> and <b>Fast</b> choices for that provider and model. Existing chats keep their own settings.</p>
-            <p>iPhone access is off by default. If you grant access, it stays on across chats with the same provider while you share your screen. Access ends when you switch providers, close the chat panel or stop sharing. It also expires after five minutes of inactivity. You can turn it off at any time.</p>
-          </details>
-          <details id="mcp">
-            <summary>Can I use local Codex while I work on my PC?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>Yes. Turn on <b>⋯ → Input settings → Allow local commands · MCP</b> and match the six-digit codes in your tool and the app. Leave iPhoneDesk open while working in another app. Minimizing or closing the window revokes access. Any images you request go to the tool. <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/COMMANDS.md">Set up local commands and MCP</a></p>
-          </details>
-          <details id="updates">
-            <summary>How do installation and updates work?<svg aria-hidden="true" class="icon more" viewBox="0 0 24 24"><use href="site/symbols.svg#plus"></use></svg></summary>
-            <p>First setup downloads about 154 MiB of dependencies. The installer has no Windows code signature, so you may see an unknown publisher warning. <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/SECURITY.md">Verify your download</a></p>
-            <p>The installed app checks about every six hours while running, including in the system tray. Open <b>⋯ → Updates</b> to check now or turn off automatic checks. When a new version appears, choose <b>Install &amp; restart</b> to download and verify the installer. The app reopens after installation. Enable <b>Start with Windows</b> to open the picker at sign-in.</p>
-            <p>To run without installing, extract the <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v2.0.1/iPhoneDesk-2.0.1-Portable-x64.zip">portable ZIP</a> into a new folder. To update manually, choose <b>⋯ → Updates → Check now</b>. If an update is available, select <b>View on GitHub</b>, download the latest ZIP and extract it into a fresh folder.</p>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <section class="community" id="contribute" aria-labelledby="community-heading">
-      <div class="wrap section">
-        <div>
-          <h2 id="community-heading">Build with us.</h2>
-          <p>You can run the tests and contribute without an iPhone. English and Korean are both welcome.</p>
-        </div>
-        <a class="button primary" href="https://github.com/HanChangHun/iphonedesk"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#github"></use></svg>Visit GitHub<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="site/symbols.svg#launch"></use></svg></a>
-      </div>
+    <section id="faq" aria-labelledby="faq-heading">
+      <h2 id="faq-heading">Before you use it</h2>
+      <ul>
+        <li>You have to unlock the iPhone on the phone itself. For passwords and payments, stop sharing and use the phone.</li>
+        <li>To watch without controlling the iPhone, check <b>View only</b> before you connect.</li>
+        <li>Minimizing or closing the window stops sharing the screen. After you close it, the app stays in the system tray. To quit, right-click the tray icon and choose <b>Quit</b>.</li>
+        <li>Text you type on the PC passes briefly through the iPhone clipboard.</li>
+        <li>If iPhoneDesk can’t confirm that sharing ended, check Device Hub on the iPhone. The PC may be <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#device-hub">listed as a Mac</a> there.</li>
+        <li>Some apps ignore input from the PC. If clicks stop working in several apps, press <kbd>F5</kbd>.</li>
+      </ul>
+      <p>If you can’t connect or control the iPhone, see <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/USAGE.md#troubleshooting">troubleshooting</a>.</p>
     </section>
   </main>
 
-  <footer>
-    <div class="wrap">
-      <a class="brand" href="#top"><img src="site/mark.png" width="38" height="38" alt="">iPhoneDesk</a>
-      <a href="https://github.com/HanChangHun/iphonedesk/blob/main/LICENSE">GPL-3.0-or-later</a>
-      <a href="https://github.com/HanChangHun/iphonedesk/releases">Releases</a>
-      <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/SECURITY.md">Security</a>
-      <a href="https://github.com/HanChangHun/iphonedesk">GitHub</a>
-      <a href="#top">Back to top<svg aria-hidden="true" class="icon up" viewBox="0 0 24 24"><use href="site/symbols.svg#down"></use></svg></a>
-    </div>
+  <footer id="contribute">
+    <p>The source is on <a href="https://github.com/HanChangHun/iphonedesk">GitHub</a> under <a href="https://github.com/HanChangHun/iphonedesk/blob/main/LICENSE">GPL-3.0-or-later</a>. <a href="https://github.com/HanChangHun/iphonedesk/issues">Bug reports</a> and pull requests are welcome in English or Korean. Please report security problems <a href="https://github.com/HanChangHun/iphonedesk/blob/main/docs/SECURITY.md">privately</a>.</p>
   </footer>
 </body>
 </html>
