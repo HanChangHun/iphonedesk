@@ -2,7 +2,7 @@
 setlocal
 pushd "%~dp0" || exit /b 1
 if not exist "node_modules\wrangler\bin\wrangler.js" (
-    echo Run npm ci in tools\activity first.
+    echo Run npm ci --ignore-scripts in tools\activity first.
     goto failed
 )
 node admin.mjs dashboard
