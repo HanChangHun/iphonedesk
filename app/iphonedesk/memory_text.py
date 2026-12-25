@@ -121,7 +121,7 @@ def manual_topic(note: str) -> str:
     return match[0] if match else ""
 
 
-def extract(text: str) -> tuple[str, str, int] | None:
+def extract(text: str) -> tuple[str, str, bool] | None:
     """Accept only short declarations from the latest user message, never an entire exchange."""
     try:
         note = clean_note(text)
@@ -137,7 +137,7 @@ def extract(text: str) -> tuple[str, str, int] | None:
         # Keep the change in circumstances, not any app-specific request that followed it.
         if move["extra"]:
             note = move["event"] + "했어요."
-        return "housing", note, 30
+        return "housing", note, True
     topics = _topics(statement)
     ad_choice = "notifications" in topics and re.search(
         r"광고.{0,16}(?:끄고|차단|꺼두).{0,30}(?:싶|유지|받고|남기)", statement
@@ -148,8 +148,8 @@ def extract(text: str) -> tuple[str, str, int] | None:
     if not topics and not words:
         return None
     topic = topics[0] if topics else "detail:" + " ".join(sorted(words))
-    days = 30 if re.search(r"당분간|이번 (?:주|달)|현재|temporarily|this (?:week|month)", statement) else 0
-    return topic, note, days
+    temporary = bool(re.search(r"당분간|이번 (?:주|달)|현재|temporarily|this (?:week|month)", statement))
+    return topic, note, temporary
 
 
 def relevance(question: str, note: str) -> float:

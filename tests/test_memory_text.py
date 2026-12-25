@@ -62,22 +62,22 @@ class MemoryTextTests(unittest.TestCase):
         }.items():
             for message in examples:
                 with self.subTest(message=message):
-                    self.assertEqual(extract(message), (topic, message, 0))
+                    self.assertEqual(extract(message), (topic, message, False))
         self.assertEqual(manual_topic("다크 모드"), "appearance")
         self.assertEqual(extract("I like tea")[0], extract("I dislike tea")[0])
         self.assertNotEqual(extract("I like tea")[0], extract("I like coffee")[0])
 
     def test_explicit_notes_and_temporary_changes(self):
-        self.assertEqual(extract("기억해 줘: 나는 고양이를 좋아해.")[1:], ("나는 고양이를 좋아해.", 0))
-        self.assertEqual(extract("보통 지하철을 이용해")[2], 0)
+        self.assertEqual(extract("기억해 줘: 나는 고양이를 좋아해.")[1:], ("나는 고양이를 좋아해.", False))
+        self.assertFalse(extract("보통 지하철을 이용해")[2])
         self.assertEqual(extract("나는 차를 좋아해, 기억해 줘")[1], "나는 차를 좋아해")
         self.assertEqual(extract("Remember that I like cats.")[1], "I like cats.")
-        self.assertEqual(extract("나 집 구했어"), ("housing", "나 집 구했어", 30))
+        self.assertEqual(extract("나 집 구했어"), ("housing", "나 집 구했어", True))
         self.assertEqual(
-            extract("나 집 구해서, 다방에서 더 이상 알림 안 받고 싶어."), ("housing", "집 구했어요.", 30)
+            extract("나 집 구해서, 다방에서 더 이상 알림 안 받고 싶어."), ("housing", "집 구했어요.", True)
         )
-        self.assertEqual(extract("I just moved.")[2], 30)
-        self.assertEqual(extract("기억해 줘: 이번 주는 출장 중이야")[2], 30)
+        self.assertTrue(extract("I just moved.")[2])
+        self.assertTrue(extract("기억해 줘: 이번 주는 출장 중이야")[2])
 
     def test_selection_uses_topics_and_content_words_without_matching_generic_chat_language(self):
         for question, note in (

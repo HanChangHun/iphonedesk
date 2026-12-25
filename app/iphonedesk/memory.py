@@ -189,8 +189,8 @@ class Memory:
         try:
             candidate = extract(user_text)
             if candidate:
-                topic, text, days = candidate
-                return self._write(provider, clean_note(text), days == 30, auto_topic=topic)
+                topic, text, temporary = candidate
+                return self._write(provider, clean_note(text), temporary, auto_topic=topic)
         except ValueError:
             pass  # Never interrupt a message because it cannot be saved as a note.
         return None

@@ -112,7 +112,7 @@ class MemoryTests(unittest.TestCase):
         manual = self.store.add("codex", "Manual note")
         with (
             patch.object(memory, "_AUTO_LIMIT", 2),
-            patch.object(memory, "extract", side_effect=lambda text: (text, text, 0)),
+            patch.object(memory, "extract", side_effect=lambda text: (text, text, False)),
         ):
             other = self.store.remember("claude", "Original")
             self.store.remember("codex", "Oldest")
