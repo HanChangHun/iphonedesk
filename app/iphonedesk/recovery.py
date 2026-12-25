@@ -99,28 +99,25 @@ class VideoRecovery:
 
     async def restart(self):
         m, stream = self.mirror, self.mirror.s
-        for attempt in range(3):
-            while self.engine.current(self.gen):
-                try:
-                    await asyncio.wait_for(self.check_owner(), 3)
-                    m.ensure_session()
-                    m.need_refresh = True
-                    await asyncio.wait_for(stream._ensure_fresh_stream(force=True), 8)
-                    m.ensure_session()
-                    await asyncio.wait_for(stream._stream_ready.wait(), 6)
-                    m.ensure_session()
-                    stream._device_silent = False
-                    return
-                except Exception as exc:
-                    if is_media_in_use_error(exc):
-                        await self.wait_for_media()
-                        continue
-                    if isinstance(exc, (*TRANSPORT_ERRORS, OSError)):
-                        if isinstance(exc, TimeoutError) and attempt < 2:
-                            await asyncio.sleep(1)
-                            break
-                        raise LinkLost(DISCONNECTED) from exc
-                    raise
-            else:
+        timeouts = 0
+        while self.engine.current(self.gen):
+            try:
+                await asyncio.wait_for(self.check_owner(), 3)
+                m.ensure_session()
+                m.need_refresh = True
+                await asyncio.wait_for(stream._ensure_fresh_stream(force=True), 8)
+                m.ensure_session()
+                await asyncio.wait_for(stream._stream_ready.wait(), 6)
+                m.ensure_session()
+                stream._device_silent = False
                 return
-        raise LinkLost(DISCONNECTED)
+            except Exception as exc:
+                if is_media_in_use_error(exc):
+                    await self.wait_for_media()
+                elif isinstance(exc, TimeoutError) and timeouts < 2:
+                    timeouts += 1
+                    await asyncio.sleep(1)
+                elif isinstance(exc, (*TRANSPORT_ERRORS, OSError)):
+                    raise LinkLost(DISCONNECTED) from exc
+                else:
+                    raise

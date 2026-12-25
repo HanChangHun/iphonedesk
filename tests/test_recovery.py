@@ -533,6 +533,13 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
         m.s._stream_ready.wait.assert_awaited_once()
         self.assertEqual(self.e.generation, self.gen)
 
+    async def test_third_timeout_reports_a_lost_connection(self):
+        self.restore.check_owner = AsyncMock(side_effect=TimeoutError)
+        with patch.object(recovery.asyncio, "sleep", AsyncMock()) as pause, self.assertRaises(LinkLost):
+            await self.restore.restart()
+        self.assertEqual(self.restore.check_owner.await_count, 3)
+        self.assertEqual(pause.await_count, 2)
+
     async def test_lost_tunnel_and_competing_media_session_are_distinct(self):
         for disconnected in (True, False):
             ctx, service = service_context()
