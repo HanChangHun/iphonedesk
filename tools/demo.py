@@ -662,6 +662,7 @@ class Demo:
         self.engine.send = lambda *args: None
         with patch.object(desk, "QSettings") as cfg:
             cfg.return_value.contains.return_value = False
+            cfg.return_value.value.return_value = None
             self.w = desk.Window(self.engine)
         w = self.w
         w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
