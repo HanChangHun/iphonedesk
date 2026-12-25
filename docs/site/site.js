@@ -58,7 +58,12 @@ function initDemo() {
   function refresh() {
     if (failed) return;
     if (enabled && visible && !document.hidden) {
-      if (!video.hasAttribute("src")) video.src = video.dataset.src;
+      if (!video.hasAttribute("src")) {
+        // Chrome announces an empty video as "Can't play media", so the picture stays until the first play.
+        video.src = video.dataset.src;
+        poster.hidden = true;
+        video.hidden = false;
+      }
       seek();
       video.play().catch(error => {
         // A scroll, a manual pause or a hidden tab can interrupt playback.
@@ -102,8 +107,6 @@ function initDemo() {
     }
   });
   document.addEventListener("visibilitychange", refresh);
-  poster.hidden = true;
-  video.hidden = false;
   controls.hidden = false;
   gif.hidden = true;
   updateChapter();
