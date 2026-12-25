@@ -70,7 +70,7 @@ First install Codex CLI or Claude Code on your PC and sign in with `codex login`
 2. Connect your iPhone, click **iPhone access off** below the message box and choose **Allow screen only** or **Allow screen and control**.
 3. Send a task, such as "Use Calculator to add 2 and 3."
 
-The AI may tap things without asking first, so choose **Allow screen only** when that's enough. **Fast** may cost extra.
+The AI may tap things without asking first, and text on the iPhone screen can trick it into doing something you didn't ask for. Choose **Allow screen only** when that's enough. **Fast** may cost extra.
 
 iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without reading or controlling the screen. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
 
