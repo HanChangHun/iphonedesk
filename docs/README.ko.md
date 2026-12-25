@@ -30,7 +30,7 @@
 Windows 11 x64 PC, iOS 27 이상 iPhone, USB 데이터 케이블 필요
 
 1. PC에 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR), iPhoneDesk 설치<br>
-   Windows 게시자 경고가 나타나면 [실행 전 파일 확인](SECURITY.md#한국어)
+   Windows 게시자 경고가 나타나면 [실행 전 파일 확인](SECURITY.md#설치-파일-확인하기)
 2. iPhone 잠금 해제 후 케이블 연결, [**신뢰**](https://support.apple.com/ko-kr/109054) 선택
 3. iPhone **설정 → 개인정보 보호 및 보안 → 개발자 모드** 켜기, 재시동 후 승인<br>
    켜면 일부 보안 기능 약화, [Apple 안내](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) 먼저 확인 · [메뉴가 없을 때](USAGE.ko.md#개발자-모드)
