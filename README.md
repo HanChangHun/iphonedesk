@@ -60,7 +60,7 @@ Other ways: [pair without a cable](docs/USAGE.md#pair-without-a-cable) · [find 
 | Notification Center | `Ctrl + ↓` |
 | Type | Click a text field on the iPhone, then use the PC keyboard |
 | Paste text or an image from the PC | `Ctrl + V` |
-| Bring copied text back to the PC | Turn on [auto-copy](docs/USAGE.md#clipboard) |
+| Bring copied text and images back to the PC | Turn on [auto-copy](docs/USAGE.md#clipboard) |
 | Screenshot, recording, volume, lock, stop sharing | Right sidebar |
 
 [All controls](docs/USAGE.md#mouse-and-keyboard)
