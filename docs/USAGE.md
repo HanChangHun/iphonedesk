@@ -149,7 +149,7 @@ To see recent sessions on the iPhone, open the same screen as for [unpairing](#r
 
 ## Windows startup and updates
 
-To open the app when you sign in, turn on **⋯ → Settings → Start with Windows**.
+To open the installed app when you sign in, turn on **⋯ → Settings → Start with Windows**. The portable app doesn't have this setting.
 
 The installed app looks for a new version about every six hours. When there is one, click **Install & restart**. In v1.2.0 and earlier, choose **⋯ → Updates → Check now**, wait until the update is ready and quit the app to install it.
 
@@ -162,6 +162,8 @@ For the portable app, download the new ZIP, [verify it](SECURITY.md#verify-the-f
 3. Delete `%LOCALAPPDATA%\Programs\iPhoneDesk` and the Start menu shortcut. If you've used the app since 1.x, the folder may be called `iPhone Desk`.
 4. To remove your settings too, delete `%LOCALAPPDATA%\iPhoneDesk`. **This also deletes your AI chats and any captures saved there.**
 5. The Wi-Fi pairing keys and Apple's developer image are in `%USERPROFILE%\.pymobiledevice3`. Delete that folder too unless another tool uses pymobiledevice3.
+
+For the portable app, choose **⋯ → Quit** and delete the extracted folder instead of steps 2 and 3.
 
 If you registered iPhoneDesk in Codex, run `codex mcp remove iphonedesk` too.
 
