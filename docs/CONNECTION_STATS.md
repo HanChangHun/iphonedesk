@@ -63,7 +63,7 @@ Invoke-Item -LiteralPath $chart
 
 ## Diagnostic codes
 
-These codes appear in **⋯ → Settings → Connection settings → Connection report**. `Last` is the most recent result and `Last error` is the last connection that failed. The app never sends this report anywhere.
+These codes appear in **⋯ → Settings → Connection settings → Connection report**. `Last` is the most recent result, written as action / step / result, for example `wifi / tunnel / timeout`. `Last error` is the last connection that failed and appears only when it differs from `Last`. The app never sends this report anywhere.
 
 | Code | What to check |
 | --- | --- |
@@ -75,6 +75,12 @@ These codes appear in **⋯ → Settings → Connection settings → Connection 
 | `not_registered` / `pairing_unavailable` | Check that the phone is registered for Wi-Fi and still paired. |
 | `network_unavailable` / `offline` | Check the PC's network and unlock the iPhone. |
 | `developer_mode_off` / `ios_unsupported` | Check Developer Mode and the iOS version. |
+| `not_added` | Select the iPhone and click **Add iPhone to this PC**. |
+| `media_busy` | The iPhone's camera or microphone is in use. Stop using it and connect again. |
+| `link_lost` / `no_frame` | The connection dropped or no picture arrived. Unlock the iPhone, check the cable or network and connect again. |
+| `ios_version_unknown` / `not_ready` | Reconnect the iPhone and follow the message in the app. |
+| `cancelled` / `error` | You cancelled the connection, or it failed for another reason. Include the line in your report. |
+| `find` / `check` / `tunnel` / `developer_image` / `register` / `add` | Steps before sharing starts: finding and checking the phone, opening the connection, preparing Apple's developer image, registering for Wi-Fi and adding the phone. |
 | `open_stream` / `first_frame` | The app was starting screen sharing or waiting for the first picture. The result is at the end of the line. |
 
 Paste only the lines you need into a public issue. Don't attach [diagnostic ZIPs](USAGE.md#recording-and-diagnostics) or settings files.

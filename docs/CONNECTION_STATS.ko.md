@@ -63,7 +63,7 @@ Invoke-Item -LiteralPath $chart
 
 ## 진단 코드
 
-**⋯ → 설정 → 연결 설정 → 연결 진단 요약**에 나오는 코드입니다. `Last`는 직전 결과, `Last error`는 마지막으로 실패한 연결입니다. 앱은 이 내용을 어디에도 보내지 않습니다.
+**⋯ → 설정 → 연결 설정 → 연결 진단 요약**에 나오는 코드입니다. `Last`는 직전 결과이며 `wifi / tunnel / timeout`처럼 동작 / 단계 / 결과 순서로 적힙니다. `Last error`는 마지막으로 실패한 연결이고, `Last`와 다를 때만 나옵니다. 앱은 이 내용을 어디에도 보내지 않습니다.
 
 | 표시 | 확인할 사항 |
 | --- | --- |
@@ -75,6 +75,12 @@ Invoke-Item -LiteralPath $chart
 | `not_registered` / `pairing_unavailable` | Wi-Fi로 등록했는지, 페어링이 남아 있는지 확인하세요. |
 | `network_unavailable` / `offline` | PC의 네트워크를 확인하고 iPhone의 잠금을 풀어 보세요. |
 | `developer_mode_off` / `ios_unsupported` | 개발자 모드와 iOS 버전을 확인하세요. |
+| `not_added` | iPhone을 고르고 **이 PC에 iPhone 추가**를 누르세요. |
+| `media_busy` | iPhone의 카메라나 마이크가 사용 중입니다. 사용이 끝나면 다시 연결하세요. |
+| `link_lost` / `no_frame` | 연결이 끊겼거나 화면이 오지 않았습니다. iPhone의 잠금을 풀고 케이블이나 네트워크를 확인한 뒤 다시 연결하세요. |
+| `ios_version_unknown` / `not_ready` | iPhone을 다시 연결하고 앱에 나오는 안내를 따르세요. |
+| `cancelled` / `error` | 연결을 취소했거나 다른 이유로 실패했습니다. 제보할 때 이 줄을 함께 적어 주세요. |
+| `find` / `check` / `tunnel` / `developer_image` / `register` / `add` | 공유를 시작하기 전 단계입니다. 차례로 기기 찾기, 기기 확인, 연결, Apple 개발자 이미지 준비, Wi-Fi 등록, 기기 추가입니다. |
 | `open_stream` / `first_frame` | 화면 공유를 시작하거나 첫 화면을 기다리던 단계입니다. 줄 끝에 결과가 있습니다. |
 
 공개 이슈에는 필요한 줄만 붙여넣으세요. [진단 ZIP](USAGE.ko.md#녹화와-진단)과 설정 파일은 첨부하지 마세요.
