@@ -99,37 +99,18 @@ if not worker.ready_before_tunnel or "pmd_pytcp" not in sys.modules:
             "활성 미디어 세션 ",
             "개가 있습니다. iPhone에서 연결 기록을 확인하세요.",
         }
-        for file in (
-            "iphonedesk/connection.py",
-            "iphonedesk/device/clipboard.py",
-            "iphonedesk/device/link.py",
-            "iphonedesk/device/pairing.py",
-            "iphonedesk/device/probe.py",
-            "iphonedesk/device/profile.py",
-            "iphonedesk/media/__init__.py",
-            "iphonedesk/device/wireless.py",
-            "iphonedesk/engine.py",
-            "iphonedesk/inputs.py",
-            "iphonedesk/media/audio.py",
-            "iphonedesk/media/capture.py",
-            "iphonedesk/media/session.py",
-            "iphonedesk/recovery.py",
-            "iphonedesk/updates.py",
-            "iphonedesk/video.py",
-            "iphonedesk/ui/chat.py",
-            "iphonedesk/ui/chat_settings.py",
-            "iphonedesk/ui/diagnostics.py",
-            "iphonedesk/ui/keyboard.py",
-            "iphonedesk/ui/media.py",
-            "iphonedesk/ui/picker.py",
-            "iphonedesk/ui/preferences.py",
-            "iphonedesk/ui/screen.py",
-            "iphonedesk/ui/startup.py",
-            "iphonedesk/ui/widgets.py",
-            "iphonedesk/ui/window.py",
-            "probe.py",
-        ):
-            tree = ast.parse((ROOT / file).read_text(encoding="utf-8"))
+        # Korean in these files is matched in chat text, part of an AI prompt or the catalog itself.
+        internal = {
+            "iphonedesk/memory_text.py",
+            "iphonedesk/chat.py",
+            "iphonedesk/commands/chat.py",
+            "iphonedesk/ui/language.py",
+        }
+        for path in sorted(ROOT.rglob("*.py")):
+            file = path.relative_to(ROOT).as_posix()
+            if file in internal:
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
                     continue
