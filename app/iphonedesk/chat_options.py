@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 PROVIDERS = {"codex": "Codex", "claude": "Claude Code"}
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/+\[\]-]{0,119}")
+# Reasons that may no longer apply once a session asks for fast mode.
+_FAST_AFTER_OPT_IN = ("sdk_opt_in_required", "preference", "model_not_allowed")
 
 
 @dataclass(frozen=True)
@@ -35,59 +37,54 @@ class Model:
         return speed and (not options.effort or options.effort in self.efforts)
 
 
+def _codex_entry(entry):
+    if entry.get("hidden") or "image" not in (entry.get("inputModalities", ["image"]) or []):
+        return None
+    key = entry.get("model")
+    speeds = entry.get("additionalSpeedTiers")
+    fast = (isinstance(speeds, list) and "fast" in speeds) or any(
+        isinstance(tier, dict) and tier.get("id") == "priority" for tier in entry.get("serviceTiers") or []
+    )
+    efforts = [
+        item.get("reasoningEffort")
+        for item in entry.get("supportedReasoningEfforts") or []
+        if isinstance(item, dict)
+    ]
+    return key, entry.get("displayName") or key, efforts, fast, False
+
+
+def _claude_entry(entry, labels, state, disabled):
+    key = "" if entry.get("value") == "default" else entry.get("value")
+    resolved = entry.get("resolvedModel")
+    if resolved is not None and not isinstance(resolved, str):
+        return None
+    name = labels.get(resolved) or resolved or entry.get("displayName") or key
+    efforts = entry.get("supportedEffortLevels") if entry.get("supportsEffort") is not False else []
+    # Model support and permission in this CLI session are independent.
+    supported = entry.get("supportsFastMode") is True
+    fast = supported and state in ("on", "off") and not disabled
+    check_fast = supported and state == "off" and disabled in _FAST_AFTER_OPT_IN
+    return key, name, efforts, fast, check_fast
+
+
 def catalog(provider, entries, *, fast_state=None, fast_disabled=None):
     """Index by CLI identifier. The empty key denotes the configured default."""
-    result = {}
     entries = [item for item in entries if isinstance(item, dict)]
-    # Claude's default entry just says "Default (recommended)". Use the display
-    # name of the model it resolves to, keeping the default's own capabilities.
-    labels = {
-        item["resolvedModel"]: item["displayName"]
-        for item in entries
-        if item.get("value") != "default"
-        and isinstance(item.get("resolvedModel"), str)
-        and isinstance(item.get("displayName"), str)
-    }
-    for entry in entries:
-        check_fast = False
-        if provider == "claude":
-            key = entry.get("value")
-            if key == "default":
-                key = ""
-            resolved = entry.get("resolvedModel")
-            if resolved is not None and not isinstance(resolved, str):
-                continue
-            name = labels.get(resolved) or resolved or entry.get("displayName") or key
-            # Model support and permission in this CLI session are independent.
-            supported = entry.get("supportsFastMode") is True
-            fast = supported and fast_state in ("on", "off") and not fast_disabled
-            check_fast = (
-                supported
-                and fast_state == "off"
-                and fast_disabled
-                in (
-                    "sdk_opt_in_required",
-                    "preference",
-                    "model_not_allowed",
-                )
-            )
-            efforts = entry.get("supportedEffortLevels") if entry.get("supportsEffort") is not False else []
-        else:
-            if entry.get("hidden") or "image" not in (entry.get("inputModalities", ["image"]) or []):
-                continue
-            key = entry.get("model")
-            name = entry.get("displayName") or key
-            fast = any(
-                isinstance(tier, dict) and tier.get("id") == "priority"
-                for tier in entry.get("serviceTiers") or []
-            )
-            speeds = entry.get("additionalSpeedTiers")
-            fast = fast or (isinstance(speeds, list) and "fast" in speeds)
-            efforts = [
-                item.get("reasoningEffort")
-                for item in entry.get("supportedReasoningEfforts") or []
-                if isinstance(item, dict)
-            ]
+    if provider == "claude":
+        # Claude's default entry just says "Default (recommended)". Use the display
+        # name of the model it resolves to, keeping the default's own capabilities.
+        labels = {
+            item["resolvedModel"]: item["displayName"]
+            for item in entries
+            if item.get("value") != "default"
+            and isinstance(item.get("resolvedModel"), str)
+            and isinstance(item.get("displayName"), str)
+        }
+        found = [_claude_entry(item, labels, fast_state, fast_disabled) for item in entries]
+    else:
+        found = [_codex_entry(item) for item in entries]
+    result = {}
+    for key, name, efforts, fast, check_fast in filter(None, found):
         if not isinstance(key, str) or (key and not _IDENTIFIER.fullmatch(key)) or not isinstance(name, str):
             continue
         if not isinstance(efforts, list):
