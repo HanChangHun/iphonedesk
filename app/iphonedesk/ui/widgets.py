@@ -48,6 +48,13 @@ def row(parent, margins=(0, 0, 0, 0), gap=4):
     return r
 
 
+def column(parent, margins=(0, 0, 0, 0), gap=0):
+    c = QVBoxLayout(parent)
+    c.setContentsMargins(*margins)
+    c.setSpacing(gap)
+    return c
+
+
 class TitleBar(QWidget):
     """A single compact caption row. Windows handles dragging and snapping."""
 
@@ -96,8 +103,25 @@ def sheet_header(dialog, title, ui):
     header.addWidget(close)
     return bar
 
-class DeskDialog(QDialog):
+
+class Sheet(QDialog):
     """Use the app palette even when Windows' default dialog background is light."""
+
+    def __init__(self, parent, title):
+        super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        hidden = Qt.WidgetAttribute.WA_DontShowOnScreen
+        self.setAttribute(hidden, parent.window().testAttribute(hidden))
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        sheet = QWidget()
+        sheet.setObjectName("sheet")
+        column(self).addWidget(sheet)
+        self.stack = column(sheet, (1, 1, 1, 1))
+        self.header = sheet_header(self, title, parent.ui)
+        self.stack.addWidget(self.header)
+
+
+class DeskDialog(Sheet):
+    """A short question or notice. The Enter key never chooses its action."""
 
     def __init__(
         self,
@@ -116,31 +140,26 @@ class DeskDialog(QDialog):
         program=None,
         extra=None,
     ):
-        super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        hidden = Qt.WidgetAttribute.WA_DontShowOnScreen
-        self.setAttribute(hidden, parent.window().testAttribute(hidden))
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         ui = parent.ui
         title = ui(title)
+        super().__init__(parent, title)
         self.setWindowTitle(title)
         screen = parent.screen().availableGeometry()
         self.setFixedWidth(min(422, max(280, screen.width() - 20)))
-        outside = QVBoxLayout(self)
-        outside.setContentsMargins(0, 0, 0, 0)
-        sheet = QWidget()
-        sheet.setObjectName("sheet")
-        outside.addWidget(sheet)
-        stack = QVBoxLayout(sheet)
-        stack.setContentsMargins(1, 1, 1, 1)
-        stack.setSpacing(0)
-        stack.addWidget(sheet_header(self, title, ui))
-        area = self._body(sheet, ui, paragraphs, device, shortcuts, address, saved, program, extra)
-        stack.addWidget(area)
+        area = self._body(ui, paragraphs, device, shortcuts, address, saved, program, extra)
+        self.stack.addWidget(area)
         if details:
             self._add_details(area, ui, details)
-        stack.addLayout(self._footer(ui, accept, decline, address, saved, destructive))
+        self.stack.addLayout(self._footer(ui, accept, decline, address, saved, destructive))
         self._fit_body(area, screen)
         self.adjustSize()
+
+    def ask(self):
+        """Show once and return whether the user chose the action."""
+        try:
+            return self.exec() == QDialog.DialogCode.Accepted
+        finally:
+            self.deleteLater()
 
     @staticmethod
     def _paragraph(text):
@@ -151,16 +170,14 @@ class DeskDialog(QDialog):
         label.setObjectName("description")
         return label
 
-    def _body(self, sheet, ui, paragraphs, device, shortcuts, address, saved, program, extra):
-        area = QScrollArea(sheet)
+    def _body(self, ui, paragraphs, device, shortcuts, address, saved, program, extra):
+        area = QScrollArea(self)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         area.setObjectName("sheetScroll")
         contents = QWidget()
         contents.setObjectName("sheetBody")
         contents.setFixedWidth(self.width() - 12)
-        body = QVBoxLayout(contents)
-        body.setContentsMargins(19, 16, 9, 10)
-        body.setSpacing(11)
+        body = column(contents, (19, 16, 9, 10), 11)
         if device:
             name = QLabel()
             name.setObjectName("phoneName")
@@ -308,9 +325,7 @@ class SetupSteps(QWidget):
         super().__init__()
         self.setObjectName("intro")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        first = QVBoxLayout(self)
-        first.setContentsMargins(14, 14, 14, 14)
-        first.setSpacing(12)
+        first = column(self, (14, 14, 14, 14), 12)
         self.steps = []
         for n in range(1, 4):
             step_row = QHBoxLayout()

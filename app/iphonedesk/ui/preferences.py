@@ -6,18 +6,16 @@ from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
-    QDialog,
     QLabel,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QTabWidget,
-    QVBoxLayout,
     QWidget,
 )
 
 from iphonedesk.ui.style import icon
-from iphonedesk.ui.widgets import ChoiceBox, row, sheet_header
+from iphonedesk.ui.widgets import ChoiceBox, Sheet, column, row
 
 DEFAULT_BOTTOM = ("notifications", "control_center", "home", "switcher", "compose")
 
@@ -53,9 +51,7 @@ class BottomBarEditor(QWidget):
         super().__init__()
         self.win = win
         ui = win.ui
-        body = QVBoxLayout(self)
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(12)
+        body = column(self, gap=12)
         preview = QWidget()
         preview.setObjectName("barPreview")
         preview.setFixedHeight(58)
@@ -68,9 +64,7 @@ class BottomBarEditor(QWidget):
         card = QWidget()
         card.setObjectName("group")
         body.addWidget(card)
-        rows = QVBoxLayout(card)
-        rows.setContentsMargins(12, 10, 10, 10)
-        rows.setSpacing(8)
+        rows = column(card, (12, 10, 10, 10), 8)
         self.choices = []
         titles = {"record": ui("화면 녹화"), "fullscreen": ui("전체 화면")}
         for i in range(len(DEFAULT_BOTTOM)):
@@ -172,29 +166,16 @@ class Switch(QCheckBox):
         painter.end()
 
 
-class Preferences(QDialog):
+class Preferences(Sheet):
     def __init__(self, win):
-        super().__init__(win, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        super().__init__(win, win.ui("설정"))
         self.win = win
-        hidden = Qt.WidgetAttribute.WA_DontShowOnScreen
-        self.setAttribute(hidden, win.testAttribute(hidden))
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
-        outside = QVBoxLayout(self)
-        outside.setContentsMargins(0, 0, 0, 0)
-        sheet = QWidget()
-        sheet.setObjectName("sheet")
-        outside.addWidget(sheet)
-        stack = QVBoxLayout(sheet)
-        stack.setContentsMargins(1, 1, 1, 1)
-        stack.setSpacing(0)
-        self.header = sheet_header(self, win.ui("설정"), win.ui)
-        stack.addWidget(self.header)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setExpanding(True)
         self.tabs.tabBar().setDrawBase(False)
-        stack.addWidget(self.tabs)
+        self.stack.addWidget(self.tabs)
         QShortcut(QKeySequence("F1"), self, win.guide)
         self.model = None
         self.snapshot = None
@@ -264,9 +245,7 @@ class Preferences(QDialog):
         body = QWidget()
         body.setObjectName("sheetBody")
         area.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(16, 15, 16, 15)
-        layout.setSpacing(8)
+        layout = column(body, (16, 15, 16, 15), 8)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.tabs.addTab(area, title)
         return layout
@@ -278,9 +257,7 @@ class Preferences(QDialog):
             layout.addWidget(heading)
         card = QWidget()
         card.setObjectName("group")
-        rows = QVBoxLayout(card)
-        rows.setContentsMargins(5, 5, 5, 5)
-        rows.setSpacing(1)
+        rows = column(card, (5, 5, 5, 5), 1)
         layout.addWidget(card)
         for path in paths:
             label = QLabel()

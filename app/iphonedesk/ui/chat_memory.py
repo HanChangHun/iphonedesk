@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QStackedWidget,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -25,7 +24,7 @@ from iphonedesk.chat_options import PROVIDERS
 from iphonedesk.memory_text import MAX_TEXT
 from iphonedesk.ui.chat_settings import Dropdown
 from iphonedesk.ui.style import ACCENT, SUBTLE, icon
-from iphonedesk.ui.widgets import DeskDialog, TitleBar, button, row
+from iphonedesk.ui.widgets import DeskDialog, TitleBar, button, column, row
 
 STYLE = """
 QWidget#memorySheet {background:#1b1724;border:1px solid #514361;border-radius:16px;}
@@ -72,13 +71,6 @@ def _label(text, name="", *, wrap=False):
 def _wrappable(text):
     # QLabel wraps on word boundaries. Split long tokens only for display.
     return re.sub(r"(\S{12})(?=\S)", r"\1" + "\u200b", text)
-
-
-def _column(widget, gap=0, margin=0):
-    body = QVBoxLayout(widget)
-    body.setContentsMargins(margin, margin, margin, margin)
-    body.setSpacing(gap)
-    return body
 
 
 def _line():
@@ -154,9 +146,8 @@ class MemoryDialog(QDialog):
 
         sheet = QWidget()
         sheet.setObjectName("memorySheet")
-        _column(self).addWidget(sheet)
-        body = _column(sheet, 12)
-        body.setContentsMargins(20, 10, 20, 16)
+        column(self).addWidget(sheet)
+        body = column(sheet, (20, 10, 20, 16), 12)
         header = TitleBar(self)
         header.setObjectName("memoryHeader")
         bar = row(header, gap=9)
@@ -192,7 +183,7 @@ class MemoryDialog(QDialog):
         ui = self.ui
         self.library = QWidget()
         self.pages.addWidget(self.library)
-        body = _column(self.library, 12)
+        body = column(self.library, gap=12)
         tools = row(None, gap=8)
         self.provider_btn = Dropdown()
         self.provider_btn.setAutoDefault(False)
@@ -217,7 +208,7 @@ class MemoryDialog(QDialog):
         self.list_area = _scroll()
         body.addWidget(self.list_area, 1)
         self.empty = QWidget()
-        empty = _column(self.empty, 9)
+        empty = column(self.empty, gap=9)
         empty.addStretch()
         mark = _label("", "memoryMark")
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -246,7 +237,7 @@ class MemoryDialog(QDialog):
         self.pages.addWidget(self.options)
         contents = QWidget()
         contents.setObjectName("memoryRows")
-        body = _column(contents, 9)
+        body = column(contents, gap=9)
         self.options.setWidget(contents)
         self.switches = {}
         body.addWidget(_label(ui("답변 스타일"), "section"))
@@ -287,15 +278,13 @@ class MemoryDialog(QDialog):
         group = QWidget()
         group.setObjectName("memoryGroup")
         body.addWidget(group)
-        layout = _column(group, 6)
-        layout.setContentsMargins(14, 9, 12, 9)
-        return layout
+        return column(group, (14, 9, 12, 9), 6)
 
     def _option(self, group, field, title, description=""):
         if group.count():
             group.addWidget(_line())
         line = row(None, gap=10)
-        labels = _column(None, 2)
+        labels = column(None, gap=2)
         labels.addWidget(_label(self.ui(title), wrap=True))
         if description:
             labels.addWidget(_label(self.ui(description), "muted", wrap=True))
@@ -309,7 +298,7 @@ class MemoryDialog(QDialog):
         ui = self.ui
         self.editor = QWidget()
         self.pages.addWidget(self.editor)
-        body = _column(self.editor, 12)
+        body = column(self.editor, gap=12)
         self.heading = _label("", "section")
         body.addWidget(self.heading)
         body.addWidget(
@@ -426,7 +415,7 @@ class MemoryDialog(QDialog):
         self.status.setText(self.ui(message))
         contents = QWidget()
         contents.setObjectName("memoryRows")
-        body = _column(contents, 8)
+        body = column(contents, gap=8)
         self.rows = []
         try:
             notes = self.memory.notes(self.provider)
@@ -437,7 +426,7 @@ class MemoryDialog(QDialog):
             card = QWidget()
             card.setObjectName("memoryGroup")
             line = row(card, (13, 11, 7, 11), 2)
-            info = _column(None, 6)
+            info = column(None, gap=6)
             info.addWidget(_label(_wrappable(note.text), wrap=True))
             source = self.ui("자동 저장" if note.automatic else "직접 저장")
             stamp = datetime.fromtimestamp(note.expires or note.updated).strftime("%Y.%m.%d")
@@ -524,11 +513,8 @@ class MemoryDialog(QDialog):
             )
         )
         dialog = DeskDialog(self, title, [description], device=target, accept="삭제", destructive=True)
-        try:
-            if dialog.exec() != QDialog.DialogCode.Accepted or not self.isVisible():
-                return
-        finally:
-            dialog.deleteLater()
+        if not dialog.ask() or not self.isVisible():
+            return
         if self.write(
             lambda: self.memory.delete(self.provider, note.id) if note else self.memory.clear(self.provider),
             failure="메모리를 삭제하지 못했습니다.",

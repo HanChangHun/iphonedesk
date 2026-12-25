@@ -9,10 +9,10 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from iphonedesk.metrics import ActiveDays, Sharing, utc_day
-from iphonedesk.ui.widgets import DeskDialog
+from iphonedesk.ui.widgets import DeskDialog, column
 from support import EDITION
 
 CONSENT = "activityResumeV4/" + EDITION
@@ -270,9 +270,7 @@ class ReportPanel(QWidget):
         super().__init__()
         ui = win.ui
         self.text = win.engine.connection_report()
-        body = QVBoxLayout(self)
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(12)
+        body = column(self, gap=12)
         preview = QLabel()
         preview.setObjectName("connectionReport")
         preview.setTextFormat(Qt.TextFormat.PlainText)
@@ -306,7 +304,7 @@ class ReportPanel(QWidget):
 
 
 def review(win):
-    dialog = DeskDialog(
+    DeskDialog(
         win,
         "연결 진단 요약",
         ["자동으로 전송되지 않습니다. 공개 제보에는 영상이나 진단 ZIP을 첨부하지 마세요."],
@@ -315,11 +313,7 @@ def review(win):
             "앱을 연 뒤 기기를 검색하고 직접 연결한 결과입니다. 첫 화면이 나오면 연결 성공으로 셉니다.",
             "요약을 복사한 뒤 필요한 부분만 GitHub에 붙여넣으세요.",
         ],
-    )
-    try:
-        dialog.exec()
-    finally:
-        dialog.deleteLater()
+    ).ask()
 
 
 def add_actions(win, menu):
