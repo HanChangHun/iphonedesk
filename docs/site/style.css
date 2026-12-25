@@ -427,7 +427,7 @@ footer a { color: var(--copy); gap: .32rem; }
 }
 @media (max-width: 775px) {
   .mobile-controls { display: block; width: 100%; text-align: center; font-size: .93rem; }
-  .header-row { height: 65px; }
+  .header-row { height: auto; min-height: 65px; flex-wrap: wrap; }
   .header-row nav { display: none; }
   .header-row .brand { font-size: 1.15rem; gap: .35rem; }
   .header-row .mark { width: 32px; height: 32px; }
