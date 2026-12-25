@@ -159,11 +159,12 @@ iPhone의 기기 허브에는 이 PC가 Mac(`Mac15,9`)으로 표시될 수 있�
 2. **⋯ → 설정 → Windows 로그인 시 실행**을 끄고 **⋯ → 종료**를 누릅니다.
 3. `%LOCALAPPDATA%\Programs\iPhoneDesk` 폴더와 시작 메뉴 바로가기를 삭제합니다. 1.x부터 썼다면 폴더 이름이 `iPhone Desk`일 수 있습니다.
 4. 설정까지 지우려면 `%LOCALAPPDATA%\iPhoneDesk`를 삭제합니다. **AI 대화 기록과 이 폴더에 저장된 캡처도 함께 지워집니다.**
+5. Wi-Fi 등록 키와 Apple 개발자 이미지는 `%USERPROFILE%\.pymobiledevice3`에 있습니다. pymobiledevice3를 쓰는 다른 도구가 없다면 이 폴더도 삭제합니다.
 
 Codex에 등록했다면 `codex mcp remove iphonedesk`도 실행하세요.
 
 ## 개인정보
 
-암호 입력과 결제는 공유를 끝내고 iPhone에서 직접 하세요. `%LOCALAPPDATA%\iPhoneDesk` 폴더에는 iPhone 이름, IP 주소, AI 대화가 들어 있으니 다른 사람과 공유하지 마세요.
+암호 입력과 결제는 공유를 끝내고 iPhone에서 직접 하세요. `%LOCALAPPDATA%\iPhoneDesk` 폴더에는 iPhone 이름, IP 주소, AI 대화가, `%USERPROFILE%\.pymobiledevice3` 폴더에는 이 PC가 Wi-Fi로 iPhone에 연결할 때 쓰는 키가 들어 있습니다. 두 폴더 모두 다른 사람과 공유하지 마세요.
 
 [사용 통계](CONNECTION_STATS.ko.md)는 동의한 경우에만 하루 한 번 앱 버전과 최근 7일 중 3일 이상 썼는지를 보냅니다. **⋯ → 설정 → 연결 설정 → 사용 통계 공유**에서 끌 수 있습니다.

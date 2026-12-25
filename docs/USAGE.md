@@ -159,11 +159,12 @@ For the portable app, download the new ZIP, [verify it](SECURITY.md#verify-the-f
 2. Turn off **⋯ → Settings → Start with Windows** and choose **⋯ → Quit**.
 3. Delete `%LOCALAPPDATA%\Programs\iPhoneDesk` and the Start menu shortcut. If you've used the app since 1.x, the folder may be called `iPhone Desk`.
 4. To remove your settings too, delete `%LOCALAPPDATA%\iPhoneDesk`. **This also deletes your AI chats and any captures saved there.**
+5. The Wi-Fi pairing keys and Apple's developer image are in `%USERPROFILE%\.pymobiledevice3`. Delete that folder too unless another tool uses pymobiledevice3.
 
 If you registered iPhoneDesk in Codex, run `codex mcp remove iphonedesk` too.
 
 ## Privacy
 
-Stop sharing first, then enter passwords or pay on the iPhone itself. The `%LOCALAPPDATA%\iPhoneDesk` folder holds iPhone names, IP addresses and AI chats, so don't share it with anyone.
+Stop sharing first, then enter passwords or pay on the iPhone itself. The `%LOCALAPPDATA%\iPhoneDesk` folder holds iPhone names, IP addresses and AI chats, and `%USERPROFILE%\.pymobiledevice3` holds the keys this PC uses to reach your iPhone over Wi-Fi. Don't share either folder with anyone.
 
 [Usage statistics](CONNECTION_STATS.md) are sent only if you agree. Once a day, the app sends its version and whether you used it on three or more of the last seven days. You can turn this off under **⋯ → Settings → Connection settings → Share usage statistics**.
