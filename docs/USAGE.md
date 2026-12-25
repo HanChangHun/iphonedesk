@@ -143,7 +143,9 @@ $version = (Get-Content -LiteralPath "$homeDir\current.txt" -Raw).Trim()
 
 ### Device Hub
 
-Device Hub on the iPhone may list this PC as a Mac (`Mac15,9`). To check that a connection was yours, compare it with the last connection time in the app.
+To check that sharing ended, select the iPhone in the app and click **Check sharing**.
+
+To see recent sessions on the iPhone, open the same screen as for [unpairing](#remove-a-phone), tap the info button next to the PC and choose **Recent Sessions**. The PC may be listed as a Mac (`Mac15,9`). To check that a session was yours, compare its time with **Last session on this PC** in the device picker. The app shows that time until you quit.
 
 ## Windows startup and updates
 
