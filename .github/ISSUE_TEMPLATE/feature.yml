@@ -12,13 +12,13 @@ body:
     id: task
     attributes:
       label: "What are you trying to do? · 하려는 작업"
-      description: "Describe the current steps and where you get stuck."
+      description: "Describe the current steps and where you get stuck. 지금은 어떤 순서로 하고 어디에서 막히는지 적어 주세요."
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
       label: "What would a good result look like? · 원하는 결과"
-      description: "Give a small example that someone else could check."
+      description: "Give a small example that someone else could check. 다른 사람도 확인할 수 있는 간단한 예를 적어 주세요."
     validations:
       required: true

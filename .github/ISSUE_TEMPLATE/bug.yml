@@ -12,7 +12,7 @@ body:
     id: versions
     attributes:
       label: "App, Windows and iOS versions · 버전"
-      description: "Press F1 to see the app version. Leave out any you don't know."
+      description: "Press F1 to see the app version. Leave out any you don't know. 앱 버전은 F1을 누르면 보입니다. 모르는 항목은 비워 두세요."
       placeholder: "iPhoneDesk 2.0.1, Windows 11, iOS 27"
     validations:
       required: true
@@ -31,14 +31,14 @@ body:
     id: steps
     attributes:
       label: "Steps to reproduce · 재현 순서"
-      description: "Use something harmless like Calculator. Say if you were in View only mode."
+      description: "Use something harmless like Calculator. Say if you were in View only mode. 계산기처럼 문제없는 앱으로 재현해 주세요. 보기 전용이었다면 함께 적어 주세요."
     validations:
       required: true
   - type: textarea
     id: behavior
     attributes:
       label: "Expected and actual behavior · 기대한 결과와 실제 결과"
-      description: "If you saw a warning, copy only the parts that aren't private."
+      description: "If you saw a warning, copy only the parts that aren't private. 경고가 나왔다면 개인 정보를 빼고 옮겨 적어 주세요."
     validations:
       required: true
   - type: textarea
