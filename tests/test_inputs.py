@@ -6,7 +6,8 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
-from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE, Mirror, hid
+from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE, LinkLost, Mirror, hid
+from iphonedesk.device.profile import NotReady
 from iphonedesk.engine import Engine
 from iphonedesk.inputs import MAX_PENDING, InputQueue
 from tests.fixtures import app_screen, stop_task
@@ -95,6 +96,22 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m.reset_input.assert_awaited_once()
         self.m.key.assert_awaited_once_with(42)
         self.m.transfer.assert_not_awaited()
+
+    async def test_failed_lift_off_after_a_refused_drag_uses_the_normal_recovery(self):
+        for lost in (ConnectionResetError, TimeoutError):
+            for reset, error in ((None, None), (ConnectionResetError, LinkLost)):
+                with self.subTest(lost=lost, reset=reset):
+                    self.m.point = (30, 30)
+                    self.m.touch = AsyncMock(side_effect=[NotReady("changed"), lost])
+                    self.m.reset_input = AsyncMock(side_effect=reset)
+                    self.enqueue("move", (40, 40))
+                    if error:
+                        with self.assertRaises(error):
+                            await self.drain()
+                    else:
+                        await self.drain()
+                    self.m.touch.assert_awaited_with((30, 30), False)
+                    self.m.reset_input.assert_awaited_once()
 
     async def test_video_pause_releases_touch_and_discards_old_commands(self):
         self.e.loop = asyncio.get_running_loop()

@@ -321,7 +321,11 @@ class InputQueue:
                     await self._send(action, args, stamp, late)
         except NotReady as exc:
             if action in ("up", "move", "down") and m.point is not None:
-                await asyncio.wait_for(m.touch(m.point, False), 0.5)
+                try:
+                    await asyncio.wait_for(m.touch(m.point, False), 0.5)
+                except Exception as failed:  # noqa: BLE001 - a lost phone must reach the same recovery
+                    await self._recover(action, failed)
+                    return
             self.result(action, False, str(exc))
         except Exception as exc:  # noqa: BLE001 - isolate service failures without logging payloads
             await self._recover(action, exc)
