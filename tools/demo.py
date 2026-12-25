@@ -769,6 +769,9 @@ def encode_video(path, size, rate, frames):
         "23",
         "-preset",
         "slow",
+        # The five of this preset would need H.264 level 5.0 for the large AI clips.
+        "-refs",
+        "4",
         "-threads",
         "4",
         "-pix_fmt",
