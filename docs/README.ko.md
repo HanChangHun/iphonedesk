@@ -70,7 +70,7 @@ Windows 11 x64 PC, iOS 27 이상 iPhone, USB 데이터 케이블 필요
 - 채팅으로 할 일 요청
 - PC에 설치한 [Codex, Claude Code](USAGE.ko.md#ai와-대화하기) 사용
 - 화면만 허용하거나 조작까지 허용
-- 대화와 AI가 요청한 화면은 선택한 AI 업체로 전송
+- 대화, AI가 요청한 화면, 저장한 메모리 일부는 선택한 AI 업체로 전송
 
 <p align="center">
   <a href="https://hanchanghun.github.io/iphonedesk/ko/#ai">

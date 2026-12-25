@@ -70,7 +70,7 @@ Other ways: [pair without a cable](docs/USAGE.md#pair-without-a-cable) · [find 
 - Ask in chat
 - Uses [Codex or Claude Code](docs/USAGE.md#ai-chat) on your PC
 - Screen only, or screen and control
-- Chat and the screens the AI requests go to the AI provider you pick
+- Chat, the screens the AI requests and some saved memories go to the AI provider you pick
 
 <p align="center">
   <a href="https://hanchanghun.github.io/iphonedesk/#ai">
