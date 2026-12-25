@@ -237,6 +237,9 @@ def retire(home, slot):
     contents = list(slot.rglob("*"))
     if any(p.is_symlink() or p.is_junction() for p in contents):
         return False
+    for program in (slot / "runtime").glob("python*.exe"):
+        # A running program cannot be opened for writing. Keep its whole folder until a later update.
+        program.open("r+b").close()
     check_manifest(slot)
     for path in sorted(contents, key=lambda p: len(p.parts), reverse=True):
         if path.is_file():
@@ -310,6 +313,10 @@ def main():
         raise OSError("Start menu unavailable")
     activate(HOME, SLOT, lambda: taskbar.start_menu_shortcut(programs, HOME))
     taskbar.retire_legacy_shortcut(programs, HOME)
+    for unused in (HOME / "versions").iterdir():
+        # Also retry versions that were still in use during an earlier update.
+        with suppress(OSError, ValueError):
+            retire(HOME, unused)
     progress(100)
 
 
