@@ -209,7 +209,12 @@ def replace(path, content):
         out.write(content)
         out.flush()
         os.fsync(out.fileno())
-    os.replace(out.name, path)
+    try:
+        os.replace(out.name, path)
+    except OSError:
+        with suppress(OSError):
+            os.unlink(out.name)
+        raise
 
 
 def retire(home, slot):
@@ -255,12 +260,13 @@ def activate(home, slot, prepare=None):
         if not src.is_file() or src.resolve() != src or dst.resolve() != dst:
             raise ValueError("Unexpected launcher")
         if not dst.exists() or digest(src) != digest(dst):
-            # The console may be running for an active Codex client. Both
-            # launchers read the version pointer on their next invocation.
+            # An MCP client can keep the console running over several updates.
+            # Both launchers only read the version pointer on their next
+            # invocation, so an older one can stay until it is free.
             try:
                 replace(dst, src.read_bytes())
             except PermissionError:
-                if not old or not dst.is_file() or digest(dst) != digest(old / name):
+                if not old or not dst.is_file():
                     raise
     if prepare:
         prepare()
