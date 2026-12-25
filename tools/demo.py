@@ -662,7 +662,8 @@ class Demo:
         self.engine.send = lambda *args: None
         with patch.object(desk, "QSettings") as cfg:
             cfg.return_value.contains.return_value = False
-            cfg.return_value.value.return_value = None
+            # Both homepages and READMEs show the same picture, whatever the language of this PC.
+            cfg.return_value.value.side_effect = lambda key, *a, **kw: "en" if key == "language" else None
             self.w = desk.Window(self.engine)
         w = self.w
         w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
