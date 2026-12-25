@@ -46,30 +46,20 @@ class ConnectionAttempt:
         self.engine.say("loading", message, self.generation)
 
     async def run(self):
-        try:
+        requests = {
+            "check_usb": self.inspect,
+            "check_wifi": self.inspect,
+            "address": self.set_address,
+            "allow": self.allow,
+            "register": self.register,
+            "pair": self.pair,
+            "wifi": self.wifi,
+            "usb": self.usb,
+        }
+        # The context managers release a superseded request's resources.
+        with contextlib.suppress(_Superseded):
             self.check()
-            if self.transport in ("check_usb", "check_wifi"):
-                return await self.inspect()
-            elif self.transport == "address":
-                return await self.set_address()
-            elif self.transport == "allow":
-                self.loading("USB 기기 확인 중…")
-                await asyncio.wait_for(wireless.add_usb(self.target, check=self.check), 7)
-                self.check()
-                return "iPhone을 추가했습니다. 연결 방식을 선택하세요."
-            elif self.transport == "register":
-                return await self.register()
-            elif self.transport == "pair":
-                return await self.pair()
-            elif self.transport == "wifi":
-                await self.wifi()
-            elif self.transport == "usb":
-                await self.usb()
-            else:
-                raise ValueError("Unknown connection request")
-        except _Superseded:
-            # The context managers have released the old request's resources.
-            return
+            return await requests[self.transport]()
 
     async def inspect(self):
         self.loading("화면 공유 상태 확인 중…")
@@ -100,6 +90,12 @@ class ConnectionAttempt:
             if self.address
             else "저장한 주소를 지웠습니다. 자동 검색은 계속됩니다."
         )
+
+    async def allow(self):
+        self.loading("USB 기기 확인 중…")
+        await asyncio.wait_for(wireless.add_usb(self.target, check=self.check), 7)
+        self.check()
+        return "iPhone을 추가했습니다. 연결 방식을 선택하세요."
 
     async def register(self):
         self.loading("USB로 Wi-Fi 등록 중…")
