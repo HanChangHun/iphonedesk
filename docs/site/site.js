@@ -17,6 +17,12 @@ for (const item of document.querySelectorAll("details[id]")) {
   });
 }
 
+// The button of either player names what the next click does.
+function showState(toggle, video) {
+  toggle.classList.toggle("playing", !video.paused);
+  toggle.setAttribute("aria-label", video.paused ? toggle.dataset.play : toggle.dataset.pause);
+}
+
 function initDemo() {
   const demo = document.querySelector(".demo");
   const video = demo.querySelector("video");
@@ -26,17 +32,13 @@ function initDemo() {
   const chapters = Array.from(controls.querySelectorAll("[data-time]"));
   const gif = demo.querySelector(".fallback");
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const updateButton = () => showState(toggle, video);
   if (!video.canPlayType("video/mp4")) return;
 
   let visible = false;
   let enabled = !motion.matches && !navigator.connection?.saveData;
   let failed = false;
   let requestedTime = null;
-
-  function updateButton() {
-    toggle.classList.toggle("playing", !video.paused);
-    toggle.setAttribute("aria-label", video.paused ? toggle.dataset.play : toggle.dataset.pause);
-  }
 
   function updateChapter() {
     // The poster shows the app switcher. The last gesture returns to Notes.
@@ -133,12 +135,8 @@ function initChatExamples() {
   const toggle = view.querySelector(".play-toggle");
   const full = view.querySelector(".ai-full");
   const result = document.getElementById("ai-result");
+  const updateButton = () => showState(toggle, video);
   let current = links[0];
-
-  function updateButton() {
-    toggle.classList.toggle("playing", !video.paused);
-    toggle.setAttribute("aria-label", video.paused ? toggle.dataset.play : toggle.dataset.pause);
-  }
 
   function showStill() {
     video.hidden = true;
