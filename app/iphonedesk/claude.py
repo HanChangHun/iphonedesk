@@ -8,8 +8,7 @@ from iphonedesk.chat import INSTRUCTIONS, Conversation
 from iphonedesk.chat_options import catalog
 from iphonedesk.chat_process import ChatProcess, executable
 from iphonedesk.commands.chat import tools
-from iphonedesk.commands.cli import PROTOCOLS
-from support import VERSION
+from iphonedesk.commands.schema import handshake
 
 SERVER = "iphonedesk"
 PREFIX = f"mcp__{SERVER}__"
@@ -176,15 +175,7 @@ class ClaudeChat(Conversation):
         rpc = (request_id, message.get("id"))
         if method == "initialize" and not self.negotiated:
             self.negotiated = True
-            version = params.get("protocolVersion")
-            self._mcp_reply(
-                rpc,
-                {
-                    "protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
-                    "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": SERVER, "version": VERSION},
-                },
-            )
+            self._mcp_reply(rpc, handshake(params))
         elif method == "notifications/initialized" and self.negotiated:
             self.connected = True
             self._mcp_reply(rpc, {})
