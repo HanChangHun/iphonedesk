@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.0/iPhoneDesk-3.0.0-Setup-x64.exe">Download for Windows</a></strong>
+  <strong><a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.1/iPhoneDesk-3.0.1-Setup-x64.exe">Download for Windows</a></strong>
   &ensp;<a href="https://hanchanghun.github.io/iphonedesk/#demo">Demo video</a>
   &ensp;<a href="docs/README.ko.md">한국어</a>
 </p>
