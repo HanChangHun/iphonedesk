@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -11,6 +12,8 @@ import time
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -27,9 +30,10 @@ from iphonedesk.update_key import PUBLIC_KEY
 from support import APP_NAME, INSTALL, ROOT, STATE, VERSION
 
 PROJECT = "HanChangHun/iphonedesk"
-PAGE_SIZE = 5
+PAGE_SIZE = 30
 LIST = f"https://api.github.com/repos/{PROJECT}/releases?per_page={PAGE_SIZE}"
-LIST_LIMIT = 512 * 1024
+# Keep the previous total byte budget for the same 30 releases, now in one response.
+LIST_LIMIT = 3 * 1024 * 1024
 HOSTS = {
     "api.github.com",
     "github.com",
@@ -95,6 +99,52 @@ class ExpiredProof(ValueError):
 
 class FutureProof(ValueError):
     """The local clock is earlier than the signed validity window."""
+
+
+class ReleaseChanged(ValueError):
+    """The selected release is no longer the current offer."""
+
+
+@dataclass(frozen=True)
+class RateLimit:
+    until: int
+    known: bool = True
+
+    def message(self):
+        if not self.known:
+            return "GitHub 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요."
+        local = time.strftime("%H:%M:%S", time.localtime(self.until))
+        return f"GitHub 요청 한도에 도달했습니다. {local} 이후 다시 시도하세요."
+
+
+def http_failure(error):
+    """Use the response we already have. Never poll GitHub for quota or display its error body."""
+    headers = {key.lower(): value.strip() for key, value in (error.headers or {}).items()}
+    exhausted = headers.get("x-ratelimit-remaining") == "0"
+    retry = headers.get("retry-after", "")
+    if error.code == 403 and not (exhausted or retry):
+        # GitHub may signal a secondary limit in the body alone.
+        try:
+            body = error.read(1024).lower()
+            limited = b"secondary rate limit" in body or b"api rate limit exceeded" in body
+        except (OSError, HTTPException, ValueError):
+            limited = False
+        if not limited:
+            return "GitHub에서 접근을 거부했습니다. 네트워크 설정을 확인하세요."
+    if error.code in (403, 429):
+        now = time.time()
+        deadlines = []
+        if re.fullmatch(r"[0-9]{1,5}", retry) and 0 < int(retry) <= DAILY:
+            deadlines.append(math.ceil(now + int(retry)))
+        reset = headers.get("x-ratelimit-reset", "")
+        if exhausted and re.fullmatch(r"[0-9]{1,11}", reset) and now < int(reset) <= now + DAILY:
+            deadlines.append(int(reset))
+        if deadlines:
+            return RateLimit(max(deadlines))
+        return RateLimit(math.ceil(now + 60), known=False)
+    if error.code == 404:
+        return "업데이트 파일을 찾을 수 없습니다. 새 버전을 다시 확인하세요."
+    return "GitHub에 연결하지 못했습니다. 잠시 후 다시 시도하세요."
 
 
 def verify(data, signature, expected):
@@ -230,16 +280,10 @@ def fetch(url, limit):
 
 
 def releases(get):
-    """Keep the original 30-release window even when previews fill the first page."""
-    entries = []
-    for page in range(1, 30 // PAGE_SIZE + 1):
-        url = LIST if page == 1 else f"{LIST}&page={page}"
-        batch = json.loads(get(url, LIST_LIMIT))
-        if not isinstance(batch, list) or len(batch) > PAGE_SIZE:
-            raise ValueError("Invalid release page")
-        entries.extend(batch)
-        if len(batch) < PAGE_SIZE:
-            break
+    """One request, including previews and releases without portable assets."""
+    entries = json.loads(get(LIST, LIST_LIMIT))
+    if not isinstance(entries, list) or len(entries) > PAGE_SIZE:
+        raise ValueError("Invalid release page")
     return entries
 
 
@@ -481,7 +525,7 @@ def check(current=VERSION, folder=CACHE, get=fetch, *, expected=None):
     """Stage only the version the user selected, even if the listing has since changed."""
     version = offer(current, folder, get)
     if expected is not None and version != expected:
-        raise ValueError("Release listing changed")
+        raise ReleaseChanged("Release listing changed")
     if version:
         try:
             existing = pending(current, folder)
@@ -576,7 +620,7 @@ class UpdateBanner(QWidget):
 class Updates(QObject):
     """Offer a release first. Portable builds check signed ZIP metadata only on request."""
 
-    finished = Signal(str, bool, bool, int)
+    finished = Signal(object, bool, bool, int)
 
     def __init__(self, window, *, portable=False):
         super().__init__(window)
@@ -589,6 +633,13 @@ class Updates(QObject):
         self.banner = None
         self.dismissed = False
         self.generation = 0
+        self.retry_key = "updates/portableRetryAt" if portable else "updates/retryAt"
+        try:
+            retry_at = int(window.settings.value(self.retry_key, 0))
+        except (TypeError, ValueError, OverflowError):
+            retry_at = 0
+        now = time.time()
+        self.rate_limit = RateLimit(retry_at) if now < retry_at <= now + DAILY else None
         self.finished.connect(self.complete)
         if self.portable:
             return
@@ -673,6 +724,12 @@ class Updates(QObject):
     def start(self, manual=False):
         if self.busy or self.window.closing or (self.portable and not manual):
             return
+        if self.rate_limit and time.time() < self.rate_limit.until:
+            self.installing = False
+            if manual:
+                self.window.toast(self.rate_limit.message())
+            return
+        self.rate_limit = None
         self.busy = True
         self.refresh()
         generation = self.generation
@@ -684,22 +741,29 @@ class Updates(QObject):
             self.window.toast("확인 중…")
 
         def work():
+            success = False
             try:
                 result = check(expected=selected) if selected else lookup()
                 success = True
+            except HTTPError as error:
+                with error:
+                    result = http_failure(error)
+            except (URLError, TimeoutError, ConnectionError, HTTPException):
+                result = "GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요."
             except ExpiredProof:
                 result = "서명이 만료됐습니다. 공식 GitHub에서 새 버전을 확인하세요."
-                success = False
             except FutureProof:
                 result = "서명이 아직 유효하지 않습니다. PC의 날짜와 시간을 확인하세요."
-                success = False
+            except ReleaseChanged as error:
+                result = error
+            except InvalidSignature:
+                result = "업데이트 서명을 확인하지 못했습니다. 공식 GitHub에서 파일을 확인하세요."
+            except (ValueError, TypeError, KeyError):
+                result = "업데이트 파일 검증에 실패했습니다. 공식 GitHub에서 파일을 확인하세요."
+            except OSError:
+                result = "업데이트 파일을 읽거나 저장하지 못했습니다. 저장 공간과 권한을 확인하세요."
             except Exception:  # noqa: BLE001 - updates must not affect the phone session
-                result = (
-                    "다운로드 또는 검증에 실패했습니다. 업데이트를 다시 확인하세요."
-                    if selected
-                    else "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요."
-                )
-                success = False
+                result = "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요."
             try:
                 self.finished.emit(result, success, manual, generation)
             except RuntimeError:
@@ -713,6 +777,12 @@ class Updates(QObject):
         self.busy = False
         if generation != self.generation or self.window.closing:
             return
+        if isinstance(result, RateLimit):
+            self.rate_limit = result
+            if result.known:
+                self.window.settings.setValue(self.retry_key, result.until)
+                self.window.settings.sync()
+            result = result.message()
         if self.portable:
             self.offered = result if success else ""
             if not success:
@@ -723,6 +793,9 @@ class Updates(QObject):
                 self.window.toast("새 버전이 없습니다.")
             return
         if installing:
+            if isinstance(result, ReleaseChanged):
+                self.offered = ""
+                result = "배포 버전이 변경됐습니다. 새 버전을 다시 확인하세요."
             self.refresh()
             if success:
                 self.restart(result)

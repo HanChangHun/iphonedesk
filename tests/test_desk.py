@@ -98,6 +98,8 @@ if not worker.ready_before_tunnel or "pmd_pytcp" not in sys.modules:
             "한국어",
             "활성 미디어 세션 ",
             "개가 있습니다. iPhone에서 연결 기록을 확인하세요.",
+            "GitHub 요청 한도에 도달했습니다. ",
+            " 이후 다시 시도하세요.",
         }
         # Korean in these files is matched in chat text, part of an AI prompt or the catalog itself.
         internal = {
@@ -123,6 +125,10 @@ if not worker.ready_before_tunnel or "pmd_pytcp" not in sys.modules:
         self.assertEqual(
             en("10:03:01  ·  활성 미디어 세션 2개가 있습니다. iPhone에서 연결 기록을 확인하세요."),
             "10:03:01  ·  2 active media sessions. Check your iPhone’s connection history.",
+        )
+        self.assertEqual(
+            en("GitHub 요청 한도에 도달했습니다. 10:03:01 이후 다시 시도하세요."),
+            "GitHub request limit reached. Try again after 10:03:01.",
         )
         self.assertEqual(en("iPhone에 이미지 복사 완료"), "Image copied to iPhone")
 

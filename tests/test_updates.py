@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -122,7 +123,7 @@ class ReleaseTests(unittest.TestCase):
         self.urls[u.LIST] = json.dumps(entries).encode()
         get = Mock(side_effect=self.get)
         self.assertEqual(u.check(stable, self.dir, get), "")
-        get.assert_called_once_with(u.LIST, 512 * 1024)
+        get.assert_called_once_with(u.LIST, u.LIST_LIMIT)
 
     def test_only_release_hosts_over_tls(self):
         u.trusted_url(u.LIST)
@@ -138,19 +139,16 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 u.GitHubRedirect().redirect_request(None, None, 302, None, None, url)
 
-    def test_short_pages_keep_the_same_window_and_find_stable_behind_previews(self):
+    def test_one_bounded_request_keeps_the_full_window_and_finds_stable_behind_previews(self):
         preview = {"tag_name": "v1.0.1-rc.1", "draft": False, "prerelease": True, "body": "x" * 20000}
         stable = {"tag_name": "v1.0.0", "draft": False, "prerelease": False}
         listing = [preview] * 29 + [stable]
         self.assertGreater(len(json.dumps(listing)), 512 * 1024)
-        self.assertIn("per_page=5", u.LIST)
-        for i in range(6):
-            url = u.LIST if not i else f"{u.LIST}&page={i + 1}"
-            self.urls[url] = json.dumps(listing[i * 5 : i * 5 + 5]).encode()
+        self.assertIn("per_page=30", u.LIST)
+        self.urls[u.LIST] = json.dumps(listing).encode()
         get = Mock(side_effect=self.get)
         entries = u.releases(get)
-        self.assertEqual(get.call_count, 6)
-        self.assertTrue(all(call.args[1] == 512 * 1024 for call in get.call_args_list))
+        get.assert_called_once_with(u.LIST, 3 * 1024 * 1024)
         self.assertEqual(u.next_version(entries, "0.9.9"), "1.0.0")
         self.assertEqual(u.next_version(entries, "1.0.0-rc.9"), "1.0.1-rc.1")
         with (
@@ -158,8 +156,8 @@ class ReleaseTests(unittest.TestCase):
             patch.object(u, "highest", side_effect=AssertionError),
         ):
             self.assertEqual(u.available("0.9.9", self.get), "1.0.0")
-        for invalid in (b"{}", b"null", json.dumps(listing[:6]).encode()):
-            self.urls[u.LIST + "&page=2"] = invalid
+        for invalid in (b"{}", b"null", json.dumps(listing + [stable]).encode()):
+            self.urls[u.LIST] = invalid
             with self.assertRaises(ValueError):
                 u.check("0.9.9", self.dir, self.get)
             self.assertFalse(self.dir.exists())
@@ -298,10 +296,78 @@ class ReleaseTests(unittest.TestCase):
         get.assert_called_once_with(u.LIST, u.LIST_LIMIT)
         self.assertFalse(self.dir.exists())
         self.urls[u.LIST] = json.dumps([{"tag_name": "v1.0.0", "draft": False}]).encode()
-        with self.assertRaises(ValueError):
+        with self.assertRaises(u.ReleaseChanged):
             u.check(self.old, self.dir, get, expected=self.new)
         self.assertEqual(get.call_count, 2)
         self.assertFalse(self.dir.exists())
+
+
+class UpdateFailureTests(unittest.TestCase):
+    now = 1_800_000_000
+
+    def failure(self, code, headers, body=b""):
+        with (
+            patch.object(u.time, "time", return_value=self.now),
+            u.HTTPError(u.LIST, code, "private response", headers, io.BytesIO(body)) as error,
+        ):
+            return u.http_failure(error)
+
+    def test_reset_and_retry_after_respect_the_later_time_and_localize_it(self):
+        headers = {"X-RateLimit-Remaining": "0", "x-ratelimit-reset": str(self.now + 90)}
+        for code, delay, seconds in [(403, "", 90), (429, "15", 90), (403, "130", 130)]:
+            with self.subTest(code=code, delay=delay):
+                result = self.failure(code, headers | {"Retry-After": delay})
+                self.assertEqual(result, u.RateLimit(self.now + seconds))
+                stamp = time.strftime("%H:%M:%S", time.localtime(self.now + seconds))
+                self.assertIn(stamp, result.message())
+                self.assertIn(f"after {stamp}", Language("en")(result.message()))
+        self.assertEqual(self.failure(429, {"Retry-After": "30"}), u.RateLimit(self.now + 30))
+
+    def test_missing_or_invalid_limits_use_a_short_wait_without_inventing_a_reset_time(self):
+        for result in (
+            self.failure(403, {}, b'{"message":"You have exceeded a secondary rate limit."}'),
+            self.failure(429, {"Retry-After": "9" * 5000}),
+            self.failure(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(self.now - 1)}),
+            self.failure(429, {"Retry-After": "-1"}),
+        ):
+            self.assertEqual(result, u.RateLimit(self.now + 60, known=False))
+            self.assertIn("잠시 후", result.message())
+            self.assertIn("Try again later", Language("en")(result.message()))
+
+    def test_other_http_errors_do_not_block_retries_or_expose_server_content(self):
+        for code, hint in [(403, "접근"), (404, "파일"), (503, "잠시 후")]:
+            result = self.failure(code, {"X-RateLimit-Remaining": "9"}, b"private response")
+            self.assertIn(hint, result)
+            self.assertNotIn("private", result)
+            self.assertNotEqual(result, Language("en")(result))
+
+    def test_failed_install_distinguishes_network_disk_signature_and_stale_offer(self):
+        for failure, hint in (
+            (u.URLError("private"), "인터넷"),
+            (TimeoutError(), "인터넷"),
+            (PermissionError(), "권한"),
+            (InvalidSignature(), "서명"),
+            (ValueError(), "검증"),
+            (u.ReleaseChanged(), "변경"),
+        ):
+            obj = Mock(
+                portable=False, busy=False, generation=0, offered="3.0.0", installing=True, rate_limit=None
+            )
+            obj.window.closing = False
+            obj.finished.emit.side_effect = partial(u.Updates.complete, obj)
+            with (
+                self.subTest(failure=failure),
+                patch.object(u, "check", side_effect=failure),
+                patch.object(u.threading, "Thread", side_effect=lambda **kw: Mock(start=kw["target"])),
+            ):
+                u.Updates.start(obj, manual=True)
+                self.assertFalse(obj.busy or obj.installing)
+                self.assertEqual(bool(obj.offered), not isinstance(failure, u.ReleaseChanged))
+                obj.restart.assert_not_called()
+                message = obj.window.toast.call_args.args[0]
+                self.assertIn(hint, message)
+                self.assertNotIn("private", message)
+                self.assertNotEqual(message, Language("en")(message))
 
 
 class PortableReleaseTests(unittest.TestCase):
@@ -377,7 +443,14 @@ class PortableReleaseTests(unittest.TestCase):
             (proof["expires"], "만료"),
             (proof["issued"] - u.CLOCK_SKEW - 1, "날짜와 시간"),
         ):
-            obj = Mock(portable=True, busy=False, generation=0, offered=self.version, installing=False)
+            obj = Mock(
+                portable=True,
+                busy=False,
+                generation=0,
+                offered=self.version,
+                installing=False,
+                rate_limit=None,
+            )
             obj.window.closing = False
             obj.finished.emit.side_effect = partial(u.Updates.complete, obj)
             get = Mock(side_effect=[u.canonical([self.entry]), self.raw])
@@ -585,7 +658,7 @@ class ProofTests(unittest.TestCase):
         self.assertTrue(marker.exists())
 
     def test_expiry_and_wrong_clock_have_distinct_manual_messages(self):
-        obj = Mock(portable=False, busy=False, generation=0, offered="", installing=False)
+        obj = Mock(portable=False, busy=False, generation=0, offered="", installing=False, rate_limit=None)
         obj.window.closing = False
         obj.finished.emit.side_effect = lambda *args: u.Updates.complete(obj, *args)
         for now, hint in (

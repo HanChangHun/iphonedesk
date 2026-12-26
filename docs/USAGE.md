@@ -159,9 +159,11 @@ To see recent sessions on the iPhone, open the same screen as for [unpairing](#r
 
 To open the installed app when you sign in, turn on **⋯ → Settings → Start with Windows**. The portable app doesn't have this setting.
 
-The installed app looks for a new version about every six hours. When there is one, click **Install & restart**. In v1.2.0 and earlier, choose **⋯ → Updates → Check now**, wait until the update is ready and quit the app to install it.
+The installed app looks for a new version about every six hours. To check manually, choose **⋯ → Settings → General → Updates → Check now**. When there's a new version, click **Install & restart**. In v1.2.0 and earlier, choose **⋯ → Updates → Check now**, wait until the update is ready and quit the app to install it.
 
 In the portable app, choose **⋯ → Settings → General → Updates → Check now**. The app enables **View on GitHub** only when the new release's signed record matches the ZIP size and hash on GitHub. Download the ZIP yourself, [verify it](SECURITY.md#verify-the-first-download) and extract it to a new folder. Quit the old app with **⋯ → Quit**, then run the new one. It keeps your settings.
+
+**If you reach GitHub’s request limit**, click **Check now** after the time shown in the app (your PC’s local time). The app waits until then to send another update request. If no time is shown, try again in a little while. To update right away, download the installer or portable ZIP from the [official GitHub release page](https://github.com/HanChangHun/iphonedesk/releases/latest) and [verify it](SECURITY.md#verify-the-first-download).
 
 ## Uninstall and revoke access
 

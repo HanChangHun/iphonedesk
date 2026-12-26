@@ -1,8 +1,10 @@
 """Test menu preferences and startup with disposable profiles and shortcuts."""
 
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import pythoncom
 from PySide6.QtCore import QSettings
@@ -235,6 +237,38 @@ class PreferenceTests(WindowTestCase):
         self.browser.assert_called_once()
         self.assertTrue(self.browser.call_args.args[0].toString().endswith("/releases/tag/v2.0.2"))
 
+    def test_portable_rate_limit_blocks_old_offer_and_retries_only_on_request(self):
+        u = self.controller(portable=True)
+        u.offered = "2.0.1"
+        previous = self.actions()[1]["GitHub에서 보기  v2.0.1"]
+        self.lookup.side_effect = [HTTPError(updates.LIST, 429, "Limited", {}, None), "2.0.2"]
+        with (
+            patch.object(updates.time, "time", return_value=1_800_000_000) as clock,
+            patch.object(updates.threading, "Thread") as thread,
+        ):
+            u.start(True)
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.assertFalse(u.busy or u.installing or u.offered)
+            self.assertIn("잠시 후", self.window.message.text())
+            previous.trigger()
+            self.browser.assert_not_called()
+            self.assertFalse(self.actions()[1]["GitHub에서 보기"].isEnabled())
+            u.start(True)
+            clock.return_value += 60
+            u.due()
+            thread.assert_called_once()
+            self.lookup.assert_called_once_with()
+            u.start(True)
+            self.assertEqual(thread.call_count, 2)
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.assertEqual(u.offered, "2.0.2")
+            self.assertEqual(self.lookup.call_count, 2)
+        self.auto.assert_not_called()
+        self.download.assert_not_called()
+        self.launch.assert_not_called()
+
     def test_manual_check_only_offers_and_normal_close_never_installs(self):
         u = self.controller()
         u.toggle(False)
@@ -279,6 +313,89 @@ class PreferenceTests(WindowTestCase):
         self.assertTrue(self.window.isHidden())
         self.download.assert_not_called()
         self.launch.assert_not_called()
+
+    def test_exhausted_quota_is_silent_automatically_and_survives_a_restart(self):
+        profile = str(self.tmp / "window.ini")
+        self.window.settings = QSettings(profile, QSettings.Format.IniFormat)
+        reset = 1_800_000_123
+        headers = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(reset)}
+        self.auto.side_effect = [HTTPError(updates.LIST, 403, "Forbidden", headers, None), "1.3.0"]
+        with (
+            patch.object(updates.time, "time", return_value=reset - 123) as clock,
+            patch.object(updates.threading, "Thread") as thread,
+        ):
+            u = self.controller()
+            with patch.object(self.window, "toast") as toast:
+                u.due()
+                thread.call_args.kwargs["target"]()
+                self.app.processEvents()
+                u.due()
+                toast.assert_not_called()
+            self.assertFalse(u.busy or u.installing or u.offered)
+            u.timer.stop()
+            self.window.settings = QSettings(profile, QSettings.Format.IniFormat)
+            self.assertFalse(self.window.settings.contains("updates/last"))
+            restored = self.controller()
+            clock.return_value = reset - 1
+            restored.due()
+            self.actions()[1]["지금 확인"].trigger()
+            message = self.window.message.text()
+            self.assertIn("GitHub", message)
+            self.assertIn("한도", message)
+            self.assertIn(time.strftime("%H:%M:%S", time.localtime(reset)), message)
+            thread.assert_called_once()
+            self.auto.assert_called_once_with()
+            clock.return_value = reset
+            restored.due()
+            self.assertEqual(thread.call_count, 2)
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.assertEqual(self.auto.call_count, 2)
+            self.assertEqual(restored.offered, "1.3.0")
+            self.assertEqual(self.window.settings.value("updates/last", type=int), reset)
+        self.download.assert_not_called()
+        self.launch.assert_not_called()
+
+    def test_install_retry_after_blocks_checks_and_clicks_until_the_deadline(self):
+        u = self.controller()
+        u.complete("1.3.0", True, False, 0)
+        self.download.side_effect = [
+            HTTPError(updates.LIST, 429, "Limited", {"Retry-After": "30"}, None),
+            "1.3.0",
+        ]
+        reset = 1_800_000_030
+        with (
+            patch.object(updates.time, "time", return_value=reset - 30) as clock,
+            patch.object(updates.threading, "Thread") as thread,
+            patch.object(self.window, "quit_app") as quit_app,
+        ):
+            u.banner.install.click()
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.assertFalse(u.busy or u.installing)
+            self.assertIn(time.strftime("%H:%M:%S", time.localtime(reset)), self.window.message.text())
+            clock.return_value = reset - 1
+            self.window.set_language("en")
+            u.banner.install.click()
+            self.assertFalse(u.busy or u.installing)
+            self.assertIn("GitHub", self.window.message.text())
+            self.assertIn(time.strftime("%H:%M:%S", time.localtime(reset)), self.window.message.text())
+            self.assertNotIn("한도", self.window.message.text())
+            u.due()
+            u.start(True)
+            thread.assert_called_once()
+            self.auto.assert_not_called()
+            self.download.assert_called_once_with(expected="1.3.0")
+            self.launch.assert_not_called()
+            quit_app.assert_not_called()
+            clock.return_value = reset
+            u.banner.install.click()
+            self.assertTrue(u.busy and u.installing)
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+            self.assertEqual(self.download.call_count, 2)
+            self.launch.assert_called_once_with(updates.VERSION, updates.CACHE, updates.INSTALL, "1.3.0")
+            quit_app.assert_called_once_with()
 
     def test_periodic_check_does_not_redisplay_a_dismissed_version(self):
         u = self.controller()

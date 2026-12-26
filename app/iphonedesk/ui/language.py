@@ -27,6 +27,11 @@ class Language:
         stamp = re.fullmatch(r"(\d\d:\d\d:\d\d  ·  )(.+)", source)
         if stamp:
             return stamp[1] + self(stamp[2])
+        retry = re.fullmatch(
+            r"GitHub 요청 한도에 도달했습니다\. (\d\d:\d\d:\d\d) 이후 다시 시도하세요\.", source
+        )
+        if retry:
+            return f"GitHub request limit reached. Try again after {retry[1]}."
         sessions = re.fullmatch(
             r"활성 미디어 세션 (\d+)개가 있습니다\. iPhone에서 연결 기록을 확인하세요\.", source
         )
@@ -617,8 +622,20 @@ ENGLISH = {
     "연결과 저장을 마친 뒤 다시 시도하세요.": "Finish connecting, sharing or saving before trying again.",
     "앱을 다시 열고 업데이트를 확인하세요.": "Reopen iPhoneDesk and check for updates.",
     "새 버전이 있습니다. 연결을 마친 뒤 설치하세요.": "Update available. Install after ending your session.",
-    "다운로드 또는 검증에 실패했습니다. 업데이트를 다시 확인하세요.": (
-        "Couldn’t download or verify the update. Check again."
+    "GitHub 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.": "GitHub request limit reached. Try again later.",
+    "GitHub에서 접근을 거부했습니다. 네트워크 설정을 확인하세요.": "GitHub denied access. Check your network settings.",
+    "GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요.": "Can’t reach GitHub. Check your internet connection.",
+    "GitHub에 연결하지 못했습니다. 잠시 후 다시 시도하세요.": "Can’t reach GitHub. Try again later.",
+    "업데이트 파일을 찾을 수 없습니다. 새 버전을 다시 확인하세요.": "Update file not found. Check for updates again.",
+    "배포 버전이 변경됐습니다. 새 버전을 다시 확인하세요.": "The release changed. Check for updates again.",
+    "업데이트 서명을 확인하지 못했습니다. 공식 GitHub에서 파일을 확인하세요.": (
+        "Couldn’t verify the update signature. Check the official GitHub release."
+    ),
+    "업데이트 파일 검증에 실패했습니다. 공식 GitHub에서 파일을 확인하세요.": (
+        "Update verification failed. Check the official GitHub release."
+    ),
+    "업데이트 파일을 읽거나 저장하지 못했습니다. 저장 공간과 권한을 확인하세요.": (
+        "Couldn’t read or save the update. Check disk space and permissions."
     ),
     "설치 프로그램을 시작하지 못했습니다. 업데이트를 다시 확인하세요.": (
         "Couldn’t start the installer. Check for updates again."

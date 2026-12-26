@@ -20,9 +20,10 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | --- | --- |
 | Open the app with no iPhone connected. Close and reopen the window while it searches. | The device picker appears first and the search finishes. |
 | Turn **⋯ → Settings → Start with Windows** on, then off. (Installed) | It's off by default. Turning it off removes the shortcut from the Startup folder. Opening the app at sign-in never starts sharing. |
-| Turn on **Automatically check for updates** and leave the app in the tray. Dismiss any banner. (Installed) | Checks run about every six hours, or 15 minutes after a failure. A dismissed banner returns only when you click **Check now**. |
+| Turn on **Automatically check for updates** and leave the app in the tray. Dismiss any banner. (Installed) | Checks run about every six hours, with a retry after about 15 minutes for ordinary errors. A dismissed banner returns only when you click **Check now**. |
 | With an update available, quit and reopen the app, then click **Check now** and **Install & restart**. (Installed) | Quitting alone doesn't install it. **Install & restart** installs the update and reopens the app on the new version. |
-| Choose **⋯ → Settings → Updates → Check now**. (Portable) | Only an update with a matching signed ZIP record enables **View on GitHub**. The app never downloads the ZIP automatically. |
+| Choose **⋯ → Settings → General → Updates → Check now**. (Portable) | Only an update with a matching signed ZIP record enables **View on GitHub**. The app never downloads the ZIP automatically. |
+| In an offline test, simulate GitHub rate-limit responses with and without a retry time. | The app shows the retry time in the PC’s local time. Clicking **Check now** before then sends no new request. If GitHub supplies no time, the app suggests trying again later. |
 
 ## AI chat
 
