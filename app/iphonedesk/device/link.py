@@ -563,9 +563,11 @@ class Mirror:
         ]
         await asyncio.wait_for(s._stream_ready.wait(), 8)
         self.ensure_session()
-        # The first video packets arrive before the touchscreen is authorised.
         if not self.view_only:
             await self.attach_input()
+            # HID can open before iOS authorises touch and silently drop reports.
+            # Reopen once before the first action. A manual reset also clears this flag.
+            self.need_refresh = True
 
     async def watch_lock(self):
         # Cover visibility is a UI event, not an authentication event.

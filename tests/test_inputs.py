@@ -45,6 +45,63 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await stop_task(worker)
 
+    def first_frame(self):
+        self.e.running = False
+        self.m.need_refresh = True
+        self.e._publish_frame(self.e.generation, "27", Mock(), object(), self.m.cover.revision, 0)
+
+    async def test_first_frame_starts_hid_before_click_and_keeps_video_moving(self):
+        point = (10, 20)
+
+        async def reset():
+            self.assertEqual(self.e.received, 1)
+            self.enqueue("down", point)
+            self.enqueue("up", point)
+            self.e._publish_frame(self.e.generation, "27", Mock(), object(), self.m.cover.revision, 0)
+            await asyncio.sleep(0)
+            self.m.touch.assert_not_awaited()
+            self.m.need_refresh = False
+
+        def touch(position, down=True):
+            self.m.point = position if down else None
+
+        self.m.reset_input.side_effect = reset
+        self.m.touch.side_effect = touch
+        self.first_frame()
+        await self.drain()
+        self.assertEqual(self.e.received, 2)
+        self.assertFalse(self.m.need_refresh)
+        self.m.reset_input.assert_awaited_once()
+        self.assertEqual([c.args for c in self.m.touch.await_args_list], [(point,), (point, False)])
+
+    async def test_failed_early_reset_leaves_first_action_for_normal_preparation(self):
+        self.m.reset_input.side_effect = TimeoutError()
+        self.first_frame()
+        self.enqueue("key", 81)
+        await self.drain()
+        self.assertTrue(self.m.need_refresh)
+        self.m.reset_input.assert_awaited_once()
+        self.m.prepare_input.assert_awaited_once_with("key")
+        self.m.key.assert_awaited_once_with(81)
+
+    async def test_f5_during_early_reset_shares_the_result(self):
+        self.m.reset_input.side_effect = lambda: self.enqueue("reset")
+        result = Mock()
+        self.e.input_result.connect(result)
+        self.first_frame()
+        await self.drain()
+        self.m.reset_input.assert_awaited_once()
+        result.assert_called_once()
+        self.assertEqual(result.call_args.args[:3], (self.e.generation, "reset", True))
+
+    async def test_disconnect_during_early_reset_cancels_first_touch(self):
+        self.m.reset_input.side_effect = lambda: self.e.change(False)
+        self.first_frame()
+        self.enqueue("down", (10, 20))
+        await self.drain()
+        self.m.reset_input.assert_awaited_once()
+        self.m.touch.assert_not_awaited()
+
     async def test_no_late_action_after_reconnect_during_hid_attach(self):
         self.m.prepare_input.side_effect = lambda kind: self.e.change(False)
         self.enqueue("down", (100, 100))

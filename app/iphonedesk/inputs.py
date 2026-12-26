@@ -14,6 +14,7 @@ DRAG_INTERVAL = 1 / 60
 STALE_FRAME = "입력을 취소했습니다. 영상이 다시 움직이면 시도하세요."
 STALE_INPUT = "입력이 지연되어 취소했습니다. 다시 시도해 주세요."
 RESET_QUEUE = "입력 연결이 바뀌어 대기 중인 동작을 취소했습니다."
+RESET_OK = "터치와 키보드를 다시 연결했습니다."
 
 
 def is_drag(start, end):
@@ -46,6 +47,29 @@ class InputQueue:
     def result(self, action, ok, message):
         if self.active():
             self.engine.input_result.emit(self.generation, action, ok, message)
+
+    def first_frame(self):
+        # Start while the UI paints. Only this queue may reset HID or send input.
+        if self.active() and not self.busy and self.mirror.need_refresh:
+            self.pending.append(("prime", (), time.monotonic()))
+            self.available.set()
+
+    async def _prime(self, stamp):
+        if not self.engine.can_control(self.generation, stamp):
+            return
+        if self.pending and self.pending[0][0] in ("reset", "keyboard"):
+            return
+        try:
+            await self.mirror.reset_input()
+        except Exception:  # noqa: BLE001 - let the first real action retry without dropping it
+            self.mirror.need_refresh = True
+            return
+        if not self.engine.can_control(self.generation, stamp):
+            self.mirror.need_refresh = True
+        elif self.pending and self.pending[0][0] == "reset":
+            # F5 arrived during the same reset, with no intervening input.
+            self.pending.popleft()
+            self.result("reset", True, RESET_OK)
 
     def submit(self, job):
         """Local commands share the queue but carry their own permission and frame checks."""
@@ -227,11 +251,7 @@ class InputQueue:
             await self._transfer(action, args[0])
         elif action in ("keyboard", "reset"):
             await m.reset_input()
-            message = (
-                "가상 키보드를 분리했습니다."
-                if action == "keyboard"
-                else "터치와 키보드를 다시 연결했습니다."
-            )
+            message = "가상 키보드를 분리했습니다." if action == "keyboard" else RESET_OK
             self.result(action, True, message)
 
     async def _recover(self, action, exc):
@@ -342,7 +362,9 @@ class InputQueue:
                 action, args, stamp = self.pending.popleft()
                 self.processing = True
                 try:
-                    if action == "command":
+                    if action == "prime":
+                        await self._prime(stamp)
+                    elif action == "command":
                         job = args[0]
                         if self.engine.control is job.session:
                             await job.session.perform(job, stamp)

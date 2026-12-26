@@ -580,6 +580,7 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
             _hid_worker_task=None,
             _shared_session_id=uuid4(),
             _stream_ready=asyncio.Event(),
+            _stream_started_t=0.0,
             _resolve_display=AsyncMock(),
             _ensure_fresh_stream=AsyncMock(),
             _ensure_hid=AsyncMock(),
@@ -592,8 +593,48 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
         with patch("iphonedesk.device.link.DeskStream", return_value=s):
             m = Mirror(None)
         m.watch_lock = asyncio.Event().wait
-        m.attach_input = AsyncMock()
+        m.attach_input = AsyncMock(wraps=m.attach_input)
         return m
+
+    async def test_first_click_uses_fresh_hid_once_with_or_without_manual_reset(self):
+        points = ((10, 20), (30, 40))
+        states = (link.TOUCHSCREEN_STATE_CONTACT, link.TOUCHSCREEN_STATE_RELEASE)
+        for manual_reset in (False, True):
+            m = self.mirror()
+            m.cover = app_screen()
+            s = m.s
+            s._stream_ready.set()
+            # Both connections advertise the same touchscreen, even when the
+            # one opened during startup silently drops every touch.
+            s._touch_service_id = 257
+            initial, fresh = AsyncMock(), AsyncMock()
+            s._uhs = initial
+            s._stop_hid.side_effect = lambda: setattr(s, "_uhs", fresh)
+            ctx, ds = service_context()
+            ds.get_media_stream_server_status.return_value = {"sessions": []}
+            with (
+                self.subTest(manual_reset=manual_reset),
+                patch("iphonedesk.device.link.DisplayService", return_value=ctx),
+                patch("iphonedesk.device.link.release_owned_stream", return_value=True),
+            ):
+                try:
+                    await m.start()
+                    s._stop_hid.assert_not_awaited()
+                    if manual_reset:
+                        await m.reset_input()
+                    for point in points:
+                        await m.prepare_input("down")
+                        await m.touch(point)
+                        await m.touch(point, False)
+                    initial.send_touchscreen.assert_not_awaited()
+                    self.assertEqual(
+                        [c.args for c in fresh.send_touchscreen.await_args_list],
+                        [(state, *point) for point in points for state in states],
+                    )
+                    s._stop_hid.assert_awaited_once()
+                    self.assertEqual(m.attach_input.await_count, 2)
+                finally:
+                    await m.close()
 
     async def test_preview_creates_no_input_and_close_is_idempotent(self):
         m = self.mirror()

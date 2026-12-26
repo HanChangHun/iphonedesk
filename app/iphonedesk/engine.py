@@ -408,6 +408,8 @@ class Engine(QObject):
         if self.media is not None:
             self.media.observe(frame, revision, start, skipped)
         if first:
+            if self.inputs is not None:
+                self.inputs.first_frame()
             self.say("live", transport + "  ·  iOS " + version, gen)
         elif resumed:
             self.video_changed.emit(gen, False)

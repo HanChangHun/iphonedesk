@@ -46,7 +46,7 @@ If you use both USB and Wi-Fi, check each one.
 | Switch the menu language and reopen the app. | The choice sticks and also changes the sidebar tooltips and tray menu. |
 | Hide the sidebar, restart the app and connect. Bring it back from the bottom bar. | It stays hidden after the restart. The window keeps its size and position. |
 | Connect in **View only** and try a Calculator digit. | The number doesn't change. Screenshots, recording and Stop sharing still work. |
-| Turn off View only, reconnect and click `2 + 3 =`. | It shows `5`. |
+| Tap `AC` in Calculator on the iPhone. Turn off View only and reconnect. As soon as the screen appears, click `2` once without pressing `F5`, then click `+ 3 =`. | The first click enters a single `2`. The result is `5`. |
 | Clear Calculator, press 7 after two seconds and 3 after another 30. | Sharing stays on and it shows 73. |
 | Press `Ctrl + ↑` and pick an app, then click the bell twice. | The app opens. Notification Center opens and closes, and the next click works. |
 | Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |

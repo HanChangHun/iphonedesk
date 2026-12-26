@@ -80,6 +80,8 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
                 _display_rotation=0,
             )
             peer.start = AsyncMock()
+            peer.need_refresh = True
+            peer.reset_input = AsyncMock()
             peer.owned = True
             peer.q.put_nowait(b"\0\0\0\0\2" + SAMPLE)
             index = len(peers)
@@ -128,6 +130,8 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(e.generation, gen + 1)
             self.assertEqual(peers[1].previous_stream, (peers[0].s._shared_session_id, False))
             self.assertIsNot(e.inputs, old_inputs)
+            for peer in peers:
+                peer.reset_input.assert_awaited_once()
             self.assertIsNot(e.control, old)
             self.assertIsNot(e.media, old_media)
             old_inputs.enqueue("home", (), time.monotonic())
