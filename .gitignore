@@ -105,6 +105,7 @@
 !/tests/fixtures.py
 !/tests/test_audio.py
 !/tests/test_capture.py
+!/tests/test_capture_workers.py
 !/tests/test_chat.py
 !/tests/test_chat_access.py
 !/tests/test_chat_history.py

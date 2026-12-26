@@ -3,6 +3,7 @@
 import threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 
 from iphonedesk.media.diagnostics import Event
 from iphonedesk.media.movie import Movie, ReportError
@@ -29,26 +30,36 @@ class Saves:
         self.busy = set()
 
     def submit(self, name, work, failure):
-        with self.lock:
-            if name in self.busy:
-                return False
-            self.busy.add(name)
+        export = None
 
         def run():
+            # A pool can enqueue this call before failing to start a thread.
+            # Only hand over the payload after a successful submission.
+            with self.lock:
+                if export is None:
+                    return
             try:
-                message, path = work()
-            except ReportError as exc:
-                self.notify(REPORT_FAILED, exc.path)
-            except Exception:  # noqa: BLE001 - never send paths or OS errors to diagnostics
-                self.notify(failure, None)
-            else:
-                self.notify(message, path)
+                self._export(*export)
             finally:
                 with self.lock:
                     self.busy.remove(name)
 
-        self.workers.submit(run)
+        with self.lock:
+            if name in self.busy:
+                return False
+            self.workers.submit(run)
+            self.busy.add(name)
+            export = work, failure
         return True
+
+    def _export(self, work, failure):
+        try:
+            message, path = work()
+        except ReportError as exc:
+            message, path = REPORT_FAILED, exc.path
+        except Exception:  # noqa: BLE001 - never send paths or OS errors to diagnostics
+            message, path = failure, None
+        self.notify(message, path)
 
     def pending(self, name=None):
         with self.lock:
@@ -67,6 +78,7 @@ class Capture:
         self.events = deque(maxlen=8192)
         self.slots = threading.BoundedSemaphore(2)
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="MP4")
+        self._last_write = None
         self.last = None
         self.due = 0.0
         self.failed = self.closed = False
@@ -94,15 +106,25 @@ class Capture:
             and sample.at - self.last < (100 if self.options.metrics or self.options.touches else 500)
         ):
             return
-        if not self.slots.acquire(blocking=False):
+        if not self._submit_frame(sample):
             return
         self.last = sample.at
         # Stay on the original cadence across small variations in delivery time,
         # but never try to encode a backlog after a stall.
         self.due = max(self.due + gap, sample.at + gap * 0.5) if self.due else sample.at + gap
-        events = tuple(self.events)
+
+    def _submit_frame(self, sample):
+        """Transfer the pending input events only when the encoder accepts the frame."""
+        if not self.slots.acquire(blocking=False):
+            return False
+        try:
+            self._last_write = self.worker.submit(self._write, sample, tuple(self.events))
+        except RuntimeError:
+            self.slots.release()
+            self.failed = True
+            return False
         self.events.clear()
-        self.worker.submit(self._write, sample, events)
+        return True
 
     def _write(self, sample, events):
         try:
@@ -118,17 +140,36 @@ class Capture:
             return
         self.closed = True
         self.worker.shutdown(wait=False)
+        last_write, self._last_write = self._last_write, None
         events = tuple(self.events)
         self.events.clear()
 
-        def finish():
-            self.worker.shutdown(wait=True)
-            try:
-                if self.failed:
-                    raise OSError("Video encoder failed")
-                return self.success, self.movie.finish(end, events)
-            finally:
-                self.movie.close()
-
         # A new recording is blocked only while the old one is being finalized.
-        self.saves.submit("record", finish, WRITE_FAILED)
+        try:
+            if self.saves.submit("record", lambda: self._finish(end, events), WRITE_FAILED):
+                return
+        except RuntimeError:  # The export pool may already be shutting down.
+            pass
+        # The single encoder runs writes in order. Don't close a movie under
+        # an active write or wait for that write on the connection thread.
+        if last_write is None:
+            self._abandon()
+        else:
+            last_write.add_done_callback(self._abandon)
+
+    def _finish(self, end, events):
+        try:
+            self.worker.shutdown(wait=True)
+            if self.failed:
+                raise OSError("Video encoder failed")
+            return self.success, self.movie.finish(end, events)
+        finally:
+            self.movie.close()
+
+    def _abandon(self, _future=None):
+        try:
+            self.movie.close()
+        except Exception:  # noqa: BLE001 - report the same failure even if flushing fails
+            pass
+        with suppress(RuntimeError):  # The window may already be gone during shutdown.
+            self.saves.notify(WRITE_FAILED, None)
