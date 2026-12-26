@@ -3,7 +3,6 @@
 import asyncio
 import contextlib
 import ipaddress
-import plistlib
 import socket
 import time
 import unittest
@@ -17,7 +16,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QDialog, QLabel, QPushButton
 
 from iphonedesk import connection
-from iphonedesk.device import link, pairing, probe, wifi_address, wireless
+from iphonedesk.device import link, pairing, probe, wifi_address, wifi_trust, wireless
 from iphonedesk.diagnostics import Scan
 from iphonedesk.engine import Engine, status_for
 from iphonedesk.ui.widgets import DeskDialog
@@ -33,6 +32,7 @@ CODE = "001234"
 def mock_phone():
     info = pairing.PairableHostInfo(name="Test PC", identifier="D872AAAB-2A4F-487C-9A81-56D114C24C14")
     host = pairing._Host(Mock(), Mock(), info)
+    host.peer_key = bytes(range(32))
     host.peer_device = tunnel_service.PeerDeviceInfo(
         account_id="untrusted",
         alt_irk=bytes(range(16)),
@@ -49,7 +49,6 @@ def isolated_records(case):
         patch.object(tunnel_service, "create_pairing_records_cache_folder", return_value=directory)
     )
     case.enterContext(patch.object(pair_records, "get_home_folder", return_value=directory))
-    case.enterContext(patch.object(wireless, "get_home_folder", return_value=directory))
     case.enterContext(patch.object(wireless, "WIFI_TARGET", directory / "wifi.sha256"))
     case.enterContext(patch.object(link, "TARGET", directory / "device.sha256"))
     case.enterContext(patch.object(link, "PIN_REQUIRED", False))
@@ -254,6 +253,50 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(pairing.recover_interrupted())
         self.assertEqual(link.allowed_phones(), {DIGEST})
         self.assertEqual(link.read_hashes(wireless.WIFI_TARGET, wifi=True), {OTHER})
+
+    def test_interrupted_wireless_upgrade_drops_only_its_own_key_and_can_retry(self):
+        link.remember(wireless.WIFI_TARGET, DIGEST, wifi=True)
+        path = self.host.pair_record_path
+        sealed = self.host.sealed_record()
+        pairing._begin_registration(DIGEST, None, sealed)
+        path.write_bytes(sealed)
+        self.assertTrue(pairing.recover_interrupted())
+        self.assertFalse(path.exists())
+        self.assertEqual(wireless.registered_phones(), {DIGEST})
+        self.assertEqual(wireless.matching_records({DIGEST}), {})
+        self.host.publish(DIGEST, self.check, lambda keep: keep())
+        self.assertEqual(wireless.selected_phone(DIGEST), SERIAL)
+
+    def test_registration_recovery_preserves_another_writers_key(self):
+        pairing._begin_registration(DIGEST, None, self.host.sealed_record())
+        replacement = mock_phone().sealed_record()
+        self.host.pair_record_path.write_bytes(replacement)
+        self.assertTrue(pairing.recover_interrupted())
+        self.assertEqual(self.host.pair_record_path.read_bytes(), replacement)
+
+    def test_usb_renewal_keeps_previous_key_on_wrong_record_or_late_cancellation(self):
+        original = self.host.sealed_record()
+        pairing.publish_usb(SERIAL, original, self.check)
+        replacement = mock_phone().sealed_record()
+        with self.assertRaises(link.NotReady):
+            pairing.publish_usb(SERIAL, replacement[:-8], self.check)
+        self.assertEqual(self.host.pair_record_path.read_bytes(), original)
+        check = Mock(side_effect=[None, asyncio.CancelledError()])
+        with self.assertRaises(asyncio.CancelledError):
+            pairing.publish_usb(SERIAL, replacement, check)
+        self.assertEqual(self.host.pair_record_path.read_bytes(), original)
+        self.assertEqual(wireless.selected_phone(DIGEST), SERIAL)
+        self.assertFalse(pairing.recover_interrupted())
+        pairing.publish_usb(SERIAL, replacement, self.check)
+        self.assertEqual(self.host.pair_record_path.read_bytes(), replacement)
+
+    def test_usb_registration_rolls_back_selector_on_failed_key_save(self):
+        link.remember(wireless.WIFI_TARGET, OTHER, wifi=True)
+        with patch.object(wifi_trust, "save_usb", side_effect=OSError), self.assertRaises(link.NotReady):
+            pairing.publish_usb(SERIAL, self.host.sealed_record(), self.check)
+        self.assertEqual(wireless.registered_phones(), {OTHER})
+        self.assertFalse(self.host.pair_record_path.exists())
+        self.assertFalse(pairing.recover_interrupted())
 
     async def test_restart_recovers_before_discovery_and_reports_the_interruption(self):
         link.remember(link.TARGET, OTHER)
@@ -1027,7 +1070,7 @@ class PairingWindowTests(WindowTestCase):
             first_id, paired_id = (item.identifier for item in attempts)
             self.assertNotEqual(first_id, paired_id)
             self.assertEqual(attempts[1].name, "iPhoneDesk " + paired_id[:4])
-            record = plistlib.loads(mock_phone().pair_record_path.read_bytes())
+            record = wifi_trust.load(wireless.WIFI_TARGET.parent, DIGEST)
             self.assertEqual(record["host_identifier"], paired_id)
             self.assertTrue(picker.wifi_btn.isEnabled())
             self.assertFalse(picker.pair_step)

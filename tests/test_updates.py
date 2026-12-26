@@ -7,6 +7,7 @@ import os
 import re
 import time
 import unittest
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -301,6 +302,146 @@ class ReleaseTests(unittest.TestCase):
             u.check(self.old, self.dir, get, expected=self.new)
         self.assertEqual(get.call_count, 2)
         self.assertFalse(self.dir.exists())
+
+
+class PortableReleaseTests(unittest.TestCase):
+    """The release list locates signed metadata. It never authorizes a ZIP by itself."""
+
+    def setUp(self):
+        self.root = publisher.Identity(Ed25519PrivateKey.generate())
+        self.enterContext(patch.object(u, "PUBLIC_KEY", self.root.public))
+        self.version = "2.0.1"
+        self.name = u.portable_name(self.version)
+        self.record = {
+            "version": self.version,
+            "url": u.asset(self.version, self.name),
+            "size": 99 * 1024 * 1024,
+            "sha256": "c" * 64,
+        }
+        self.archive = {
+            "name": self.name,
+            "state": "uploaded",
+            "size": self.record["size"],
+            "digest": "sha256:" + self.record["sha256"],
+            "browser_download_url": self.record["url"],
+        }
+        self.document = {
+            "name": u.PORTABLE_FILE,
+            "state": "uploaded",
+            "browser_download_url": u.asset(self.version, u.PORTABLE_FILE),
+        }
+        self.entry = {"tag_name": "v" + self.version, "draft": False, "assets": [self.archive, self.document]}
+        self.raw = self.signed()
+
+    def signed(self, **changes):
+        archive = self.record | changes
+        data = u.PORTABLE_DOMAIN + u.canonical(archive)
+        return u.canonical(
+            {
+                "archive": archive,
+                "signature": u.encode(self.root.private.sign(data)),
+                "proof": json.loads(publisher.release_proof(data, self.root)),
+            }
+        )
+
+    def test_signed_announcement_checks_two_small_documents_without_staging(self):
+        entries = [
+            self.entry,
+            {"tag_name": "v2.0.2", "draft": False, "assets": [{"name": "setup.exe"}]},
+            {"tag_name": "v2.1.0", "draft": False, "prerelease": True},
+            {"tag_name": "v3.0.0", "draft": True},
+        ]
+        get = Mock(side_effect=[u.canonical(entries), self.raw])
+        with (
+            patch.object(u, "stage", side_effect=AssertionError),
+            patch.object(u, "highest", side_effect=AssertionError),
+            patch.object(u, "save", side_effect=AssertionError),
+        ):
+            self.assertEqual(u.portable_offer("2.0.0", get), self.version)
+        self.assertEqual(
+            [call.args for call in get.call_args_list],
+            [(u.LIST, u.LIST_LIMIT), (self.document["browser_download_url"], u.PORTABLE_LIMIT)],
+        )
+
+    def test_current_build_does_not_need_signed_files_for_historical_releases(self):
+        get = Mock(return_value=u.canonical([self.entry | {"assets": [self.archive]}]))
+        self.assertEqual(u.portable_offer(self.version, get), "")
+        get.assert_called_once_with(u.LIST, u.LIST_LIMIT)
+        with self.assertRaises(ValueError):
+            u.portable_offer("2.0.0", get)
+        self.assertEqual(get.call_count, 2)
+
+    def test_portable_check_explains_expiry_and_wrong_clock_and_clears_the_offer(self):
+        proof = json.loads(self.raw)["proof"]
+        for now, hint in (
+            (proof["expires"], "만료"),
+            (proof["issued"] - u.CLOCK_SKEW - 1, "날짜와 시간"),
+        ):
+            obj = Mock(portable=True, busy=False, generation=0, offered=self.version, installing=False)
+            obj.window.closing = False
+            obj.finished.emit.side_effect = partial(u.Updates.complete, obj)
+            get = Mock(side_effect=[u.canonical([self.entry]), self.raw])
+            with (
+                self.subTest(now=now),
+                patch.object(u.time, "time", return_value=now),
+                patch.object(u, "portable_offer", side_effect=partial(u.portable_offer, "2.0.0", get)),
+                patch.object(u.threading, "Thread", side_effect=lambda **kw: Mock(start=kw["target"])),
+            ):
+                u.Updates.start(obj, manual=True)
+                self.assertFalse(obj.offered or obj.busy)
+                message = obj.window.toast.call_args.args[0]
+                self.assertIn(hint, message)
+                self.assertNotEqual(Language("en")(message), message)
+
+    def test_unverified_incomplete_or_changed_github_assets_cannot_offer_a_release(self):
+        for assets in (
+            None,
+            [None],
+            [{"name": []}],
+            [self.document],
+            [self.archive, self.document, self.document],
+            [self.archive, self.archive, self.document],
+            [self.archive, self.document | {"state": "open"}],
+            [self.archive | {"browser_download_url": "https://example.org/moved"}, self.document],
+            [self.archive | {"size": float(self.record["size"])}, self.document],
+            [self.archive | {"size": 1}, self.document],
+            [self.archive | {"digest": None}, self.document],
+            [self.archive | {"digest": "sha256:" + "0" * 64}, self.document],
+        ):
+            entries = [self.entry | {"assets": assets}]
+            with self.subTest(assets=assets), self.assertRaises(ValueError):
+                u.portable_offer("2.0.0", Mock(side_effect=[u.canonical(entries), self.raw]))
+
+    def test_portable_signature_expiry_domain_and_release_identity_are_enforced(self):
+        envelope = json.loads(self.raw)
+        for invalid in (
+            b"",
+            b"{}",
+            self.raw + b"\n",
+            self.raw + b" " * u.PORTABLE_LIMIT,
+            u.canonical(envelope | {"unknown": 1}),
+            u.canonical(envelope | {"proof": {}}),
+            u.canonical(envelope | {"archive": self.record | {"sha256": "a" * 64}}),
+            u.canonical(envelope | {"signature": u.encode(self.root.private.sign(u.canonical(self.record)))}),
+            u.canonical(envelope | {"proof": json.loads(self.signed(size=1))["proof"]}),
+            self.signed(url=u.asset(self.version, u.installer_name(self.version))),
+            self.signed(version="2.0.2"),
+            self.signed(size=True),
+            self.signed(size=0),
+            self.signed(size=u.MAX_PORTABLE_SIZE + 1),
+            self.signed(sha256="c" * 63),
+        ):
+            with self.subTest(invalid=invalid[:55]), self.assertRaises((InvalidSignature, ValueError)):
+                u.portable_offer("2.0.0", Mock(side_effect=[u.canonical([self.entry]), invalid]))
+        with self.assertRaises(ValueError):
+            u.verify_portable(self.raw, "2.0.2")
+        proof = envelope["proof"]
+        for now, error in (
+            (proof["expires"], u.ExpiredProof),
+            (proof["issued"] - u.CLOCK_SKEW - 1, u.FutureProof),
+        ):
+            with patch.object(u.time, "time", return_value=now), self.assertRaises(error):
+                u.verify_portable(self.raw, self.version)
 
 
 class ProofTests(unittest.TestCase):
@@ -598,9 +739,11 @@ class PublisherTests(unittest.TestCase):
             publisher.remember_passphrase("pinned", b"invalid")
         self.assertEqual(publisher.saved_passphrase("pinned"), self.secret)
         publisher.win32cred.CredWrite.assert_called_once()
-        with patch.object(publisher.win32cred, "CredRead", side_effect=publisher.pywintypes.error(5, "", "")):
-            with self.assertRaises(publisher.pywintypes.error):
-                publisher.saved_passphrase("pinned")
+        with (
+            patch.object(publisher.win32cred, "CredRead", side_effect=publisher.pywintypes.error(5, "", "")),
+            self.assertRaises(publisher.pywintypes.error),
+        ):
+            publisher.saved_passphrase("pinned")
 
     def test_checked_backup_and_recovery_leave_existing_identity_untouched(self):
         with self.assertRaises(ValueError):
@@ -712,6 +855,78 @@ class PublisherTests(unittest.TestCase):
             publisher.protect(self.backup)
         self.assertFalse(self.backup.exists())
         self.assertEqual(self.local.read_bytes(), self.original)
+
+    def test_sign_and_verify_portable_cli_before_publication(self):
+        from tools import build_portable
+
+        self.enterContext(patch.object(build_portable, "VERSION", "2.0.1"))
+        self.enterContext(patch.object(publisher, "VERSION", "2.0.1"))
+        sample = self.base / "fixture"
+        sample.write_bytes(b"plain test content")
+        archive, checksum = build_portable.write_archive(self.base, [sample])
+        sidecar = archive.with_name(archive.name + ".sha256")
+        signed = self.base / u.PORTABLE_FILE
+        self.assertFalse(signed.exists())
+        self.assertEqual(archive.name, u.portable_name("2.0.1"))
+        self.assertFalse((self.base / "update.json").exists())
+        original = sidecar.read_bytes()
+        sidecar.write_bytes(b"wrong checksum")
+        with self.assertRaises(ValueError):
+            publisher.sign_portable(archive)
+        self.assertFalse(signed.exists())
+        publisher.prompt.assert_not_called()
+        publisher.win32cred.CredRead.assert_not_called()
+        sidecar.write_bytes(original)
+        publisher.protect(self.backup)
+        publisher.rotate(self.base / "delegated.idkey")
+        path = str(self.local.parent / ".." / archive.name)
+        with patch.object(publisher.sys, "argv", ["sign_release.py", "--sign-portable", path]):
+            publisher.main()
+        with self.assertRaises(FileExistsError):
+            publisher.sign_portable(archive)
+        manifest = signed.read_bytes()
+        record, proof = u.verify_portable(manifest, "2.0.1")
+        self.assertEqual(proof["generation"], 1)
+        self.assertEqual(record.sha256, checksum)
+        self.assertEqual(record.size, archive.stat().st_size)
+        with (
+            patch.object(publisher, "read_local", side_effect=AssertionError),
+            patch.object(publisher, "saved_passphrase", side_effect=AssertionError),
+            patch.object(u.subprocess, "Popen", side_effect=AssertionError),
+            patch.object(publisher.sys, "argv", ["sign_release.py", "--verify", path]),
+        ):
+            publisher.main()
+            sidecar.write_bytes(b"wrong checksum")
+            with self.assertRaises(ValueError):
+                publisher.verify_archive(archive)
+            sidecar.unlink()
+            self.assertEqual(publisher.verify_archive(archive), record)
+            signed.write_bytes(manifest[:-1])
+            with self.assertRaises(ValueError):
+                publisher.verify_archive(archive)
+            signed.write_bytes(manifest)
+            data = archive.read_bytes()
+            archive.write_bytes(data.replace(b"fixture", b"revised"))
+            with self.assertRaises(ValueError):
+                publisher.verify_archive(archive)
+            archive.write_bytes(data)
+            renamed = self.base / u.portable_name("2.0.2")
+            renamed.write_bytes(data)
+            with self.assertRaises(ValueError):
+                publisher.verify_archive(renamed)
+
+    def test_only_an_explicit_matching_zip_and_checksum_can_be_signed(self):
+        archive = self.base / u.portable_name(publisher.VERSION)
+        data = b"not a ZIP"
+        archive.write_bytes(data)
+        archive.with_name(archive.name + ".sha256").write_text(
+            f"{hashlib.sha256(data).hexdigest()}  {archive.name}\n", encoding="ascii"
+        )
+        with self.assertRaises(ValueError):
+            publisher.sign_portable(archive)
+        self.assertFalse((self.base / u.PORTABLE_FILE).exists())
+        publisher.prompt.assert_not_called()
+        publisher.win32cred.CredRead.assert_not_called()
 
     def test_rotate_restore_and_sign_for_both_verifiers(self):
         publisher.protect(self.backup)

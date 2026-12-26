@@ -80,6 +80,14 @@ class ComposerTests(InputWindowTestCase):
         w.move_btn.click()
         self.assertLess(w.message.geometry().bottom(), w.input_bar.y())
 
+    def test_connection_tooltip_escapes_text_without_changing_accessible_label(self):
+        w = self.window
+        status = "Wi-Fi  ·  iOS <em>sample</em> & test"
+        w.status("live", status)
+        self.assertNotIn("<", w.dot.toolTip())
+        self.assertIn("&lt;em&gt;sample&lt;/em&gt; &amp; test", w.dot.toolTip())
+        self.assertIn(status, w.dot.accessibleName())
+
     def test_route_and_exit_hint_follow_language_width_and_session(self):
         w = self.window
         for code, stop in (("en", "Stop sharing"), ("ko", "화면 공유 종료")):

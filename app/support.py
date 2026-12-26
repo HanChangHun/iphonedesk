@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "2.4.3"
+VERSION = "3.0.0"
 APP_NAME = "iPhoneDesk"
 LAUNCHER = APP_NAME + ".exe"
 LEGACY_LAUNCHER = "iPhone Desk.exe"
@@ -36,6 +36,7 @@ APP_MODULES = (
     "iphonedesk.device.probe",
     "iphonedesk.device.profile",
     "iphonedesk.device.wifi_address",
+    "iphonedesk.device.wifi_trust",
     "iphonedesk.device.wireless",
     "iphonedesk.diagnostics",
     "iphonedesk.engine",
@@ -51,6 +52,7 @@ APP_MODULES = (
     "iphonedesk.recovery",
     "iphonedesk.ui.chat",
     "iphonedesk.ui.chat_memory",
+    "iphonedesk.ui.chat_review",
     "iphonedesk.ui.chat_settings",
     "iphonedesk.ui.diagnostics",
     "iphonedesk.ui.keyboard",

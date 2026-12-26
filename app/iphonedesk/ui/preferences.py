@@ -211,6 +211,7 @@ class Preferences(Sheet):
 
     def state(self):
         w, e = self.win, self.win.engine
+        control = e.control
         return (
             w.ui.choice,
             w.state,
@@ -220,7 +221,9 @@ class Preferences(Sheet):
             e.paused,
             w.media_ui.state.recording,
             w.chat_active,
-            bool(e.control and e.control.enabled),
+            bool(control and control.enabled),
+            bool(control and control.controlling),
+            e.receive_token is not None,
         )
 
     def sync(self):

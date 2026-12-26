@@ -1,6 +1,7 @@
 """Main window, session state and Windows events."""
 
 import ctypes
+import html
 import time
 from contextlib import suppress
 from ctypes import wintypes
@@ -585,7 +586,8 @@ class Window(QWidget):
         if live:
             hint = self.connection + "  ·  " + self.started
             menu += "  ·  " + self.ui("화면 공유 종료")
-        self.dot.setToolTip(hint)
+        # Qt detects rich text in tooltips, even when the label itself is plain.
+        self.dot.setToolTip(html.escape(hint, quote=False))
         self.dot.setAccessibleName(hint)
         self.more.setToolTip(menu)
 
@@ -1006,6 +1008,10 @@ class Window(QWidget):
         self.settings.setValue("receiveClipboard/" + target, bool(enabled))
         self.settings.sync()
         self.engine.set_receiving(enabled)
+        control = self.engine.control
+        if enabled and control and control.controlling:
+            self.toast("AI 또는 로컬 도구의 조작 권한이 해제되면 자동 복사를 시작합니다.")
+            return
         self.toast(
             "공유 중에 이 iPhone에서 새로 복사한 내용을 PC로 가져옵니다."
             if enabled
@@ -1015,7 +1021,8 @@ class Window(QWidget):
     def accepts_copy(self, scope):
         receiver = self.engine.receiver
         return bool(
-            self.state == "live"
+            scope is not None
+            and self.state == "live"
             and not self.closing
             and self.engine.running
             and not self.engine.view_only
@@ -1183,7 +1190,8 @@ class Window(QWidget):
             check(settings, ui("PC 키보드로 입력"), self.pc_mode, self.set_pc_mode)
             receiving = self.engine.receive_token is not None
             control = self.engine.control
-            label = "iPhone → PC 자동 복사"
+            suspended = receiving and control and control.controlling
+            label = "iPhone → PC 자동 복사 (일시 중지)" if suspended else "iPhone → PC 자동 복사"
             check(settings, ui(label), receiving, self.set_receiving).setEnabled(bool(self.engine.target))
             check(settings, ui("홈 바 클릭과 더블클릭"), self.media_ui.home_bar, self.media_ui.set_home_bar)
             if not control or not control.enabled or self.chat_active:
@@ -1369,9 +1377,14 @@ class Window(QWidget):
                     return True, hit
         if event.message == 0x02E0 and hasattr(self, "shell_identity"):  # WM_DPICHANGED
             QTimer.singleShot(0, self.shell_identity.refresh)
-        if event.message == 0x219 and event.wParam == 7:  # USB device change
-            if self.state == "pause" and not self.engine.minimized:
-                self.picker.device_changed()
+        # USB device change
+        if (
+            event.message == 0x219
+            and event.wParam == 7
+            and self.state == "pause"
+            and not self.engine.minimized
+        ):
+            self.picker.device_changed()
         if (event.message == 0x02B1 and event.wParam in (2, 4, 6, 7)) or (
             event.message == 0x218 and event.wParam in (4, 6, 18)
         ):

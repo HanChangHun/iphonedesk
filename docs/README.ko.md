@@ -48,6 +48,8 @@ Windows 11 x64 PC, iOS 27 이상 iPhone, USB 데이터 케이블 필요
 
 다른 방법: [케이블 없이 등록](USAGE.ko.md#케이블-없이-등록하기) · [IP 주소로 찾기](USAGE.ko.md#등록한-iphone을-ip-주소로-찾기)
 
+**3.0으로 업데이트한 뒤에는** 기존 Wi-Fi 기기를 한 번 [다시 등록](USAGE.ko.md#wi-fi)하세요. USB를 연결하고 **Wi-Fi 재등록**을 누르면 됩니다.
+
 ## 주요 조작법
 
 | 동작 | PC에서 |
@@ -70,6 +72,7 @@ Windows 11 x64 PC, iOS 27 이상 iPhone, USB 데이터 케이블 필요
 - 채팅으로 할 일 요청
 - PC에 설치한 [Codex, Claude Code](USAGE.ko.md#ai와-대화하기) 사용
 - 화면만 허용하거나 조작까지 허용
+- 글 입력과 리턴 키, 같은 작업에서 입력 후 이어지는 터치는 매번 확인
 - 대화, AI가 요청한 화면, 저장한 메모리 일부는 선택한 AI 업체로 전송
 
 <p align="center">

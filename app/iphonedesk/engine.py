@@ -114,6 +114,7 @@ class Engine(QObject):
         self.address = None
         self.receiver = None
         self.receive_token = None
+        self._copy_epoch = object()
         self.scan_task = None
         self._pairing_review = None
         self._saved_pairing = None
@@ -216,14 +217,28 @@ class Engine(QObject):
             if enabled and self.running and self.enabled and self.target and not self.view_only
             else None
         )
+        self.refresh_receiving()
+
+    def refresh_receiving(self):
+        """Restart from a new baseline without changing the user's auto-copy preference."""
+        self._copy_epoch = object()
         receiver, loop = self.receiver, self.loop
         if receiver and loop and not loop.is_closed():
             with contextlib.suppress(RuntimeError):
                 loop.call_soon_threadsafe(receiver.changed.set)
 
     def receiving(self, gen):
-        if self.current(gen) and self.running and not self.paused and not self.view_only:
-            return self.receive_token
+        token, epoch = self.receive_token, self._copy_epoch
+        commands = self.control
+        if (
+            token is not None
+            and self.current(gen)
+            and self.running
+            and not self.paused
+            and not self.view_only
+            and not (commands and commands.controlling)
+        ):
+            return token, epoch
         return None
 
     def set_minimized(self, value):

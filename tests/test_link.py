@@ -2,6 +2,7 @@
 
 import asyncio
 import unittest
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -12,6 +13,7 @@ from PySide6.QtGui import QColor, QImage
 from iphonedesk.device import link
 from iphonedesk.device.clipboard import pc_content
 from iphonedesk.device.link import CoverState, Mirror, NotReady, device_hash, find_phone, tunnel
+from iphonedesk.diagnostics import Code
 from iphonedesk.engine import Engine
 from tests.fixtures import app_screen, service_context, stop_task
 
@@ -21,11 +23,18 @@ def session(identifier):
 
 
 class BoundaryTests(unittest.IsolatedAsyncioTestCase):
-    async def test_reject_unknown_ios_or_older_version(self):
-        for value in ("26.9", "", None, "beta"):
-            with self.assertRaises(NotReady):
+    def test_reject_unknown_ios_or_older_version(self):
+        for value in ("27", "27.0", "27.1.2", "28.10"):
+            self.assertEqual(link.supported_version(value), value)
+        with self.assertRaises(NotReady) as error:
+            link.supported_version("26.9")
+        self.assertIs(error.exception.code, Code.UNSUPPORTED)
+        malformed = ("", None, "beta", 27, True, "27.", "27.0.", "27..1", "27.0.0.1", "２７.０")
+        decorated = ("+27.0", " 27", "27.0\n", "27.1 beta", "27.0<em>test</em>", "27." + "1" * 4096)
+        for value in (*malformed, *decorated):
+            with self.subTest(value=str(value)[:40]), self.assertRaises(NotReady) as error:
                 link.supported_version(value)
-        self.assertEqual(link.supported_version("27.0"), "27.0")
+            self.assertIs(error.exception.code, Code.VERSION)
 
     @patch("iphonedesk.device.link.PIN_REQUIRED", False)
     async def test_usb_phone_only(self):
@@ -609,7 +618,7 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
             s._touch_service_id = 257
             initial, fresh = AsyncMock(), AsyncMock()
             s._uhs = initial
-            s._stop_hid.side_effect = lambda: setattr(s, "_uhs", fresh)
+            s._stop_hid.side_effect = partial(setattr, s, "_uhs", fresh)
             ctx, ds = service_context()
             ds.get_media_stream_server_status.return_value = {"sessions": []}
             with (

@@ -24,12 +24,12 @@ The installer isn't code-signed, so Windows may show **Unknown publisher**. Chec
 Get the source from a place you trust and [set up Python](DEVELOPMENT.md#environment). Download the installer, `update.json`, `update.sig`, `update-proof.json` and `SHA256SUMS.txt` into one folder. Then run this from the project folder with the path to your installer.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.1-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-3.0.0-Setup-x64.exe
 ```
 
 If it passes, you'll see `verified` and the expiry time in UTC. The installer isn't run.
 
-The signature covers only the installer. For the portable ZIP, compare the hash.
+For the portable edition, download the ZIP and `portable-update.json` from the same release into one folder. Use the ZIP path with `--verify`. If the release has no signed ZIP record, compare the hash instead.
 
 </details>
 
@@ -78,12 +78,12 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 믿을 수 있는 경로로 소스를 받아 [Python 환경](DEVELOPMENT.ko.md#개발-환경)을 준비합니다. 설치 파일과 `update.json`, `update.sig`, `update-proof.json`, `SHA256SUMS.txt`를 한 폴더에 받고 프로젝트 폴더에서 실행합니다. 설치 파일 경로는 알맞게 바꾸세요.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-2.0.1-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-3.0.0-Setup-x64.exe
 ```
 
 통과하면 `verified`와 만료 시각(UTC)이 나옵니다. 설치 파일은 실행하지 않습니다.
 
-이 서명은 설치 파일에만 적용됩니다. 포터블 ZIP은 해시만 비교하세요.
+포터블판은 같은 버전의 ZIP과 `portable-update.json`을 한 폴더에 받으세요. 위 명령의 `--verify` 뒤에 ZIP 경로를 넣으면 됩니다. 서명 정보가 없는 이전 버전은 해시를 비교하세요.
 
 </details>
 

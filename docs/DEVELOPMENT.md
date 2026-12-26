@@ -26,10 +26,12 @@ When you add an app module, list it in both [.gitignore](../.gitignore) and [APP
 
 ## Build the Windows installer
 
-You also need the 64-bit .NET Framework C# compiler. The output path must not exist yet, and both output and cache have to be outside the checkout. No signing key is needed.
+You also need the 64-bit .NET Framework C# compiler. No signing key is needed. The installer goes in `.build/<version>/installer/`. The builder reuses the runtime and wheel manifest in `.build/cache/`.
+
+Git ignores `.build/`. Both builders accept subfolders of `.build/` or paths outside the checkout. To rebuild the same version, use `--out` to specify a folder that doesn't exist yet. When dependencies change, you can use `--cache` and `--wheels` to select fresh caches. Keep signing keys and backups outside the checkout.
 
 ```powershell
-.\.venv\Scripts\python.exe -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
+.\.venv\Scripts\python.exe -B tools\build_release.py
 ```
 
 On an upgrade, [Setup](../tools/bootstrap.py) verifies and reuses the previous version's libraries. If you change dependencies, do a clean install, review the new list with `package_inventory` and update `REUSE_HASH`.
@@ -46,15 +48,25 @@ On a publishing PC, `.\.venv\Scripts\python.exe tools\sign_release.py --remember
 
 ## Portable review build
 
-The output path must be new here as well.
+The portable build goes in `.build/<version>/portable/`. Skip the download if `.build/wheels/` already contains the current set of locked wheels. Replace `2.4.1` in the examples with the version you're building.
 
 ```powershell
-py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest ..\desk-wheels
-py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
-& '..\desk-review\iPhoneDesk\runtime\python.exe' -I -B tools\verify.py --soak
+py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest .\.build\wheels
+py -3.13 -B tools\build_portable.py
+& '.\.build\2.4.1\portable\iPhoneDesk\runtime\python.exe' -I -B tools\verify.py --soak
 ```
 
 [The builder](../tools/build_portable.py) writes a ZIP and a `.zip.sha256` file. Your settings, pairings and Apple developer images stay out of the archive.
+
+A ZIP for your own review needs no signature. To publish one, keep the two files in the same folder on a trusted publishing PC and sign the ZIP. Change the version to match your build.
+
+```powershell
+$zip = '.\.build\2.4.1\portable\iPhoneDesk-2.4.1-Portable-x64.zip'
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --sign-portable $zip
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify $zip
+```
+
+Upload the ZIP, the checksum and the new `portable-update.json` together. Starting with 3.0, the portable app checks the signature and compares the ZIP size and SHA-256 on GitHub with this record.
 
 In the release notes, list the installer first and say that the portable ZIP has to be updated by hand. Name the files like `iPhoneDesk-2.0.1-Setup-x64.exe` and `iPhoneDesk-2.0.1-Portable-x64.zip`.
 
@@ -83,7 +95,7 @@ py -3.13 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 The first command checks that the download links match the app version. While you're preparing an unpublished version, pass the current public one, for example `--published-version 2.0.1`.
 
-Then open `http://127.0.0.1:8000/` and `http://127.0.0.1:8000/ko/` and try the video, the AI examples and the language switch. Repeat on a narrow screen and with reduced motion.
+Then open `http://127.0.0.1:8000/` and `http://127.0.0.1:8000/ko/` and try the video, the AI examples, the FAQ and the language switch. If you switch languages with an answer open, the same one should open on the other page. Repeat on a narrow screen and with reduced motion.
 
 The font is a subset of [Wanted Sans v1.0.3](https://github.com/wanteddev/wanted-sans/tree/v1.0.3) ([SIL Open Font License](site/wanted-sans-OFL.txt)). If you add Korean characters the subset doesn't have, install FontTools and Brotli, download the [original variable font](https://github.com/wanteddev/wanted-sans/blob/v1.0.3/packages/wanted-sans/fonts/variable/WantedSansVariable.ttf) and rebuild the subset.
 
@@ -127,12 +139,13 @@ Test [pairing without a cable](USAGE.md#pair-without-a-cable) on a test iPhone y
 - Once the user cancels, switches devices or locks Windows, throw away any reply that arrives late. The old tunnel has to close before the next request runs. (`connection.py`)
 - Each share gets a new input queue, and only the current queue may mark text as sent. (`inputs.py`)
 - A still screen and a dead stream aren't the same thing. If the last frame is old, accept input only when the sender's count matches what was received. (`video.py`)
-- Searching for devices never changes saved addresses or opens a tunnel. A Wi-Fi connection verifies the device identity and never falls back to USB. (`wireless.py`)
-- Pairing without a cable must not overwrite an existing pairing record. (`pairing.py`)
+- Searching for devices never changes saved addresses or opens a tunnel. A Wi-Fi connection checks the device signature against the enrolled key, verifies the device identifier and never falls back to USB. (`wireless.py`, `wifi_trust.py`)
+- Protect Wi-Fi keys with DPAPI for the current Windows account. Pairing without a cable must never overwrite existing keys. If pairing is interrupted, remove only what that attempt added. (`pairing.py`)
 - Prepare the developer image only when the user starts a connection. (`connection.py`)
 - Every local command is checked again for its signature, approved tool, five-minute limit and sharing state. Input also needs control permission and a valid one-use screen ID, and it goes through the normal input queue. (`local_pipe.py`, `control.py`)
 - Codex and Claude Code may reach the iPhone only with the permission issued to the current chat. The process that looks up models never receives chat content.
-- Read the PC clipboard only when the user copies or pastes, and accept copies from the iPhone only if auto-copy is on for that phone. (`clipboard.py`)
+- AI chat requires individual approval for typing, Return, and every tap or swipe after typing in the same task. Cancel the request if the screen or permission changes during review. (`commands/chat.py`, `ui/chat_review.py`)
+- Read the PC clipboard only when the user copies or pastes. Pause auto-copy while a tool has control permission and accept only new copies after control ends. (`clipboard.py`, `engine.py`)
 - Recordings and diagnostic logs share one millisecond clock. In `timeline.jsonl`, `ms` is the time since the video started, and `fps` and `preview_skipped` count the pictures decoded and skipped in the previous second. (`media/`)
 - Don't change the identifiers used for update signatures, Windows credentials or local commands. PCs upgraded from 1.x also keep their install path and launcher.
 

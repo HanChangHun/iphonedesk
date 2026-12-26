@@ -1,9 +1,8 @@
 """Test menu preferences and startup with disposable profiles and shortcuts."""
 
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pythoncom
 from PySide6.QtCore import QSettings
@@ -13,7 +12,6 @@ from iphonedesk import updates
 from iphonedesk.engine import Engine
 from iphonedesk.ui import startup, taskbar
 from iphonedesk.ui.window import Window
-from iphonedesk.updates import available as list_available
 from tests.fixtures import WindowTestCase
 
 
@@ -57,7 +55,7 @@ class PreferenceTests(WindowTestCase):
         self.settings.value.side_effect = lambda name, default=None, **_: default
         self.auto = self.enterContext(patch.object(updates, "offer", return_value="1.3.0"))
         self.download = self.enterContext(patch.object(updates, "check", return_value="1.3.0"))
-        self.lookup = self.enterContext(patch.object(updates, "available", return_value="1.2.0"))
+        self.lookup = self.enterContext(patch.object(updates, "portable_offer", return_value="2.0.1"))
         self.launch = self.enterContext(patch.object(updates, "launch"))
         self.browser = self.enterContext(patch.object(updates.QDesktopServices, "openUrl", return_value=True))
 
@@ -156,7 +154,7 @@ class PreferenceTests(WindowTestCase):
         self.assertNotIn("Windows 로그인 시 실행", top)
         self.assertNotIn("업데이트 자동 확인", options)
         self.assertIn("지금 확인", options)
-        self.assertIn("GitHub에서 보기", options)
+        self.assertFalse(options["GitHub에서 보기"].isEnabled())
         self.assertTrue(any("포터블" in name for name in options))
         self.folder.assert_not_called()
         with patch.object(updates.threading, "Thread") as thread:
@@ -172,10 +170,10 @@ class PreferenceTests(WindowTestCase):
         self.browser.assert_not_called()
         self.window.set_language("en")
         _, options = self.actions("Updates")
-        options["View on GitHub  v1.2.0"].trigger()
+        options["View on GitHub  v2.0.1"].trigger()
         self.assertEqual(
             self.browser.call_args.args[0].toString(),
-            "https://github.com/HanChangHun/iphonedesk/releases/tag/v1.2.0",
+            "https://github.com/HanChangHun/iphonedesk/releases/tag/v2.0.1",
         )
         u.install()
         self.download.assert_not_called()
@@ -196,29 +194,46 @@ class PreferenceTests(WindowTestCase):
                 self.assertEqual(self.window.message.text(), self.window.ui(expected))
         u.offered = "../../unexpected"
         u.open_release()
-        self.assertEqual(
-            self.browser.call_args.args[0].toString(),
-            "https://github.com/HanChangHun/iphonedesk/releases/latest",
-        )
+        self.browser.assert_not_called()
+        u.offered = "2.0.1"
         self.window.closing = True
         u.open_release()
-        self.browser.assert_called_once()
+        self.browser.assert_not_called()
         self.window.closing = False
 
-    def test_portable_query_uses_only_the_release_list(self):
-        get = Mock(
-            return_value=json.dumps(
-                [
-                    {"tag_name": "v1.2.0", "draft": False},
-                    {"tag_name": "v2.0.0", "draft": False, "prerelease": True},
-                    {"tag_name": "v3.0.0", "draft": True},
-                ]
-            ).encode()
-        )
-        with patch.object(updates, "stage") as stage:
-            self.assertEqual(list_available("1.1.0", get), "1.2.0")
-            get.assert_called_once_with(updates.LIST, 512 * 1024)
-            stage.assert_not_called()
+    def test_failed_portable_recheck_clears_the_previous_offer_and_never_opens_latest(self):
+        u = self.controller(portable=True)
+        u.offered = "2.0.1"
+        previous = self.actions()[1]["GitHub에서 보기  v2.0.1"]
+        self.lookup.side_effect = updates.InvalidSignature
+        with patch.object(updates.threading, "Thread") as thread:
+            u.start(True)
+            previous.trigger()
+            self.browser.assert_not_called()
+            thread.call_args.kwargs["target"]()
+        self.app.processEvents()
+        self.assertFalse(u.offered)
+        self.assertFalse(self.actions()[1]["GitHub에서 보기"].isEnabled())
+        self.assertIn("확인하지 못했습니다", self.window.message.text())
+        previous.trigger()
+        self.browser.assert_not_called()
+        self.download.assert_not_called()
+        self.launch.assert_not_called()
+
+    def test_portable_recheck_cannot_redirect_a_previous_menu_action(self):
+        u = self.controller(portable=True)
+        u.offered = "2.0.1"
+        previous = self.actions()[1]["GitHub에서 보기  v2.0.1"]
+        self.lookup.return_value = "2.0.2"
+        with patch.object(updates.threading, "Thread") as thread:
+            u.start(True)
+            thread.call_args.kwargs["target"]()
+        self.app.processEvents()
+        previous.trigger()
+        self.browser.assert_not_called()
+        self.actions()[1]["GitHub에서 보기  v2.0.2"].trigger()
+        self.browser.assert_called_once()
+        self.assertTrue(self.browser.call_args.args[0].toString().endswith("/releases/tag/v2.0.2"))
 
     def test_manual_check_only_offers_and_normal_close_never_installs(self):
         u = self.controller()

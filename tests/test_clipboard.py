@@ -58,6 +58,30 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
         self.pb.set_text.return_value = self.ours
         self.enterContext(patch("iphonedesk.device.link.PasteboardService", return_value=self.ctx))
 
+    async def test_temporary_paste_never_resolves_or_replaces_protected_phone_content(self):
+        private = promised(4)
+        private["pasteboard"]["sourceMetadata"] = {"isLocalOnly": True}
+        hidden = promised(4)
+        hidden["pasteboard"]["items"][0]["data"]["org.nspasteboard.ConcealedType"] = {}
+        for sample in (
+            snapshot(4, localOnly=True),
+            snapshot(4, expirationDate=123),
+            {**promised(4), "sourceMetadata": {"concealed": True}},
+            private,
+            hidden,
+        ):
+            self.pb.get.reset_mock()
+            self.pb.get.side_effect = [sample]
+            with self.assertRaises(NotReady):
+                await self.m.transfer("text", restore=True, typing=True)
+            self.pb.get.assert_awaited_once()
+        self.pb.get.side_effect = [self.prev, {**self.prev, "sourceMetadata": {"localOnly": True}}]
+        with self.assertRaises(NotReady):
+            await self.m.transfer("text", restore=True)
+        self.pb.set_text.assert_not_awaited()
+        self.pb.set.assert_not_awaited()
+        self.send.assert_not_awaited()
+
     async def test_duplicate_content_with_new_version_cannot_be_pasted_or_restored(self):
         for replacement in (clipboard("third party", 6), clipboard("한글 test", 6)):
             self.send.reset_mock()
@@ -520,6 +544,63 @@ class PreferenceTests(WindowTestCase):
         self.window.set_receiving(False)
         self.live(self.a)
         self.assertIsNone(self.engine.receive_token)
+
+    def test_control_pauses_auto_copy_and_queued_copy_does_not_survive_release(self):
+        from iphonedesk.commands.control import Commands
+
+        self.live(self.a)
+        e = self.engine
+        c = e.control = Commands(e, NS(view_only=False, closed=False, cover=self.cover), e.generation)
+        self.addCleanup(c.close)
+        self.window.set_receiving(True)
+        original = e.receiver.scope()
+        self.assertIsNotNone(original)
+        old = sync.Copy(original, 10, time.monotonic(), text="before access")
+        e.receiver.latest = old.started
+        screen = c.grant_chat(None, control=False)
+        self.assertEqual(e.receiver.scope(), original)
+        self.assertIsNotNone(c.grant_chat(screen, control=True))
+        self.assertIsNone(e.receiver.scope())
+        self.assertFalse(self.window.accepts_copy(None))
+        self.window.receive_copy(old)
+        menu = self.window.settings_actions()
+        self.assertTrue(any(a.isChecked() and "자동 복사 (일시 중지)" in a.text() for a in menu.actions()))
+        menu.deleteLater()
+        c.disable()
+        self.assertIsNotNone(e.receiver.scope())
+        self.assertNotEqual(e.receiver.scope(), original)
+        self.assertTrue(self.stored["receiveClipboard/" + self.a])
+        self.window.receive_copy(old)
+        self.send.assert_not_called()
+        self.assertIsNotNone(c.grant_chat(None, control=True))
+        self.window.set_receiving(False)
+        c.disable()
+        self.assertIsNone(e.receiver.scope())
+
+    def test_open_settings_track_pauses_without_switching_auto_copy_off(self):
+        from PySide6.QtWidgets import QCheckBox
+
+        from iphonedesk.commands.control import Commands
+
+        self.live(self.a)
+        e = self.engine
+        c = e.control = Commands(e, NS(view_only=False, closed=False, cover=self.cover), e.generation)
+        self.addCleanup(c.close)
+        self.window.set_receiving(True)
+        grant = c.grant_chat(None, control=False)
+        self.window.show_preferences()
+        tabs = self.window.preferences.tabs
+        tabs.setCurrentIndex(tabs.count() - 1)
+        for paused in (False, True, False):
+            grant = c.grant_chat(grant, control=paused)
+            self.assertIsNotNone(grant)
+            self.window.update_brand()
+            self.app.processEvents()
+            switch = next(
+                box for box in tabs.currentWidget().findChildren(QCheckBox) if "자동 복사" in box.text()
+            )
+            self.assertTrue(switch.isEnabled() and switch.isChecked())
+            self.assertEqual("일시 중지" in switch.text(), paused)
 
     def test_real_worker_resumes_clipboard_after_unlock_and_stops_on_minimize(self):
         from types import SimpleNamespace

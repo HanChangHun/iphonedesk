@@ -13,6 +13,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
+from zipfile import is_zipfile
 
 import pywintypes
 import win32cred
@@ -319,6 +320,15 @@ def release_proof(data, identity):
     return proof
 
 
+def _release_file(path, limit):
+    from iphonedesk.updates import regular
+
+    if not regular(path) or not path.is_file() or not 0 < path.stat().st_size <= limit:
+        raise ValueError("Missing or invalid " + path.name)
+    with path.open("rb") as source:
+        return source.read(limit + 1)
+
+
 def verify_installer(setup):
     """Verify a download locally with only the public key. Never execute the installer."""
     from iphonedesk.updates import (
@@ -328,7 +338,6 @@ def verify_installer(setup):
         installer_name,
         locked_update,
         order,
-        regular,
         verify,
         verify_proof,
     )
@@ -338,11 +347,7 @@ def verify_installer(setup):
         raise ValueError("Select the installer with its original release filename")
 
     def read(name, limit):
-        path = setup.parent / name
-        if not regular(path) or not path.is_file() or not 0 < path.stat().st_size <= limit:
-            raise ValueError("Missing or invalid " + name)
-        with path.open("rb") as source:
-            return source.read(limit + 1)
+        return _release_file(setup.parent / name, limit)
 
     data = read("update.json", 4096)
     record = verify(data, read("update.sig", 64), version)
@@ -354,11 +359,79 @@ def verify_installer(setup):
         raise ValueError("Checksum file does not match the signed manifest")
     with locked_update(setup):
         check_binary(read(setup.name, record.size), record)
-    print(setup.name, record.size, record.sha256, "verified")
+    _verified(setup, record, proof)
+    return record
+
+
+def _verified(path, record, proof):
+    print(path.name, record.size, record.sha256, "verified")
     if proof:
         expires = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(proof["expires"]))
         print("Release key generation", proof["generation"], "proof expires", expires)
+
+
+def _signing_keys():
+    root = read_local(KEY_FILE, secret=saved_passphrase("pinned"))
+    active = KEY_FILE.with_name("release-key.dpapi")
+    signer = read_local(active, secret=saved_passphrase("release")) if active.exists() else root
+    return root, signer
+
+
+def _archive_record(archive, version, *, signing=False):
+    """Hash a locked ZIP in place. Never extract or launch its contents."""
+    from iphonedesk.updates import MAX_PORTABLE_SIZE, Download, asset, locked_update, portable_name
+
+    if archive.name != portable_name(version):
+        raise ValueError("Select the portable ZIP with its original release filename")
+    with locked_update(archive):
+        size = archive.stat().st_size
+        if not 0 < size <= MAX_PORTABLE_SIZE or not is_zipfile(archive):
+            raise ValueError("Invalid portable ZIP")
+        with archive.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+    checksum = archive.with_name(archive.name + ".sha256")
+    if signing or checksum.exists():
+        line = f"{digest}  {archive.name}".encode("ascii")
+        if _release_file(checksum, 512) not in (line + b"\n", line + b"\r\n"):
+            raise ValueError("Checksum file does not match the portable ZIP")
+    return Download(version, asset(version, archive.name), size, digest)
+
+
+def verify_archive(archive):
+    """Verify the signed portable download with only the public key."""
+    from iphonedesk.updates import PORTABLE_FILE, PORTABLE_LIMIT, verify_portable
+
+    version = archive.name.removeprefix("iPhoneDesk-").removesuffix("-Portable-x64.zip")
+    raw = _release_file(archive.with_name(PORTABLE_FILE), PORTABLE_LIMIT)
+    record, proof = verify_portable(raw, version)
+    if _archive_record(archive, version) != record:
+        raise ValueError("ZIP does not match its signed record")
+    _verified(archive, record, proof)
     return record
+
+
+def sign_portable(archive):
+    """Sign only an explicitly approved release archive. Local builds never require a key."""
+    from iphonedesk.updates import PORTABLE_DOMAIN, PORTABLE_FILE, canonical, encode, verify_portable
+
+    path = archive.with_name(PORTABLE_FILE)
+    if path.exists():
+        raise FileExistsError("Existing portable release files are never replaced.")
+    record = _archive_record(archive, VERSION, signing=True)
+    data = PORTABLE_DOMAIN + canonical(vars(record))
+    root, signer = _signing_keys()
+    raw = canonical(
+        {
+            "archive": vars(record),
+            "signature": encode(root.private.sign(data)),
+            "proof": json.loads(release_proof(data, signer)),
+        }
+    )
+    if verify_portable(raw, VERSION)[0] != record:
+        raise ValueError("Portable release does not match the embedded public key")
+    write_new(path, raw)
+    if verify_archive(archive) != record:
+        raise ValueError("Signed portable ZIP changed")
 
 
 def sign(folder):
@@ -387,13 +460,11 @@ def sign(folder):
         record = Download(VERSION, asset(VERSION, name), len(executable), digest)
         check_binary(executable, record)
         data = canonical(vars(record))
-        root = read_local(KEY_FILE, secret=saved_passphrase("pinned"))
+        root, signer = _signing_keys()
         # All shipped clients pin the original key and can skip intermediate releases.
         signature = root.private.sign(data)
         if verify(data, signature, VERSION) != record:
             raise RuntimeError("Manifest does not match the embedded public key")
-        active = KEY_FILE.with_name("release-key.dpapi")
-        signer = read_local(active, secret=saved_passphrase("release")) if active.exists() else root
         proof = release_proof(data, signer)
         hashes = f"{digest}  {name}\n".encode("ascii")
         for filename, content in zip(outputs, (data, signature, proof, hashes), strict=True):
@@ -422,6 +493,9 @@ def main():
     )
     action.add_argument("--sign", type=Path, help="Directory containing the approved installer")
     action.add_argument(
+        "--sign-portable", type=Path, metavar="ZIP", help="Sign an approved portable release ZIP"
+    )
+    action.add_argument(
         "--remember-passphrase",
         choices=("pinned", "release"),
         help="Save a verified signing passphrase in Windows Credential Manager on this PC",
@@ -432,13 +506,20 @@ def main():
         help="Remove the saved signing passphrase without changing the key or backup",
     )
     action.add_argument(
-        "--verify", type=Path, metavar="EXE", help="Check an installer and its release files offline"
+        "--verify",
+        type=Path,
+        metavar="FILE",
+        help="Check an installer or portable ZIP and its release files offline",
     )
     args = parser.parse_args()
     if args.backup_copy and not args.protect:
         parser.error("--backup-copy requires --protect")
     if args.verify:
-        verify_installer(args.verify.absolute())
+        verify = verify_archive if args.verify.suffix.lower() == ".zip" else verify_installer
+        # Collapse ".." in a CLI path without following links before the regular-file checks.
+        verify(Path(os.path.abspath(args.verify)))
+    elif args.sign_portable:
+        sign_portable(Path(os.path.abspath(args.sign_portable)))
     elif args.remember_passphrase:
         remember_passphrase(args.remember_passphrase)
         print("Saved and verified the signing passphrase for this Windows account on this PC.")

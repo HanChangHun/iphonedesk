@@ -183,6 +183,7 @@ class Conversation(QObject):
 
     def _finish(self, reason):
         self.watchdog.stop()
+        self.access.end_turn()
         self.busy = False
         self.turn = self.pending = None
         self.question = ""

@@ -154,11 +154,25 @@ class Commands:
             return None
         return cover.revision
 
+    @property
+    def controlling(self):
+        grant = self.permission
+        # Only an explicitly read-only grant may coexist with auto-copy. Teardown
+        # must still revoke a partially constructed or already invalid grant.
+        return grant is not None and getattr(grant, "control", True) is not False
+
+    def _set_permission(self, grant):
+        # Automated taps must not silently copy phone data to the Windows clipboard.
+        previous = self.controlling
+        self.permission = grant
+        if previous != self.controlling and self.engine.control is self:
+            self.engine.refresh_receiving()
+
     def _replace_chat(self, control, revision):
         # A different identity invalidates queued input and in-flight screen replies.
         self.view = None
         self.activity = ("", 0.0)
-        self.permission = Grant(None, control, revision)
+        self._set_permission(Grant(None, control, revision))
         return self.permission
 
     def grant_chat(self, previous, *, control):
@@ -195,14 +209,15 @@ class Commands:
                 or type(control) is not bool
             ):
                 return False
-            self.permission = Grant(pairing.peer, control)
+            self._set_permission(Grant(pairing.peer, control))
             self.pairing = None
             self.deadline = time.monotonic() + IDLE_SECONDS
             return True
 
     def disable(self):
         with self.guard:
-            self.gate = self.pairing = self.permission = self.view = None
+            self.gate = self.pairing = self.view = None
+            self._set_permission(None)
             self.deadline = 0.0
             self.activity = ("", 0.0)
             listener, self.listener = self.listener, None
@@ -397,11 +412,13 @@ class Commands:
             return reply
 
     def current(self, view):
+        # The chat review can inspect freshness while the device worker tears down its frame.
+        latest = self.latest
         return (
             view.epoch == self.epoch
             and view.revision == self.revision
-            and self.latest is not None
-            and view.angle == self.latest[3]
+            and latest is not None
+            and view.angle == latest[3]
             and time.monotonic() < view.expires
         )
 

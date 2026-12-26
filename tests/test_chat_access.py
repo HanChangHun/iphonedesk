@@ -145,6 +145,101 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.c.enabled)
         self.assertTrue(other.grant("screen"))
 
+    async def test_sensitive_input_requires_a_review_and_only_uses_the_original_arguments_once(self):
+        self.assertTrue(self.access.grant("control"))
+        view = metadata(await self.call("iphone_screen"))["view"]
+        args = {"view": view, "text": "정확한 문구\n두 번째 줄"}
+        result = await self.call("iphone_type", **args)
+        self.assertFalse(result["success"])
+        self.assertNotIn("문구", repr(result))
+        requests = []
+        self.access.review = lambda *parts: requests.append(parts)
+        done = self.e.loop.create_future()
+        self.access.begin("iphone_type", args, done.set_result)
+        self.assertEqual(len(requests), 1)
+        op, preview, observed, expires, accept = requests[0]
+        self.assertIs(observed, self.c.view)
+        self.assertLessEqual(expires, observed.expires)
+        self.assertEqual((op, preview), ("type", args))
+        args["text"] = "changed by provider"
+        preview["text"] = "changed preview"
+        self.assertFalse((await self.call("iphone_tap", view=view, x=1, y=1))["success"])
+        self.assertFalse((await self.call("iphone_screen"))["success"])
+        self.m.transfer.assert_not_awaited()
+        self.assertFalse(done.done())
+        accept()
+        accept()
+        self.assertTrue((await asyncio.wait_for(done, 2))["success"])
+        self.m.transfer.assert_awaited_once_with("정확한 문구\n두 번째 줄", restore=True, typing=True)
+        self.assertFalse((await self.call("iphone_type", **args))["success"])
+        self.assertEqual(len(requests), 1)
+
+    async def test_post_typing_touches_and_return_require_separate_reviews_but_navigation_does_not(self):
+        self.assertTrue(self.access.grant("control"))
+        decisions = []
+
+        def review(op, args, view, expires, approve):
+            decisions.append(op)
+            approve()
+
+        self.access.review = review
+
+        async def act(name, **args):
+            view = metadata(await self.call("iphone_screen"))["view"]
+            self.assertTrue((await self.call(name, view=view, **args))["success"])
+
+        await act("iphone_tap", x=5, y=7)
+        await act("iphone_button", button="home")
+        self.assertFalse(decisions)
+        await act("iphone_type", text="text")
+        self.assertTrue((await self.call("iphone_status"))["success"])
+        await act("iphone_tap", x=5, y=7)
+        await act("iphone_swipe", x=5, y=7, to_x=5, to_y=7, ms=100)
+        self.access.end_turn()
+        await act("iphone_tap", x=5, y=7)
+        await act("iphone_button", button="return")
+        self.assertEqual(decisions, ["type", "tap", "swipe", "button"])
+        self.m.key.assert_awaited_once_with(40)
+
+    async def test_stale_or_invalidated_approval_cannot_type_or_press_return(self):
+        requests, results = [], []
+        self.access.review = lambda *parts: requests.append(parts)
+        for reason in ("view", "expired", "grant", "revoked", "turn", "transfer"):
+            with self.subTest(reason=reason):
+                self.assertTrue(self.access.grant("control"))
+                view = metadata(await self.call("iphone_screen"))["view"]
+                self.access.begin("iphone_button", {"view": view, "button": "return"}, results.append)
+                approve = requests.pop()[-1]
+                if reason == "view":
+                    self.c.changed()
+                elif reason == "grant":
+                    self.assertTrue(self.access.grant("control"))
+                elif reason == "revoked":
+                    self.access.revoke()
+                    self.assertTrue(self.access.grant("control"))
+                elif reason == "turn":
+                    self.access.end_turn()
+                elif reason == "transfer":
+                    other = chat.PhoneAccess(self.e)
+                    self.assertTrue(self.access.transfer_to(other))
+                if reason == "expired":
+                    with patch.object(chat, "time", NS(monotonic=lambda: time.monotonic() + 40)):
+                        approve()
+                else:
+                    approve()
+                await asyncio.sleep(0)
+                self.m.key.assert_not_awaited()
+                self.assertTrue(all(not reply["success"] for reply in results))
+        other.revoke()
+
+    async def test_screen_only_cannot_open_a_review(self):
+        self.assertTrue(self.access.grant("screen"))
+        self.access.review = lambda *_: self.fail("screen access cannot approve actions")
+        self.assertFalse((await self.call("iphone_type", view="a" * 32, text="plain"))["success"])
+        self.assertFalse((await self.call("iphone_button", view="a" * 32, button="return"))["success"])
+        self.m.transfer.assert_not_awaited()
+        self.m.key.assert_not_awaited()
+
     async def test_expiry_pause_and_minimize_do_not_restore_access(self):
         other = chat.PhoneAccess(self.e)
         self.assertTrue(self.access.grant("screen"))

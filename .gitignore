@@ -67,6 +67,7 @@
 !/app/iphonedesk/device/probe.py
 !/app/iphonedesk/device/profile.py
 !/app/iphonedesk/device/wifi_address.py
+!/app/iphonedesk/device/wifi_trust.py
 !/app/iphonedesk/device/wireless.py
 
 !/app/iphonedesk/media/
@@ -83,6 +84,7 @@
 !/app/iphonedesk/ui/__init__.py
 !/app/iphonedesk/ui/chat.py
 !/app/iphonedesk/ui/chat_memory.py
+!/app/iphonedesk/ui/chat_review.py
 !/app/iphonedesk/ui/chat_settings.py
 !/app/iphonedesk/ui/diagnostics.py
 !/app/iphonedesk/ui/keyboard.py
@@ -134,6 +136,7 @@
 !/tests/test_taskbar.py
 !/tests/test_updates.py
 !/tests/test_wifi_address.py
+!/tests/test_wifi_trust.py
 !/tests/test_wireless.py
 
 !/docs/

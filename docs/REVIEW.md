@@ -22,7 +22,7 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Turn **⋯ → Settings → Start with Windows** on, then off. (Installed) | It's off by default. Turning it off removes the shortcut from the Startup folder. Opening the app at sign-in never starts sharing. |
 | Turn on **Automatically check for updates** and leave the app in the tray. Dismiss any banner. (Installed) | Checks run about every six hours, or 15 minutes after a failure. A dismissed banner returns only when you click **Check now**. |
 | With an update available, quit and reopen the app, then click **Check now** and **Install & restart**. (Installed) | Quitting alone doesn't install it. **Install & restart** installs the update and reopens the app on the new version. |
-| Choose **⋯ → Settings → Updates → Check now**. (Portable) | It only tells you whether there's a new version. |
+| Choose **⋯ → Settings → Updates → Check now**. (Portable) | Only an update with a matching signed ZIP record enables **View on GitHub**. The app never downloads the ZIP automatically. |
 
 ## AI chat
 
@@ -33,6 +33,8 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Allow screen only and open another chat. Switch providers and phones separately, then switch back. | The menu shows your last choice for each iPhone and provider. New combinations start with access off. |
 | Allow control and wait five minutes. Restart the app, reconnect the same phone and send a message. | Control resumes when you send the message without another confirmation. |
 | Select **iPhone access off**, reconnect and ask about the screen. | The AI cannot see the screen. The access menu has only three choices. |
+| Allow control, ask for text in an empty note and decline. Ask again and approve. | Only the approved text appears. Return and any touches that follow need their own approval. |
+| Go to the Home Screen on the iPhone while reviewing text. Request another entry and let the countdown expire. | Both prompts close without typing. The chat explains why the task stopped. |
 
 ## Connection and controls
 
@@ -43,6 +45,7 @@ If you use both USB and Wi-Fi, check each one.
 | Select an offline iPhone and click **Find iPhone again**. | Finding it doesn't start sharing. |
 | In **Find by IP address…**, save the address of a registered iPhone. Unplug USB and press `F5`. | The IP address appears and you can click **Use Wi-Fi**. |
 | Open the same menu and click **Cancel**. Open it again, clear the field and click **Delete address**. | Canceling keeps the address. Deleting removes only the address. |
+| Pair again, connect over Wi-Fi twice, then remove the iPhone from the Wi-Fi list. | The same iPhone appears both times. Removing it deletes only that phone’s app-specific Wi-Fi key, name and address. |
 | Switch the menu language and reopen the app. | The choice sticks and also changes the sidebar tooltips and tray menu. |
 | Hide the sidebar, restart the app and connect. Bring it back from the bottom bar. | It stays hidden after the restart. The window keeps its size and position. |
 | Connect in **View only** and try a Calculator digit. | The number doesn't change. Screenshots, recording and Stop sharing still work. |
@@ -52,6 +55,7 @@ If you use both USB and Wi-Fi, check each one.
 | Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |
 | Click the keyboard button in the bottom bar, write something and press `Esc`. | Nothing reaches the iPhone. |
 | Turn on **⋯ → Settings → Input → Auto-copy from iPhone** and copy text on the phone. Minimize the window, copy something else and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
+| With auto-copy on, leave Input settings open. Give AI chat screen-only access, allow control, then return to screen only. Copy different text at each step. | The setting shows **paused** only during control. Only the first and third copies reach the PC. |
 | Copy a word on the PC and paste it with `Ctrl + V`. | It goes in once. |
 | Scroll the city list and stop. Resize the window and look again. | Note any blur, ghosting, stutter or misplaced clicks. |
 | Minimize the window or close it with **×**, then open it again. | Sharing and tool access end and the device picker appears. Nothing reconnects by itself. |

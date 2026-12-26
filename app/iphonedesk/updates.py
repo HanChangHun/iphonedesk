@@ -40,6 +40,10 @@ HOSTS = {
 CACHE = STATE / "updates"
 STAGED_FILE = "iPhoneDesk-Update.exe"
 MAX_SIZE = 64 * 1024 * 1024
+MAX_PORTABLE_SIZE = 512 * 1024 * 1024
+PORTABLE_FILE = "portable-update.json"
+PORTABLE_LIMIT = 4096
+PORTABLE_DOMAIN = b"iPhoneDesk portable release v1\x00"
 CHECK_INTERVAL = 6 * 3600
 RETRY_INTERVAL = 15 * 60
 DAILY = 24 * 3600
@@ -72,6 +76,11 @@ def installer_name(version):
     return f"iPhoneDesk-{version}-Setup-x64.exe"
 
 
+def portable_name(version):
+    order(version)
+    return f"iPhoneDesk-{version}-Portable-x64.zip"
+
+
 @dataclass(frozen=True)
 class Download:
     version: str
@@ -92,15 +101,18 @@ def verify(data, signature, expected):
     if not 0 < len(data) <= 4096 or len(signature) != 64:
         raise ValueError("Invalid update envelope")
     Ed25519PublicKey.from_public_bytes(base64.b64decode(PUBLIC_KEY, validate=True)).verify(signature, data)
-    value = json.loads(data)
+    return _download(json.loads(data), expected, installer_name(expected), MAX_SIZE)
+
+
+def _download(value, expected, name, limit):
     if not isinstance(value, dict) or set(value) != {"version", "url", "size", "sha256"}:
         raise ValueError("Unexpected fields")
     item = Download(**value)
     if (
         item.version != expected
-        or item.url != asset(expected, installer_name(expected))
+        or item.url != asset(expected, name)
         or type(item.size) is not int
-        or not 0 < item.size <= MAX_SIZE
+        or not 0 < item.size <= limit
         or not isinstance(item.sha256, str)
         or not re.fullmatch("[a-f0-9]{64}", item.sha256)
     ):
@@ -146,7 +158,7 @@ def release_key(generation, key, certificate):
 
 
 def verify_proof(raw, data, *, historical=False):
-    """Authenticate the exact legacy manifest plus a bounded lifetime and release-key generation."""
+    """Authenticate the supplied bytes plus a bounded lifetime and release-key generation."""
     if not 0 < len(raw) <= 2048:
         raise ValueError("Invalid release proof size")
     proof = json.loads(raw)
@@ -171,6 +183,23 @@ def verify_proof(raw, data, *, historical=False):
         if now < start - CLOCK_SKEW:
             raise FutureProof("Release proof not yet valid")
     return proof
+
+
+def verify_portable(raw, expected):
+    """Check both the pinned signature and the time-limited release proof for this ZIP."""
+    if not 0 < len(raw) <= PORTABLE_LIMIT:
+        raise ValueError("Invalid portable release size")
+    envelope = json.loads(raw)
+    if (
+        not isinstance(envelope, dict)
+        or set(envelope) != {"archive", "signature", "proof"}
+        or raw != canonical(envelope)
+    ):
+        raise ValueError("Invalid portable release")
+    data = PORTABLE_DOMAIN + canonical(envelope["archive"])
+    release_key(0, PUBLIC_KEY, "").verify(decode(envelope["signature"], 64), data)
+    item = _download(envelope["archive"], expected, portable_name(expected), MAX_PORTABLE_SIZE)
+    return item, verify_proof(canonical(envelope["proof"]), data)
 
 
 def trusted_url(url):
@@ -395,6 +424,51 @@ def available(current=VERSION, get=fetch):
     return next_version(releases(get), current) or ""
 
 
+def portable_offer(current=VERSION, get=fetch):
+    """Look up a signed ZIP on request. Never fetch the archive or use the installer cache."""
+    versions = {}
+    for release in releases(get):
+        version = next_version([release], current)
+        if not version:
+            continue
+        assets = release.get("assets")
+        if not isinstance(assets, list) or not all(
+            isinstance(a, dict) and isinstance(a.get("name"), str) for a in assets
+        ):
+            raise ValueError("Invalid release assets")
+        names = {portable_name(version), PORTABLE_FILE}
+        if any(a.get("name") in names for a in assets):
+            if version in versions:
+                raise ValueError("Duplicate portable release")
+            versions[version] = assets
+    if not versions:
+        return ""
+
+    version = max(versions, key=order)
+
+    def uploaded(name):
+        matches = [a for a in versions[version] if a.get("name") == name]
+        if (
+            len(matches) != 1
+            or matches[0].get("state") != "uploaded"
+            or matches[0].get("browser_download_url") != asset(version, name)
+        ):
+            raise ValueError("Missing or ambiguous portable release asset")
+        return matches[0]
+
+    archive = uploaded(portable_name(version))
+    uploaded(PORTABLE_FILE)
+    raw = get(asset(version, PORTABLE_FILE), PORTABLE_LIMIT)
+    item, _ = verify_portable(raw, version)
+    if (
+        type(archive.get("size")) is not int
+        or archive["size"] != item.size
+        or archive.get("digest") != "sha256:" + item.sha256
+    ):
+        raise ValueError("Published ZIP does not match its signed record")
+    return item.version
+
+
 def offer(current=VERSION, folder=CACHE, get=fetch):
     version = available(current, get)
     seen = highest(folder)
@@ -500,7 +574,7 @@ class UpdateBanner(QWidget):
 
 
 class Updates(QObject):
-    """Offer a release first. Portable builds only list releases on request."""
+    """Offer a release first. Portable builds check signed ZIP metadata only on request."""
 
     finished = Signal(str, bool, bool, int)
 
@@ -602,7 +676,9 @@ class Updates(QObject):
         self.busy = True
         self.refresh()
         generation = self.generation
-        lookup = available if self.portable else offer
+        lookup = portable_offer if self.portable else offer
+        if self.portable:
+            self.offered = ""
         selected = self.offered if self.installing else ""
         if manual and not selected:
             self.window.toast("확인 중…")
@@ -640,7 +716,7 @@ class Updates(QObject):
         if self.portable:
             self.offered = result if success else ""
             if not success:
-                self.window.toast("업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요.")
+                self.window.toast(result or "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요.")
             elif result:
                 self.window.toast("새 버전이 있습니다. ‘GitHub에서 보기’를 누르세요.")
             else:
@@ -684,13 +760,14 @@ class Updates(QObject):
         else:
             self.window.toast("설치 프로그램을 시작하지 못했습니다. 업데이트를 다시 확인하세요.")
 
-    def open_release(self):
-        if self.window.closing:
+    def open_release(self, expected=None):
+        if self.window.closing or self.busy or not self.portable or not SEMVER.fullmatch(self.offered):
             return
-        # Never open a URL supplied by a response or launch an installer from a ZIP.
-        tag = self.offered
-        target = "tag/v" + tag if SEMVER.fullmatch(tag) else "latest"
-        if not QDesktopServices.openUrl(QUrl(f"https://github.com/{PROJECT}/releases/{target}")):
+        if expected is not None and expected != self.offered:
+            return
+        # Never fall back to an unverified latest release or open an API-supplied URL.
+        page = f"https://github.com/{PROJECT}/releases/tag/v{self.offered}"
+        if not QDesktopServices.openUrl(QUrl(page)):
             self.window.toast("배포 페이지를 열 수 없습니다. 인터넷 연결을 확인하세요.")
 
     def add_menu(self, menu):
@@ -714,5 +791,8 @@ class Updates(QObject):
         action.setEnabled(not self.busy)
         action.triggered.connect(lambda: self.start(True))
         if self.portable:
-            tag = f"  v{self.offered}" if self.offered else ""
-            box.addAction(ui("GitHub에서 보기") + tag, self.open_release)
+            # A settings row may remain visible until the next Qt event after a recheck.
+            version = self.offered
+            tag = f"  v{version}" if version else ""
+            view = box.addAction(ui("GitHub에서 보기") + tag, lambda: self.open_release(version))
+            view.setEnabled(bool(version) and not self.busy)

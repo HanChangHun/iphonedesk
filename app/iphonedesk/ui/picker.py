@@ -670,7 +670,7 @@ class PhonePicker(QWidget):
         self.win.settings.remove("phones/" + phone.digest)
         self.win.settings.sync()
         self.phones.clear()
-        self.notice = "목록에서 뺐습니다. 페어링은 유지됩니다."
+        self.notice = "이 PC에서 Wi-Fi 등록 정보를 지웠습니다."
         self.show_hint(self.notice)
         self.connection_choices()
         self.rescan_after_change()
@@ -728,7 +728,7 @@ class PhonePicker(QWidget):
             "Wi-Fi 목록에서 빼기",
             [
                 "이 iPhone을 Wi-Fi 목록에서 제거할까요?",
-                "저장한 이름과 주소가 삭제됩니다. 페어링과 USB 연결은 유지됩니다.",
+                "이 앱에 저장한 Wi-Fi 키와 이름, 주소를 지웁니다. USB 연결과 iPhone의 페어링은 유지됩니다.",
             ],
             details=[REVOKE_PAIRING],
         )

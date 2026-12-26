@@ -83,6 +83,28 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(os.environ.get("LOCALAPPDATA"), local)
         self.assertFalse(folders[0].exists())
 
+    def test_build_paths_keep_checkout_outputs_under_dot_build(self):
+        from tools.build_portable import BUILD_DIR, ROOT, build_path
+
+        self.assertEqual(BUILD_DIR, ROOT / ".build")
+        for path in (ROOT, ROOT / "app", BUILD_DIR, BUILD_DIR / ".." / "docs", ROOT / ".build-old"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                build_path(path)
+        for path in (BUILD_DIR / "cache", BUILD_DIR / "wheels", self.home):
+            self.assertEqual(build_path(path), path.resolve())
+
+    def test_builds_reuse_caches_but_never_overwrite_output(self):
+        from tools import build_portable
+
+        work = self.home / ".build"
+        output = work / "1.2.3" / "portable"
+        with patch.object(build_portable, "ROOT", self.home), patch.object(build_portable, "BUILD_DIR", work):
+            self.assertEqual(build_portable.build_path(output, fresh=True), output)
+            output.mkdir(parents=True)
+            self.assertEqual(build_portable.build_path(output), output)
+            with self.assertRaisesRegex(ValueError, "--out"):
+                build_portable.build_path(output, fresh=True)
+
     def test_builds_package_the_hashed_pins_under_the_installed_name(self):
         from support import EDITION
         from tools.build_portable import APP_FILES, ROOT, app_source, portable_pins

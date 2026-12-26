@@ -2,15 +2,18 @@
 
 import asyncio
 import json
+import time
 
 from iphonedesk.commands import schema
 
 TIMEOUT = 8.0
+REVIEW_SECONDS = 35
 OFF = (
     "Phone access is off. Only the user can choose Allow screen only (화면만 허용) or "
     "Allow screen and control (화면과 조작 허용) in this chat."
 )
 INTERRUPTED = "Request interrupted. Check the phone before trying again."
+UNCONFIRMED = "Input was not confirmed. Stop and let the user complete the action."
 
 
 def tools(*, mcp=False):
@@ -26,6 +29,18 @@ def tools(*, mcp=False):
                 "If access=true and ready=false, the phone is temporarily unavailable. "
                 "Never ask again for a permission already granted. "
                 "Only the user may allow access in iPhoneDesk."
+            )
+        elif spec["name"] == "iphone_type":
+            spec["description"] += " iPhoneDesk asks the user to review the exact text before insertion."
+        elif spec["name"] == "iphone_tap":
+            spec["description"] = (
+                "Tap a pixel in a fresh iphone_screen. Use iphone_type for text entry. "
+                "Leave sending, purchases, deletion and approvals to the user."
+            )
+        elif spec["name"] == "iphone_button":
+            spec["description"] = (
+                "Use an iPhone navigation or editing button. Return requires review and can submit a form. "
+                "Leave the final send or approval to the user."
             )
     return specs
 
@@ -54,6 +69,13 @@ class PhoneAccess:
     def __init__(self, engine):
         self.engine = engine
         self._token = None
+        self.review = None
+        self.end_turn()
+
+    def end_turn(self):
+        """Invalidate open decisions even if the next turn keeps the same device grant."""
+        self._pending = None
+        self._typed = False
 
     @property
     def active_grant(self):
@@ -91,11 +113,13 @@ class PhoneAccess:
             token = control.transfer_chat(self._token)
             if token is None:
                 return False
+            self.end_turn()
             self._token = None
             other._token = token
             return True
 
     def revoke(self):
+        self.end_turn()
         control, token = self.engine.control, self._token
         self._token = None
         if token is not None and control is not None:
@@ -122,8 +146,56 @@ class PhoneAccess:
         if loop is None or not loop.is_running():
             callback(_error(INTERRUPTED))
             return
+        if self._pending is not None:
+            callback(_error(UNCONFIRMED))
+            return
+        # All schema values are scalar. Never use a provider's mutable object after a decision.
+        args = args.copy()
+        needs_review = (
+            op == "type"
+            or (op == "button" and args["button"] == "return")
+            or (self._typed and op in ("tap", "swipe"))
+        )
+        if not needs_review or not token.control:
+            self._run(control, token, loop, op, args, callback)
+            return
+        view = control.view
+        if not view or view.token != args["view"] or not control.current(view):
+            callback(_error("Screen changed. Read the screen again before acting."))
+            return
+        if self.review is None:
+            callback(_error(UNCONFIRMED))
+            return
+        expires = min(view.expires, time.monotonic() + REVIEW_SECONDS)
+        pending = self._pending = object()
 
-        body = {"operation": op, "args": args.copy()}
+        def approve():
+            if self._pending is not pending:
+                return
+            self._pending = None
+            if (
+                self.engine.control is not control
+                or self._token is not token
+                or not control.permitted(token)
+                or control.view is not view
+                or not control.current(view)
+                or time.monotonic() >= expires
+            ):
+                callback(_error(INTERRUPTED))
+                return
+            # A swipe can be a short tap. Keep reviewing contacts after typing, even
+            # across status calls and fresh screen requests in this same turn.
+            if op == "type":
+                self._typed = True
+            self._run(control, token, loop, op, args, callback)
+
+        self.review(op, args.copy(), view, expires, approve)
+
+    @staticmethod
+    def _run(control, token, loop, op, args, callback):
+        # The device timeout starts only once the user has made a decision. The engine
+        # independently rechecks the one-use view and permission on the input queue.
+        body = {"operation": op, "args": args}
         deadline = loop.time() + TIMEOUT
 
         async def request():

@@ -423,6 +423,14 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.c.enable())
         self.listener = self.c.listener
 
+    async def test_local_control_also_suspends_opted_in_auto_copy(self):
+        self.e.target = "test"
+        self.e.set_receiving(True)
+        self.assertTrue(self.c.controlling)
+        self.assertIsNone(self.e.receiving(self.e.generation))
+        self.c.disable()
+        self.assertIsNotNone(self.e.receiving(self.e.generation))
+
     async def test_one_client_and_explicit_pairing_for_every_grant(self):
         stranger = local_pipe.Client()
         for op in ("screen", "status"):

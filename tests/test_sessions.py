@@ -119,7 +119,8 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "find_phone", return_value="first"),
             patch.object(wireless, "check_phone", return_value="27"),
             patch.object(wireless, "create_using_usbmux") as client,
-            patch.object(wireless.RemotePairingLockdownService, "create") as make,
+            patch.object(wireless.wifi_trust.USBPairing, "create") as make,
+            patch.object(wireless.wifi_trust, "save_usb") as key,
             patch.object(wireless, "record_key", return_value=b"test"),
             patch.object(wireless, "remember") as save,
         ):
@@ -130,6 +131,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             await self.worker.session(gen)
             make.return_value.close.assert_awaited_once()
             client.return_value.__aexit__.assert_awaited_once()
+        key.assert_not_called()
         save.assert_not_called()
         self.assertEqual(self.worker.target, SECOND)
         self.assertEqual(self.worker.transport, "usb")
@@ -337,8 +339,9 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wireless, "check_phone", return_value="27"),
             patch.object(wireless, "create_using_usbmux") as client,
             patch.object(
-                wireless.RemotePairingLockdownService, "create", side_effect=self.after(self.switch, service)
+                wireless.wifi_trust.USBPairing, "create", side_effect=self.after(self.switch, service)
             ),
+            patch.object(wireless.wifi_trust, "save_usb") as key,
             patch.object(wireless, "remember") as save,
         ):
             phone = client.return_value.__aenter__.return_value
@@ -347,6 +350,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             await self.worker.session(gen)
         service.close.assert_awaited_once()
         service.connect.assert_not_awaited()
+        key.assert_not_called()
         save.assert_not_called()
 
     async def test_cancel_during_display_lookup_never_negotiates_a_stream(self):

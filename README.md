@@ -48,6 +48,8 @@ Lasting wireless access for the paired PC, so only on your own PC and a network 
 
 Other ways: [pair without a cable](docs/USAGE.md#pair-without-a-cable) · [find by IP address](docs/USAGE.md#find-a-paired-phone-by-ip-address)
 
+**After upgrading to 3.0**, [pair each existing Wi-Fi device again](docs/USAGE.md#wi-fi). Connect it over USB and click **Pair again**.
+
 ## Controls
 
 | Action | On the PC |
@@ -70,6 +72,7 @@ Other ways: [pair without a cable](docs/USAGE.md#pair-without-a-cable) · [find 
 - Ask in chat
 - Uses [Codex or Claude Code](docs/USAGE.md#ai-chat) on your PC
 - Screen only, or screen and control
+- Review each text entry, Return key press and touch after typing in the same task
 - Chat, the screens the AI requests and some saved memories go to the AI provider you pick
 
 <p align="center">

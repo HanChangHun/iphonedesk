@@ -140,9 +140,11 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request["AssertionTypeKey"], "PreventUserIdleSystemSleep")
 
         replacement.send_recv_plist.side_effect = renew
-        with patch.object(engine.asyncio, "sleep", side_effect=[None, None, asyncio.CancelledError]) as sleep:
-            with self.assertRaises(asyncio.CancelledError):
-                await e.awake(rsd, e.generation)
+        with (
+            patch.object(engine.asyncio, "sleep", side_effect=[None, None, asyncio.CancelledError]) as sleep,
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await e.awake(rsd, e.generation)
         first.close.assert_awaited_once()
         replacement.close.assert_awaited_once()
         timeout = first.send_recv_plist.await_args.args[0]["AssertionTimeoutKey"]

@@ -9,15 +9,17 @@ from unittest.mock import patch
 from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, Qt
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QLineEdit, QMenu
+from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QMenu, QPlainTextEdit
 
 from iphonedesk.chat_options import Model, Options
 from iphonedesk.claude import ClaudeChat
-from iphonedesk.commands.control import Commands
+from iphonedesk.commands.control import Commands, View
 from iphonedesk.ui.chat import WIDTH, Bubble, ChatPanel, Composer
+from iphonedesk.ui.chat_review import InputReview
 from iphonedesk.ui.widgets import DeskDialog
 from tests.fixtures import WindowTestCase, app_screen
 from tests.test_chat import FakeProcess, isolated
+from tests.test_commands import frame
 
 
 class ChatWindowTests(WindowTestCase):
@@ -601,6 +603,109 @@ class ChatWindowTests(WindowTestCase):
             ask.side_effect = lambda: (self.w.revoke_session(), QDialog.DialogCode.Accepted)[1]
             p.authorize("control")
         self.assertEqual(p.client.access.mode, "off")
+
+    def input_request(self, text=None):
+        self.live()
+        p = self.open_chat()
+        with patch("iphonedesk.ui.chat.DeskDialog.exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        server = self.start("리턴" if text is None else "입력")
+        c = self.engine.control
+        c.observe(frame(), False, c.mirror.cover.revision)
+        c.view = View("a" * 32, c.epoch, c.revision, 0, 240, 480, time.monotonic() + 45)
+        call = self.enterContext(patch.object(p.client.access, "_run"))
+        with patch.object(self.engine, "loop", NS(is_running=lambda: True)):
+            if text is not None:
+                server.tool(tool="iphone_type", arguments={"view": c.view.token, "text": text})
+            else:
+                server.tool(tool="iphone_button", arguments={"view": c.view.token, "button": "return"})
+        self.app.processEvents()
+        self.assertIsNotNone(p.input_review)
+        self.assert_offscreen(p.input_review)
+        call.assert_not_called()
+        return p, server, call
+
+    def test_review_shows_untrusted_text_literally_and_approves_only_the_original_once(self):
+        text = "<img src='untrusted'>\u202e순서\n" + "메모 내용 " * 190 + "마지막 줄"
+        p, server, call = self.input_request(text)
+        dialog = p.input_review
+        preview = dialog.findChild(QPlainTextEdit)
+        self.assertTrue(preview.isReadOnly())
+        self.assertIn("<img src='untrusted'>⟨U+202E⟩순서↵\n", preview.toPlainText())
+        self.assertTrue(preview.toPlainText().endswith("마지막 줄"))
+        self.assertFalse(dialog.approve.isEnabled())
+        bar = preview.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        self.assertTrue(dialog.approve.isEnabled())
+        dialog.approve.click()
+        self.assertIsNone(p.input_review)
+        call.assert_called_once()
+        self.assertEqual(call.call_args.args[-2], {"view": "a" * 32, "text": text})
+        self.assertFalse(server.closed)
+        self.assertEqual(p.client.access.mode, "control")
+
+    def test_return_decline_timeout_and_session_change_never_reach_input_queue(self):
+        for reason in ("escape", "timeout", "lock", "finish", "dismiss"):
+            with self.subTest(reason=reason):
+                p, server, call = self.input_request()
+                dialog = p.input_review
+                self.assertFalse(dialog.approve.isDefault())
+                if reason == "escape":
+                    QTest.keyClick(dialog, Qt.Key.Key_Escape)
+                elif reason == "timeout":
+                    with patch("time.monotonic", return_value=dialog.expires):
+                        p.poll.timeout.emit()
+                    self.assertEqual(p.status, "review_timeout")
+                elif reason == "lock":
+                    self.w.session_change += 1
+                    dialog.approve.click()
+                elif reason == "finish":
+                    server.notify("turn/completed", turn={"id": "turn", "status": "completed"})
+                else:
+                    p.dismiss()
+                self.assertIsNone(p.input_review)
+                self.assertFalse(dialog.isVisible() or p.client.busy)
+                dialog.accept()
+                call.assert_not_called()
+                if reason != "finish":
+                    self.assertEqual(p.client.access.mode, "off")
+                p.dismiss()
+                self.app.processEvents()
+
+    def test_review_counts_down_and_closes_on_screen_or_grant_change(self):
+        for reason in ("screen", "grant"):
+            with self.subTest(reason=reason):
+                p, server, call = self.input_request("내용 확인")
+                dialog = p.input_review
+                with patch("time.monotonic", return_value=dialog.expires - 3.1):
+                    p.poll.timeout.emit()
+                self.assertEqual(dialog.remaining.text(), "4초 후 자동 중단")
+                if reason == "screen":
+                    self.engine.control.changed()
+                else:
+                    self.assertTrue(p.client.access.grant("control"))
+                p.poll.timeout.emit()
+                self.assertIsNone(p.input_review)
+                self.assertFalse(dialog.isVisible())
+                self.assertTrue(server.closed)
+                self.assertEqual(p.status, "review_changed")
+                self.assertEqual(p.client.access.mode, "off")
+                dialog.accept()
+                call.assert_not_called()
+                p.dismiss()
+                self.app.processEvents()
+
+    def test_gesture_review_marks_only_a_valid_point_on_the_visible_phone(self):
+        p = self.open_chat()
+        view = View("a" * 32, 1, 1, 90, 480, 240, time.monotonic() + 45)
+        args = {"x": 135, "y": 180, "to_x": 370, "to_y": 33}
+        self.assertIsNone(InputReview.create(p, "swipe", args, view))
+        self.w.view.frame(frame(90))
+        self.assertIsNone(InputReview.create(p, "tap", {"x": 500, "y": 20}, view))
+        dialog = InputReview.create(p, "swipe", args, view)
+        self.addCleanup(dialog.deleteLater)
+        images = [label.pixmap() for label in dialog.findChildren(QLabel) if not label.pixmap().isNull()]
+        self.assertTrue(any(image.width() > 100 and image.width() > image.height() for image in images))
 
     def test_same_provider_switch_preserves_mode_and_deadline_but_not_old_chat_access(self):
         self.live()

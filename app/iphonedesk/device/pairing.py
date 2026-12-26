@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import hashlib
 import os
 import re
 import socket
@@ -13,10 +14,10 @@ from uuid import uuid4
 
 from pymobiledevice3 import bonjour
 from pymobiledevice3.exceptions import PyMobileDevice3Exception
-from pymobiledevice3.remote.tunnel_service import PairableHost, PairableHostInfo
+from pymobiledevice3.remote.tunnel_service import PairableHostInfo
 from PySide6.QtCore import QIODevice, QLockFile, QSaveFile
 
-from iphonedesk.device import link, profile, wifi_address, wireless
+from iphonedesk.device import link, profile, wifi_address, wifi_trust, wireless
 from iphonedesk.device.link import NotReady
 from iphonedesk.device.profile import NO_LAN, RECOVERY_FAILED
 from iphonedesk.diagnostics import Code
@@ -63,8 +64,8 @@ def _registration_lock():
         lock.unlock()
 
 
-def _begin_registration(digest, allowed):
-    """Persist only the existing device hash and which app permissions would be new."""
+def _begin_registration(digest, allowed, sealed=None):
+    """Journal new permissions and the fingerprint of a newly created protected record."""
     require_ready()
     path = wireless.WIFI_TARGET
     wifi = link.read_hashes(path, wifi=True) if path.exists() else set()
@@ -72,6 +73,8 @@ def _begin_registration(digest, allowed):
     # A missing USB list must never turn a previously restricted profile into an open one.
     pin = "-" if allowed is None else str(int(digest not in allowed))
     data = f"{digest} {int(add_wifi)}{pin}".encode("ascii")
+    if sealed is not None and not wifi_trust.record_path(path.parent, digest).exists():
+        data += b" " + hashlib.sha256(sealed).hexdigest().encode("ascii")
     marker = QSaveFile(str(_pending()))
     if not marker.open(QIODevice.OpenModeFlag.WriteOnly):
         raise NotReady(SAVE_FAILED, code=Code.PAIRING)
@@ -86,7 +89,7 @@ def _restore_permissions():
     if not S_ISREG(marker.lstat().st_mode):
         raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
     with marker.open("rb") as data:
-        match = re.fullmatch(rb"([0-9a-f]{64}) ([01])([01-])", data.read(68))
+        match = re.fullmatch(rb"([0-9a-f]{64}) ([01])([01-])(?: ([0-9a-f]{64}))?", data.read(133))
     if not match:
         raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
     digest = match[1].decode("ascii")
@@ -104,6 +107,19 @@ def _restore_permissions():
         pins = link.read_hashes(path, wifi=wifi)
         if added == b"1" and digest in pins:
             link.write_hashes(path, pins - {digest}, wifi=wifi)
+    if match[4]:
+        # A crash can leave the new key behind even if the selector already
+        # existed in a legacy profile. Never delete a replacement or follow a link.
+        path = wifi_trust.record_path(wireless.WIFI_TARGET.parent, digest)
+        with contextlib.suppress(FileNotFoundError):
+            identity = path.lstat()
+            if not S_ISREG(identity.st_mode):
+                raise NotReady(RECOVERY_FAILED, code=Code.PAIRING)
+            with path.open("rb") as record:
+                sealed = record.read(wifi_trust.MAX_RECORD + 1)
+            fingerprint = hashlib.sha256(sealed).hexdigest().encode("ascii")
+            if len(sealed) <= wifi_trust.MAX_RECORD and fingerprint == match[4]:
+                _undo_record(path, identity)
     marker.unlink()
 
 
@@ -124,10 +140,10 @@ def recover_interrupted():
 
 
 @contextlib.contextmanager
-def _registration(digest):
+def _registration(digest, sealed):
     with _registration_lock():
         allowed = link.allowed_phones()
-        _begin_registration(digest, allowed)
+        _begin_registration(digest, allowed, sealed)
         try:
             yield allowed
         except BaseException:
@@ -136,6 +152,21 @@ def _registration(digest):
             raise
         else:
             _pending().unlink()
+
+
+def publish_usb(serial, sealed, check):
+    """Stage the selector first. Replace a working key only after the final selection check."""
+    digest = link.device_hash(serial)
+    wifi = wireless.WIFI_TARGET
+    try:
+        with _registration(digest, sealed) as allowed:
+            check()
+            if allowed is not None and digest not in allowed:
+                raise NotReady(SAVE_FAILED, code=Code.PAIRING)
+            link.remember(wifi, digest, wifi=True)
+            wifi_trust.save_usb(wifi.parent, serial, sealed, check=check)
+    except OSError:
+        raise NotReady(SAVE_FAILED, code=Code.PAIRING) from None
 
 
 def sources():
@@ -203,29 +234,12 @@ class _Advertisement(bonjour.MDNSResponder):
             raise
 
 
-class _StagedPath(Path):
-    """Route the pinned serializer's Path.write_bytes through the delete-on-close handle."""
-
-    def __init__(self, output):
-        super().__init__(output.name)
-        self.output = output
-
-    def with_segments(self, *segments):
-        # Derived paths such as .parent must never inherit the staged file handle.
-        return Path(*segments)
-
-    def write_bytes(self, data):
-        return self.output.write(data)
-
-
-class _Host(PairableHost):
-    """Let the library serialize its own record without opening the final path for writing."""
-
-    staging = None
+class _Host(wifi_trust.PairingHost):
+    """Publish only a protected record for the device reviewed by the user."""
 
     @property
     def pair_record_path(self):
-        return self.staging if self.staging is not None else super().pair_record_path
+        return wifi_trust.record_path(wireless.WIFI_TARGET.parent, link.device_hash(self.peer_device.udid))
 
     def unused_path(self):
         path = self.pair_record_path
@@ -237,20 +251,17 @@ class _Host(PairableHost):
         """Never replace another pairing. Publish the allowlist entry last if one is required."""
         path = self.unused_path()
         wifi = wireless.WIFI_TARGET
-        with _registration(digest) as allowed, contextlib.ExitStack() as rollback:
+        sealed = self.sealed_record()
+        with _registration(digest, sealed) as allowed, contextlib.ExitStack() as rollback:
             # Windows drops the staging name even if this process exits abruptly.
             with NamedTemporaryFile(dir=path.parent, prefix=".pair-", suffix=".tmp") as output:
-                self.staging = _StagedPath(output)
-                try:
-                    self.save_pair_record()
-                    output.flush()
-                    check()
-                    identity = os.fstat(output.fileno())
-                    # A hard link publishes the entire file and fails if a record appeared meanwhile.
-                    os.link(self.staging, path)
-                    rollback.callback(_undo_record, path, identity)
-                finally:
-                    self.staging = None
+                output.write(sealed)
+                output.flush()
+                check()
+                identity = os.fstat(output.fileno())
+                # A hard link publishes the entire file and fails if a record appeared meanwhile.
+                os.link(Path(output.name), path)
+                rollback.callback(_undo_record, path, identity)
             check()
             wireless.record_key(self.peer_device.udid)
             check()
@@ -264,8 +275,10 @@ class _Host(PairableHost):
 
 
 def _undo_record(path, identity):
-    if path.is_file() and os.path.samestat(path.stat(), identity):
-        path.unlink()
+    with contextlib.suppress(FileNotFoundError):
+        current = path.lstat()
+        if S_ISREG(current.st_mode) and os.path.samestat(current, identity):
+            path.unlink()
 
 
 def _add_selector(rollback, path, digest, *, wifi):

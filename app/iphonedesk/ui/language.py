@@ -165,6 +165,28 @@ ENGLISH = {
     "버튼 입력 중…": "Pressing a button…",
     "작업을 일시 정지했습니다.": "Task paused.",
     "작업을 중단했습니다.": "Task stopped.",
+    "입력을 허용하지 않아 AI 작업을 중단했습니다.": "Input wasn’t approved. AI task stopped.",
+    "입력 확인 시간이 지나 AI 작업을 중단했습니다.": "The input request expired. AI task stopped.",
+    "화면이나 접근 권한이 바뀌어 AI 작업을 중단했습니다.": "The screen or phone access changed. AI task stopped.",
+    "{seconds}초 후 자동 중단": "Stops automatically in {seconds}s",
+    "이 문구를 iPhone에 입력할까요?": "Enter this text on your iPhone?",
+    "입력 위치와 아래 문구({count}자)를 확인하세요. 비밀번호나 인증 코드가 있으면 중단하세요.": (
+        "Check the selected field and all {count} characters. Never approve passwords or verification codes."
+    ),
+    "입력할 문구": "Text to enter",
+    "한 번 입력": "Enter once",
+    "끝까지 확인해 주세요": "Scroll to the end",
+    "iPhone에서 리턴 키를 누를까요?": "Press Return on your iPhone?",
+    "리턴 키를 누르면 메시지가 전송되거나 양식이 제출될 수 있습니다. 입력한 내용을 확인하세요.": (
+        "Return can send a message or submit a form. Check what’s in the field first."
+    ),
+    "한 번 누르기": "Press once",
+    "입력 후 이 위치를 탭할까요?": "Tap here after typing?",
+    "입력 후 화면을 쓸어 넘길까요?": "Swipe after typing?",
+    "한 번 허용": "Allow once",
+    "노란 원에서 동작을 시작합니다. 메시지가 전송될 수 있으니 위치와 내용을 확인하세요.": (
+        "The gesture starts at the yellow circle. It could send a message. Check the location and text."
+    ),
     "이 PC에 {cli}를 설치하고 로그인해 주세요.": "Install {cli} on this PC and sign in.",
     "이 PC에 Codex CLI 또는 Claude Code를 설치한 후 다시 찾아 주세요.": (
         "Install Codex CLI or Claude Code on this PC, then rescan."
@@ -513,11 +535,11 @@ ENGLISH = {
     "신뢰한 iPhone을 USB로 등록": "Use USB to pair a trusted iPhone for Wi-Fi",
     "추가": "Add",
     "제거": "Remove",
-    "목록에서 뺐습니다. 페어링은 유지됩니다.": "Removed from the list. This PC stays paired.",
+    "이 PC에서 Wi-Fi 등록 정보를 지웠습니다.": "Wi-Fi credentials removed from this PC.",
     "Wi-Fi 목록에서 빼기": "Remove from Wi-Fi list",
     "이 iPhone을 Wi-Fi 목록에서 제거할까요?": "Remove this iPhone from the Wi-Fi list?",
-    "저장한 이름과 주소가 삭제됩니다. 페어링과 USB 연결은 유지됩니다.": (
-        "This removes the saved name and address. The PC stays paired and USB still works."
+    "이 앱에 저장한 Wi-Fi 키와 이름, 주소를 지웁니다. USB 연결과 iPhone의 페어링은 유지됩니다.": (
+        "Removes the app’s Wi-Fi key, name and address. USB still works and the iPhone stays paired."
     ),
     "페어링을 해제하려면 iPhone에서 설정 → 개인정보 보호 및 보안 → 안전 점검을 여세요.": (
         "To unpair this PC, open Settings → Privacy & Security → Safety Check on your iPhone."
@@ -618,6 +640,13 @@ ENGLISH = {
         "minutes without input."
     ),
     "iPhone → PC 자동 복사": "Auto-copy from iPhone",
+    "iPhone → PC 자동 복사 (일시 중지)": "Auto-copy from iPhone (paused)",
+    "AI 또는 로컬 도구의 조작 권한이 해제되면 자동 복사를 시작합니다.": (
+        "Auto-copy starts once the AI or local tool no longer has control."
+    ),
+    "iPhone 클립보드의 보호 설정을 유지하려면 다른 일반 텍스트를 복사한 뒤 다시 시도하세요.": (
+        "The iPhone clipboard is protected. Copy ordinary text on your iPhone first, then try again."
+    ),
     "공유 중에 이 iPhone에서 새로 복사한 내용을 PC로 가져옵니다.": (
         "While sharing, new copies from this iPhone will reach the PC."
     ),
@@ -738,7 +767,14 @@ ENGLISH = {
         "If this is your PC, tap Trust on your iPhone and press F5."
     ),
     "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요.": "No USB device found. Check the Apple Devices app.",
-    "무선 등록을 확인할 수 없습니다. USB로 다시 등록하세요.": "Couldn’t confirm Wi-Fi pairing. Pair again over USB.",
+    "Wi-Fi 기기를 확인하려면 케이블 없이 다시 등록하거나 USB로 재등록하세요.": (
+        "Pair again without a cable or via USB to verify your iPhone for Wi-Fi."
+    ),
+    "등록한 iPhone의 서명을 확인할 수 없어 Wi-Fi 연결을 중단했습니다.": (
+        "Wi-Fi connection stopped. The paired iPhone’s signature could not be verified."
+    ),
+    "이 PC에 Wi-Fi 등록 정보를 저장하지 못했습니다.": "Couldn’t save Wi-Fi credentials on this PC.",
+    "Wi-Fi 등록 정보를 지울 수 없습니다. 저장 폴더를 확인하세요.": "Couldn’t remove Wi-Fi credentials. Check the data folder.",
     "iPhone의 잠금을 풀고 USB로 연결해 주세요.": "Unlock your iPhone and connect it by USB.",
     "잠금을 풀고 PC와 같은 네트워크에 연결하세요. IP로 찾으려면 ⋯ → Wi-Fi 관리를 여세요.": (
         "Unlock your iPhone and join the same network. To find it by IP, open ⋯ → Manage Wi-Fi."

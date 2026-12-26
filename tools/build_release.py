@@ -21,7 +21,7 @@ if not __package__:
     sys.path[:0] = [str(checkout / "app"), str(checkout)]
 
 from support import APP_NAME, LAUNCHER, VERSION, dependencies
-from tools.build_portable import APP_FILES, ROOT, app_source, launcher
+from tools.build_portable import APP_FILES, BUILD_DIR, ROOT, app_source, build_path, launcher
 
 PYTHON = "3.13.17"
 PY_FILE = f"python-{PYTHON}-embed-amd64.zip"
@@ -138,17 +138,16 @@ def payload(out, cache):
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--out", type=Path, required=True)
-    cli.add_argument("--cache", type=Path, required=True)
+    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    cli.add_argument("--out", type=Path, default=BUILD_DIR / VERSION / "installer", help="New output folder")
+    cli.add_argument("--cache", type=Path, default=BUILD_DIR / "cache", help="Runtime and wheel manifest")
     args = cli.parse_args()
-    out = args.out.resolve()
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or struct.calcsize("P") != 8:
         raise RuntimeError("Use Windows x64 Python 3.13")
-    if out.is_relative_to(ROOT) or out.exists() or args.cache.resolve().is_relative_to(ROOT):
-        raise ValueError("Use a fresh build path and cache outside the checkout")
+    out = build_path(args.out, fresh=True)
+    cache = build_path(args.cache)
     out.mkdir(parents=True)
-    package = payload(out, args.cache)
+    package = payload(out, cache)
     with ZipFile(package) as z:
         if z.testzip() or len(set(z.namelist())) != len(z.namelist()):
             raise ValueError("Invalid package")

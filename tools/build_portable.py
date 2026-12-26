@@ -24,6 +24,7 @@ from tools.runtime_files import SKIP_DIRS, packages
 # During a portable verification run support.ROOT points to the installed app.
 # Always read build inputs from this checkout.
 ROOT = Path(__file__).resolve().parents[1]
+BUILD_DIR = ROOT / ".build"
 APP_FILES = (*app_sources().values(), "iPhoneDesk.ico", "requirements.lock")
 # Used by upstream crash-report tools only. Do not redistribute this server in the offline ZIP.
 PORTABLE_EXCLUSIONS = {"symbolicator-server"}
@@ -36,6 +37,16 @@ RUNTIME_FILES = {
     "vcruntime140_1.dll",
     "LICENSE.txt",
 }
+
+
+def build_path(path, *, fresh=False):
+    """Keep build artifacts in .build subfolders or outside the checkout."""
+    resolved = path.resolve()
+    if resolved.is_relative_to(ROOT) and BUILD_DIR not in resolved.parents:
+        raise ValueError("Use a subfolder of .build or a path outside the checkout")
+    if fresh and resolved.exists():
+        raise ValueError(f"Output already exists. Choose a new folder with --out: {resolved}")
+    return resolved
 
 
 def app_source(name):
@@ -172,9 +183,8 @@ exit /b %status%
 def build(output, wheel_dir):
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or struct.calcsize("P") != 8:
         raise RuntimeError("Build with 64-bit CPython 3.13 on Windows")
-    if output.is_relative_to(ROOT):
-        raise ValueError("Use a new path outside the checkout")
-    wheels = list(verified_wheels(wheel_dir))
+    output = build_path(output, fresh=True)
+    wheels = list(verified_wheels(build_path(wheel_dir)))
     output.mkdir(parents=True, exist_ok=False)
     folder = output / APP_NAME
     app = folder / "app"
@@ -236,9 +246,13 @@ def write_archive(output, files):
     return archive, checksum
 
 
-if __name__ == "__main__":
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--wheels", type=Path, required=True, help="Folder of locked, hash-checked wheels")
-    cli.add_argument("--out", type=Path, required=True, help="New folder outside this checkout")
+def main():
+    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    cli.add_argument("--wheels", type=Path, default=BUILD_DIR / "wheels", help="Folder of locked wheels")
+    cli.add_argument("--out", type=Path, default=BUILD_DIR / VERSION / "portable", help="New output folder")
     args = cli.parse_args()
-    build(args.out.resolve(), args.wheels.resolve())
+    build(args.out, args.wheels)
+
+
+if __name__ == "__main__":
+    main()

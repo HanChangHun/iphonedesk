@@ -44,7 +44,7 @@ def read_hashes(path, *, wifi=False):
 
 
 def registered(path=None):
-    """The library owns the pairing record. A saved address never grants access."""
+    """A selector makes discovery possible. Only a verified pairing authorizes a connection."""
     if path is None:
         path = WIFI_TARGET
     try:

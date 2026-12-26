@@ -26,7 +26,7 @@ An approved tool doesn't ask again before each action, and text on the iPhone sc
 
 Any screen a tool reads goes into its conversation, and you can't take it back. Stop sharing and use the iPhone itself to sign in or pay. Check messages yourself before they're sent.
 
-**Auto-copy from iPhone** keeps working while a tool is in control.
+**Auto-copy from iPhone** pauses while a tool has control permission. Screen-only access leaves it running. After you revoke control, only new copies reach the PC.
 
 ## Use local Codex
 

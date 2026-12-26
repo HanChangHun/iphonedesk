@@ -1,6 +1,7 @@
 """A detachable conversation beside the mirrored iPhone."""
 
 import sqlite3
+import time
 from functools import wraps
 from math import ceil
 
@@ -30,6 +31,7 @@ from iphonedesk.chat_history import History
 from iphonedesk.chat_options import PROVIDERS, Options
 from iphonedesk.claude import ClaudeChat
 from iphonedesk.ui.chat_memory import MemoryDialog
+from iphonedesk.ui.chat_review import InputReview
 from iphonedesk.ui.chat_settings import ChatSettings, Dropdown
 from iphonedesk.ui.style import ACCENT, SUBTLE, icon
 from iphonedesk.ui.widgets import DeskDialog, button, row
@@ -47,6 +49,9 @@ PHONE_ACTIVITY = {
 STATUS = {
     "paused": "작업을 일시 정지했습니다.",
     "stopped": "작업을 중단했습니다.",
+    "unconfirmed": "입력을 허용하지 않아 AI 작업을 중단했습니다.",
+    "review_timeout": "입력 확인 시간이 지나 AI 작업을 중단했습니다.",
+    "review_changed": "화면이나 접근 권한이 바뀌어 AI 작업을 중단했습니다.",
     "missing": "이 PC에 {cli}를 설치하고 로그인해 주세요.",
     "no_cli": "이 PC에 Codex CLI 또는 Claude Code를 설치한 후 다시 찾아 주세요.",
     "fast_ready": "Fast를 사용할 수 있습니다. 켜기 전까지는 일반 속도를 사용합니다.",
@@ -400,6 +405,7 @@ class ChatPanel(QWidget):
         self.setObjectName("chat")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setStyleSheet(STYLE)
+        self.input_review = None
         self.memory_dialog = None
         self.client = self._client(Options())
         self.db = None
@@ -430,6 +436,7 @@ class ChatPanel(QWidget):
     def _client(self, options):
         cls = {"codex": Chat, "claude": ClaudeChat}[options.provider]
         client = cls(self.win.engine, self, options=options)
+        client.access.review = self._review_input
         client.progress.connect(self.set_status)
         client.accepted.connect(self.accepted)
         client.answer.connect(self.stream)
@@ -882,6 +889,8 @@ class ChatPanel(QWidget):
         return "off"
 
     def sync_access(self):
+        if self.input_review:
+            self.input_review.refresh()
         mode = self.client.access.mode
         if self.granted and mode == "off":
             self.granted = False
@@ -952,6 +961,59 @@ class ChatPanel(QWidget):
             return dialog.exec() == QDialog.DialogCode.Accepted
         finally:
             dialog.deleteLater()
+
+    def _review_input(self, op, args, view, expires, approve):
+        """A decision belongs to just this call, share, provider and visible conversation."""
+        win, client = self.win, self.client
+        session, generation = win.session_change, win.engine.generation
+        control, grant = win.engine.control, client.access.active_grant
+
+        def active():
+            return (
+                client is self.client
+                and client.busy
+                and grant is not None
+                and grant.control
+                and client.access.active_grant is grant
+                and control is not None
+                and win.engine.control is control
+                and control.view is view
+                and control.current(view)
+                and self.isVisible()
+                and not self.isMinimized()
+                and win.isVisible()
+                and not win.isMinimized()
+                and not win.closing
+                and win.wts
+                and win.state == "live"
+                and not win.engine.paused
+                and not win.engine.view_only
+                and win.session_change == session
+                and win.engine.generation == generation
+                and time.monotonic() < expires
+            )
+
+        dialog = InputReview.create(self, op, args, view) if active() and not self.input_review else None
+        if dialog is None:
+            client.stop("unconfirmed")
+            return
+        self.input_review = dialog
+
+        def finished(result):
+            dialog.deleteLater()
+            if self.input_review is not dialog:
+                return
+            self.input_review = None
+            if result == QDialog.DialogCode.Accepted and dialog.approve.isEnabled() and active():
+                approve()
+            elif client is self.client and client.busy:
+                if time.monotonic() >= expires:
+                    client.stop("review_timeout")
+                else:
+                    client.stop("unconfirmed" if active() else "review_changed")
+
+        dialog.finished.connect(finished)
+        dialog.show_until(expires, active)
 
     def authorize(self, mode):
         if mode == "off":
@@ -1062,6 +1124,9 @@ class ChatPanel(QWidget):
 
     @stored
     def complete(self, text, reason):
+        if self.input_review:
+            dialog, self.input_review = self.input_review, None
+            dialog.reject()
         if self.pending:
             # Startup failed or was canceled. Never include unsent messages in future context.
             self.editor.setPlainText(self.pending)

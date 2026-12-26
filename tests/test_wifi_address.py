@@ -53,11 +53,13 @@ def packet(
 ):
     name = "sample." + service
     rr = bonjour._build_rr
+    host = ipaddress.ip_address(ip)
+    address_type = bonjour.QTYPE_A if host.version == 4 else bonjour.QTYPE_AAAA
     records = [
         rr(service, bonjour.QTYPE_PTR, bonjour.encode_name(name), ttl, False),
         rr(txt_name or name, bonjour.QTYPE_TXT, bonjour._encode_txt(properties(key)), ttl, True),
         rr(name, bonjour.QTYPE_SRV, bonjour._encode_srv(0, 0, port, target), ttl, True),
-        rr("phone.local.", bonjour.QTYPE_A, socket.inet_aton(ip), ttl, True),
+        rr("phone.local.", address_type, host.packed, ttl, True),
     ]
     if conflict:
         records.append(rr(name, bonjour.QTYPE_SRV, bonjour._encode_srv(0, 0, port + 1, target), ttl, True))
@@ -159,6 +161,92 @@ class AddressTests(unittest.TestCase):
         for i, data in enumerate(invalid):
             with self.subTest(i=i):
                 self.assertIsNone(verify(data))
+
+
+class MulticastTests(unittest.IsolatedAsyncioTestCase):
+    async def collect(self, *packets):
+        transports = [(MagicMock(), MagicMock()), (MagicMock(), MagicMock())]
+        queue = SimpleNamespace(get=AsyncMock(side_effect=[*packets, TimeoutError]))
+        with (
+            patch.object(bonjour, "_open_mdns_sockets", return_value=(transports, queue)),
+            patch.object(bonjour, "_send_query_all") as send,
+            patch.object(wireless, "local_route", return_value=True),
+        ):
+            replies = await wireless.browse_remotepairing(timeout=1.2)
+            matches = wireless.bonjour_matches(replies, {PHONE: KEY}, LAN, set())
+        send.assert_awaited_once_with(
+            transports, bonjour.build_query(wifi_address.SERVICE, bonjour.QTYPE_PTR)
+        )
+        for transport, _ in transports:
+            transport.close.assert_called_once_with()
+        return matches
+
+    async def test_cancelling_multicast_closes_all_transports(self):
+        transports = [(MagicMock(), MagicMock()), (MagicMock(), MagicMock())]
+        listening = asyncio.Event()
+
+        async def receive():
+            listening.set()
+            await asyncio.Future()
+
+        queue = SimpleNamespace(get=receive)
+        with (
+            patch.object(bonjour, "_open_mdns_sockets", return_value=(transports, queue)),
+            patch.object(bonjour, "_send_query_all"),
+        ):
+            task = asyncio.create_task(wireless.browse_remotepairing(timeout=2.4))
+            await asyncio.wait_for(listening.wait(), 1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        for transport, _ in transports:
+            transport.close.assert_called_once_with()
+
+    async def test_bad_multicast_packets_do_not_interrupt_discovery(self):
+        sender = (HOST, bonjour.MDNS_PORT)
+        invalid = [
+            (b"short", sender),
+            (packet()[:-3], sender),
+            (packet()[:14], sender),
+            (packet(flags=0), sender),
+            (packet(ttl=0), sender),
+            (packet(), (HOST, 12345)),
+            (packet() + bytes(9000), sender),
+        ]
+        self.assertEqual(await self.collect(*invalid), [])
+        matches = await self.collect(*invalid, (packet(), sender), (packet()[:-2], sender))
+        self.assertEqual(matches, [(PHONE, HOST, PORT)])
+
+    async def test_busy_multicast_queue_cannot_extend_discovery_indefinitely(self):
+        sender = (HOST, bonjour.MDNS_PORT)
+        with patch.object(wireless, "MDNS_PACKET_LIMIT", 34):
+            matches = await self.collect(*([(packet(), sender)] * 34), (None, None))
+        self.assertEqual(matches, [(PHONE, HOST, PORT)])
+
+    async def test_split_multicast_records_must_share_sender_and_match_source_address(self):
+        raw = packet()
+        offset = 12
+        for _ in range(3):
+            _, offset = bonjour.parse_rr(raw, offset)
+        service = TX + struct.pack("!5H", 0x8400, 0, 3, 0, 0) + raw[12:offset]
+        address = TX + struct.pack("!5H", 0x8400, 0, 1, 0, 0) + raw[offset:]
+        sender, other = (HOST, bonjour.MDNS_PORT), (NEW, bonjour.MDNS_PORT)
+        self.assertEqual(await self.collect((raw, other)), [])
+        self.assertEqual(await self.collect((service, other), (address, sender)), [])
+        self.assertEqual(await self.collect((address, sender), (service, sender)), [(PHONE, HOST, PORT)])
+
+    async def test_multicast_prefers_numeric_ipv4_then_ipv6_and_rejects_other_aaaa_targets(self):
+        def ipv6(source, address):
+            return packet(ip=address), (source, bonjour.MDNS_PORT, 0, 0)
+
+        matches = await self.collect(
+            ipv6("fd00::1", "fd00::3"),
+            ipv6("fd00::10", "fd00::10"),
+            ipv6("fd00::5", "fd00::5"),
+            (packet(), (HOST, bonjour.MDNS_PORT)),
+            (packet(ip="192.168.22.5"), ("192.168.22.5", bonjour.MDNS_PORT)),
+        )
+        self.assertEqual([ip for _, ip, _ in matches], ["192.168.22.5", HOST, "fd00::5", "fd00::10"])
 
 
 class DiscoveryTests(unittest.IsolatedAsyncioTestCase):

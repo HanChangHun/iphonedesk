@@ -26,10 +26,12 @@ Windows x64와 Python 3.13이 필요합니다. [app/Setup.cmd](../app/Setup.cmd)
 
 ## Windows 설치 파일 빌드
 
-64비트 .NET Framework C# 컴파일러가 더 필요합니다. 출력 폴더는 아직 없는 경로여야 하고, 출력과 캐시 모두 저장소 밖에 둡니다. 서명 키는 없어도 됩니다.
+64비트 .NET Framework C# 컴파일러가 더 필요합니다. 서명 키는 없어도 됩니다. 설치 파일은 `.build/<버전>/installer/`에 만들고, 다운로드한 런타임과 패키지 목록은 `.build/cache/`에서 재사용합니다.
+
+Git은 `.build/`를 제외합니다. 두 빌드 도구 모두 `.build/` 하위 폴더나 저장소 밖의 경로를 쓸 수 있습니다. 같은 버전을 다시 빌드할 때는 `--out`으로 아직 없는 출력 폴더를 지정하세요. 의존성이 바뀌면 `--cache`와 `--wheels`로 새 캐시 폴더를 지정할 수 있습니다. 서명 키와 백업은 저장소 밖에 보관하세요.
 
 ```powershell
-.\.venv\Scripts\python.exe -B tools\build_release.py --out ..\desk-setup --cache ..\desk-cache
+.\.venv\Scripts\python.exe -B tools\build_release.py
 ```
 
 업데이트할 때는 [설치 코드](../tools/bootstrap.py)가 이전 버전의 라이브러리를 검증해 재사용합니다. 의존성을 바꿨다면 깨끗하게 설치한 뒤 `package_inventory`로 새 목록을 검토하고 `REUSE_HASH`를 갱신하세요.
@@ -46,15 +48,25 @@ Windows x64와 Python 3.13이 필요합니다. [app/Setup.cmd](../app/Setup.cmd)
 
 ## 포터블판 빌드
 
-출력 폴더는 여기서도 새 경로로 지정합니다.
+포터블판은 `.build/<버전>/portable/`에 만듭니다. `.build/wheels/`에 현재 의존성과 일치하는 파일이 있으면 다운로드를 건너뛰세요. 아래 예시의 `2.4.1`은 빌드할 버전으로 바꾸세요.
 
 ```powershell
-py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest ..\desk-wheels
-py -3.13 -B tools\build_portable.py --wheels ..\desk-wheels --out ..\desk-review
-& '..\desk-review\iPhoneDesk\runtime\python.exe' -I -B tools\verify.py --soak
+py -3.13 -m pip --isolated download --require-hashes --only-binary=:all: -r requirements.txt --dest .\.build\wheels
+py -3.13 -B tools\build_portable.py
+& '.\.build\2.4.1\portable\iPhoneDesk\runtime\python.exe' -I -B tools\verify.py --soak
 ```
 
 [빌드 도구](../tools/build_portable.py)는 ZIP과 `.zip.sha256` 파일을 만듭니다. 설정, 페어링 기록, Apple 개발자 이미지는 담지 않습니다.
+
+직접 검수만 할 ZIP에는 서명이 필요 없습니다. 배포할 ZIP은 신뢰할 수 있는 배포용 PC에서 두 파일을 같은 폴더에 두고 서명합니다. 버전은 빌드한 것에 맞게 바꾸세요.
+
+```powershell
+$zip = '.\.build\2.4.1\portable\iPhoneDesk-2.4.1-Portable-x64.zip'
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --sign-portable $zip
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify $zip
+```
+
+ZIP, 체크섬, 새로 생긴 `portable-update.json`을 함께 올립니다. 3.0 이상 포터블판은 서명을 검증하고 GitHub에 올라온 ZIP의 크기와 SHA-256을 대조합니다.
 
 릴리스 안내에는 설치판을 먼저 소개하고, 포터블 ZIP은 직접 업데이트해야 한다고 적습니다. 파일 이름은 `iPhoneDesk-2.0.1-Setup-x64.exe`와 `iPhoneDesk-2.0.1-Portable-x64.zip` 형식을 따릅니다.
 
@@ -83,7 +95,7 @@ py -3.13 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 첫 명령은 다운로드 링크가 앱 버전과 맞는지 검사합니다. 아직 배포하지 않은 버전을 준비하는 중이라면 `--published-version 2.0.1`처럼 현재 공개 버전을 지정하세요.
 
-`http://127.0.0.1:8000/`과 `http://127.0.0.1:8000/ko/`에서 영상, AI 예시, 언어 전환을 눌러 봅니다. 좁은 화면과 동작 줄이기 설정에서도 확인합니다.
+`http://127.0.0.1:8000/`과 `http://127.0.0.1:8000/ko/`에서 영상, AI 예시, 도움말, 언어 전환을 눌러 봅니다. 도움말을 펼친 채 언어를 바꾸면 같은 항목이 열려야 합니다. 좁은 화면과 동작 줄이기 설정에서도 확인합니다.
 
 글꼴은 [Wanted Sans v1.0.3](https://github.com/wanteddev/wanted-sans/tree/v1.0.3)([SIL Open Font License](site/wanted-sans-OFL.txt))에서 필요한 글자만 추렸습니다. 추려 둔 글꼴에 없는 한글을 페이지에 넣었다면 FontTools와 Brotli를 설치하고 [원본 가변 글꼴](https://github.com/wanteddev/wanted-sans/blob/v1.0.3/packages/wanted-sans/fonts/variable/WantedSansVariable.ttf)을 받아 다시 만드세요.
 
@@ -127,12 +139,13 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 - 사용자가 연결을 취소하거나 기기를 바꾸거나 Windows를 잠그면, 그 뒤에 도착한 응답은 버립니다. 다음 요청은 이전 터널을 닫은 뒤에 처리합니다. (`connection.py`)
 - 입력 대기열은 공유할 때마다 새로 만들고, 현재 대기열만 글 전송을 완료로 처리할 수 있습니다. (`inputs.py`)
 - 화면에 변화가 없는 것과 영상이 끊긴 것을 구분합니다. 마지막 화면이 오래됐다면 송신 기록과 수신 기록이 일치할 때만 입력을 받습니다. (`video.py`)
-- 기기를 검색하는 동안에는 저장한 주소를 바꾸거나 터널을 열지 않습니다. Wi-Fi 연결은 기기 식별자를 확인하고, 실패해도 USB로 넘어가지 않습니다. (`wireless.py`)
-- 케이블 없이 등록할 때 기존 페어링 기록을 덮어쓰지 않습니다. (`pairing.py`)
+- 기기를 검색하는 동안에는 저장한 주소를 바꾸거나 터널을 열지 않습니다. Wi-Fi 연결은 등록한 키로 기기 서명을 확인하고 기기 식별자도 대조합니다. 실패해도 USB로 넘어가지 않습니다. (`wireless.py`, `wifi_trust.py`)
+- Wi-Fi 키는 Windows 계정별로 DPAPI를 사용해 보호합니다. 케이블 없이 등록할 때 기존 키를 덮어쓰지 않습니다. 등록이 중단되면 해당 작업이 추가한 정보만 지웁니다. (`pairing.py`)
 - 개발자 이미지는 사용자가 직접 연결을 시작했을 때만 준비합니다. (`connection.py`)
 - 로컬 명령은 요청마다 서명, 승인한 도구, 5분 제한, 공유 상태를 다시 확인합니다. 조작은 조작 권한과 일회용 화면 ID까지 맞아야 하고 기존 입력 대기열을 거칩니다. (`local_pipe.py`, `control.py`)
 - Codex와 Claude Code는 현재 대화에 발급한 권한으로만 iPhone에 접근합니다. 모델 목록을 조회하는 프로세스에는 대화 내용을 보내지 않습니다.
-- PC 클립보드는 사용자가 복사나 붙여넣기를 실행할 때만 읽고, iPhone에서 복사한 내용은 자동 복사를 켠 기기에서만 받습니다. (`clipboard.py`)
+- AI 대화에서 글 입력과 리턴 키, 글 입력 후 같은 작업의 탭과 쓸어 넘기기는 매번 승인받습니다. 확인 중 화면이나 권한이 바뀌면 요청을 취소합니다. (`commands/chat.py`, `ui/chat_review.py`)
+- PC 클립보드는 사용자가 복사나 붙여넣기를 실행할 때만 읽습니다. 자동 복사를 켜도 도구에 조작 권한이 있는 동안에는 수신을 멈춥니다. 권한을 해제한 뒤에는 새로 복사한 내용만 받습니다. (`clipboard.py`, `engine.py`)
 - 녹화와 진단 로그는 같은 밀리초 시계를 씁니다. `timeline.jsonl`의 `ms`는 영상이 시작된 뒤 지난 시간, `fps`와 `preview_skipped`는 직전 1초 동안 디코딩한 화면 수와 표시하지 못한 화면 수입니다. (`media/`)
 - 업데이트 서명, Windows 자격 증명, 로컬 명령에 쓰는 식별자는 바꾸지 않습니다. 1.x에서 업데이트한 PC의 설치 경로와 실행 파일도 유지합니다.
 

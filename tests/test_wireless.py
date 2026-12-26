@@ -125,8 +125,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             patch("iphonedesk.device.wireless.allowed_phones", return_value=pins),
             patch("iphonedesk.device.wireless.registered_phones", return_value=pins),
             patch(
-                "iphonedesk.device.wireless.iter_remote_paired_identifiers",
-                return_value=["one", "two", "three"],
+                "iphonedesk.device.wireless.wifi_trust.load",
+                side_effect=lambda _, digest: {"peer_udid": {a: "one", b: "two", c: "three"}[digest]},
             ),
             patch("iphonedesk.device.wireless.usb_listing", return_value=({a: "Test", c: "Test"}, None)),
             patch("iphonedesk.device.wireless.record_key", side_effect=lambda s: {"one": "A", "two": "B"}[s]),
@@ -170,7 +170,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("iphonedesk.device.wireless.registered_phones", return_value=set()),
             patch("iphonedesk.device.wireless.browse_remotepairing") as browse,
-            patch("iphonedesk.device.wireless.iter_remote_paired_identifiers") as records,
+            patch("iphonedesk.device.wireless.wifi_trust.load") as records,
         ):
             self.assertEqual(await wireless.wifi_listing(), (set(), {}, {}))
             browse.assert_not_awaited()
@@ -212,7 +212,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             patch("iphonedesk.device.wireless.WIFI_TARGET") as wifi,
             patch("iphonedesk.device.link.TARGET") as usb,
             patch(
-                "iphonedesk.device.wireless.iter_remote_paired_identifiers", return_value=["other", "target"]
+                "iphonedesk.device.wireless.wifi_trust.load", return_value={"peer_udid": "target"}
             ) as records,
         ):
             wifi.is_file.return_value = False
@@ -228,7 +228,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(NotReady):
                 wireless.selected_phone()
             usb.read_text.return_value = device_hash("target")
-            records.return_value = ["other"]
+            records.side_effect = NotReady("missing")
             with self.assertRaises(NotReady):
                 wireless.selected_phone()
 
@@ -237,10 +237,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             patch("iphonedesk.device.wireless.find_phone", return_value="phone"),
             patch("iphonedesk.device.wireless.check_phone", return_value="27.2"),
             patch("iphonedesk.device.wireless.create_using_usbmux") as usb,
-            patch("iphonedesk.device.wireless.RemotePairingLockdownService.create") as channel,
-            patch("iphonedesk.device.wireless.record_key") as key,
-            patch("iphonedesk.device.wireless.remember") as remember,
-            patch("iphonedesk.device.wireless.WIFI_TARGET") as pin,
+            patch("iphonedesk.device.wireless.wifi_trust.USBPairing.create") as channel,
+            patch("iphonedesk.device.pairing.publish_usb") as publish,
         ):
             ld = usb.return_value.__aenter__.return_value
             ld.all_values = {"DeviceName": "Label"}
@@ -251,7 +249,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             ld.udid, ld.paired = "phone", False
             with self.assertRaises(NotReady):
                 await wireless.register()
-            pin.write_text.assert_not_called()
+            publish.assert_not_called()
             ld.paired = True
             service = channel.return_value
             service.connect.side_effect = wireless.RemotePairingCompletedError
@@ -260,8 +258,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
             channel.assert_awaited_once_with(ld)
             service.connect.assert_awaited_once_with(autopair=True)
             service.close.assert_awaited_once()
-            key.assert_called_once_with("phone")
-            remember.assert_called_once_with(pin, device_hash("phone"), wifi=True)
+            publish.assert_called_once_with("phone", service.sealed_record, wireless.standalone)
 
     async def test_failed_pairing_preserves_the_selection(self):
         with (
@@ -414,13 +411,12 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
                         async with wireless.connect():
                             self.fail("Unverified phone selected")
             self.assertEqual(conn.aclose.await_count, 5)
-            make.assert_called_with(
-                serial="phone",
-                autopair=False,
-                remotepairing=True,
-                remotepairing_address=endpoint,
-                remotepairing_fallback=False,
-            )
+            options = make.call_args.kwargs
+            self.assertEqual(options["serial"], "phone")
+            self.assertFalse(options["autopair"])
+            self.assertFalse(options["remotepairing_fallback"])
+            self.assertIs(options["provider_factory"].func, wireless.wifi_trust.provider)
+            self.assertEqual(options["provider_factory"].args[1:], ("phone", endpoint))
             usb.assert_not_awaited()
 
     async def test_no_wifi_discovery_on_usb_request(self):

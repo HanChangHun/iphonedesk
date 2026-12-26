@@ -1,6 +1,7 @@
 """Recorded protocol shapes with synthetic account, stream and private MCP messages."""
 
 import json
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -10,9 +11,10 @@ from PySide6.QtWidgets import QApplication
 
 from iphonedesk import claude
 from iphonedesk.chat_options import Options
-from iphonedesk.commands.control import Commands
+from iphonedesk.commands.control import Commands, View
 from iphonedesk.engine import Engine
 from tests.test_chat import FakeProcess
+from tests.test_commands import frame
 
 MODELS = [
     {"value": "default", "resolvedModel": "default-vision", "supportedEffortLevels": ["high"]},
@@ -96,16 +98,18 @@ class ClaudeTests(unittest.TestCase):
             mcp_servers=[{"name": "iphonedesk", "status": "connected"}],
         )
 
-    def call(self, name="iphone_status", ident="call", *, announce=True, server="iphonedesk"):
+    def call(self, name="iphone_status", ident="call", *, announce=True, server="iphonedesk", **args):
         if announce:
             self.event(
                 "assistant",
                 message={
-                    "content": [{"type": "tool_use", "id": ident, "name": claude.PREFIX + name, "input": {}}]
+                    "content": [
+                        {"type": "tool_use", "id": ident, "name": claude.PREFIX + name, "input": args}
+                    ]
                 },
             )
         self.request(
-            "tools/call", server=server, name=name, arguments={}, _meta={"claudecode/toolUseId": ident}
+            "tools/call", server=server, name=name, arguments=args, _meta={"claudecode/toolUseId": ident}
         )
 
     def reply(self):
@@ -301,6 +305,27 @@ class ClaudeTests(unittest.TestCase):
         self.assertTrue(result["isError"])
         self.assertIn("iphone_status", result["content"][0]["text"])
         self.assertNotIn("access is off", repr(result))
+
+    def test_private_mcp_type_waits_for_review_and_cannot_replay_when_stopped(self):
+        self.live()
+        self.assertTrue(self.chat.access.grant("control"))
+        control = self.engine.control
+        control.observe(frame(), False, 1)
+        control.view = View("a" * 32, control.epoch, 1, 0, 240, 480, time.monotonic() + 45)
+        requests = []
+        self.chat.access.review = lambda *parts: requests.append(parts)
+        with (
+            patch.object(self.engine, "loop", NS(is_running=lambda: True)),
+            patch.object(self.chat.access, "_run") as run,
+        ):
+            self.call("iphone_type", "type", view=control.view.token, text="sample draft")
+            self.assertEqual(requests[0][0], "type")
+            self.assertEqual(requests[0][1]["text"], "sample draft")
+            run.assert_not_called()
+            self.chat.stop()
+            requests[0][-1]()
+            run.assert_not_called()
+            self.assertEqual(self.chat.access.mode, "off")
 
     def test_screen_image_is_only_returned_for_the_current_grant(self):
         self.live()
