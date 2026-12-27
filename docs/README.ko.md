@@ -4,10 +4,14 @@ Windows에서 Wi-Fi나 USB로 iPhone을 연결하세요. PC의 마우스와 키�
 
 <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.1/iPhoneDesk-3.0.1-Setup-x64.exe">Windows용 다운로드</a> · [공식 사이트](https://hanchanghun.github.io/iphonedesk/ko/) · [English](../README.md)
 
-<a href="https://hanchanghun.github.io/iphonedesk/site/controls.ko.mp4"><picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="overview.ko.png">
-  <img src="controls.ko.gif" width="928" alt="Windows에서 iPhone 앱을 전환하고 서울숲을 검색하는 시연 영상 보기">
-</picture></a>
+<p>
+  <a href="https://hanchanghun.github.io/iphonedesk/site/controls.ko.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="overview.ko.png">
+      <img src="controls.ko.gif" width="928" alt="Windows에서 iPhone 앱을 전환하고 서울숲을 검색하는 시연 영상 보기">
+    </picture>
+  </a>
+</p>
 
 ## 시작하기
 
@@ -30,9 +34,13 @@ PC에 Codex CLI나 Claude Code를 설치하고 로그인하세요. [iPhoneDesk �
 
 AI에 화면만 보여 줄지, 조작까지 허용할지 선택할 수 있습니다. 대화 내용과 AI가 요청한 화면, 관련 메모리는 선택한 AI 제공자에게 전송됩니다.
 
-<a href="https://hanchanghun.github.io/iphonedesk/ko/#ai"><picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="site/ai/timer.ko.png">
-  <img src="site/ai/preview.ko.gif" width="420" alt="AI로 타이머를 설정하고 메모와 배터리 사용량을 확인하는 모습">
-</picture></a>
+<p>
+  <a href="https://hanchanghun.github.io/iphonedesk/ko/#ai">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="site/ai/timer.ko.png">
+      <img src="site/ai/preview.ko.gif" width="420" alt="AI로 타이머를 설정하고 메모와 배터리 사용량을 확인하는 모습">
+    </picture>
+  </a>
+</p>
 
 [조작법과 문제 해결](USAGE.ko.md) · [명령과 MCP](COMMANDS.ko.md) · [개발 안내](DEVELOPMENT.ko.md) · [GPL-3.0-or-later](../LICENSE)

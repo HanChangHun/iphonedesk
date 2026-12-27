@@ -15,6 +15,14 @@ HOME = "https://hanchanghun.github.io/iphonedesk/"
 REPO_FILES = f"{REPO}/blob/main/"
 
 
+def linked_picture(markdown, url):
+    # Without a block wrapper GitHub can turn the img into a separate link to the GIF.
+    for block in re.findall(r"^<p>\n(.*?)^</p>$", markdown, re.MULTILINE | re.DOTALL):
+        if f'href="{url}"' in block:
+            return block.partition(f'href="{url}"')[2].partition("</a>")[0]
+    return ""
+
+
 class Page(HTMLParser):
     def __init__(self, path):
         super().__init__()
@@ -98,8 +106,7 @@ class Page(HTMLParser):
         }:
             raise ValueError(f"Check the demo and posters on the {lang} page")
         prefix = "docs/" if lang == "en" else ""
-        link = f'href="{HOME}{video}"'
-        preview = header.partition(link)[2].partition("</a>")[0]
+        preview = linked_picture(header, HOME + video)
         if (
             f"]({home})" not in header
             or f'src="{prefix}{gif}"' not in preview
@@ -112,10 +119,11 @@ class Page(HTMLParser):
         home = HOME + ("ko/" if lang == "ko" else "")
         folder = DOCS / "site/ai"
         preview = folder / f"preview.{lang}.gif"
-        if not preview.is_file() or preview.relative_to((ROOT / readme).parent).as_posix() not in content:
-            raise ValueError(f"Missing AI preview in {readme}")
-        if "ai" not in self.ids or f'href="{home}#ai"' not in content:
+        picture = linked_picture(content, home + "#ai")
+        if "ai" not in self.ids or not picture:
             raise ValueError(f"Missing AI demo link or target for {readme}")
+        if not preview.is_file() or preview.relative_to((ROOT / readme).parent).as_posix() not in picture:
+            raise ValueError(f"Missing AI preview in {readme}")
         for name in ("timer", "notes", "battery"):
             anchor = f"ai-{name}"
             if anchor not in self.examples:

@@ -4,10 +4,14 @@ Control your iPhone from Windows over Wi-Fi or USB. Use your mouse and keyboard,
 
 <a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.1/iPhoneDesk-3.0.1-Setup-x64.exe">Download for Windows</a> · [Website](https://hanchanghun.github.io/iphonedesk/) · [한국어](docs/README.ko.md)
 
-<a href="https://hanchanghun.github.io/iphonedesk/site/controls.en.mp4"><picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/overview.en.png">
-  <img src="docs/controls.en.gif" width="928" alt="Watch the illustrated demo of switching apps and searching for Seoul Forest on an iPhone from Windows.">
-</picture></a>
+<p>
+  <a href="https://hanchanghun.github.io/iphonedesk/site/controls.en.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/overview.en.png">
+      <img src="docs/controls.en.gif" width="928" alt="Watch the illustrated demo of switching apps and searching for Seoul Forest on an iPhone from Windows.">
+    </picture>
+  </a>
+</p>
 
 ## Get started
 
@@ -30,9 +34,13 @@ Install Codex CLI or Claude Code on your PC and sign in. In [iPhoneDesk chat](do
 
 You choose whether the AI can see the screen or also control the phone. Your AI provider receives your messages, requested screenshots and relevant saved memories.
 
-<a href="https://hanchanghun.github.io/iphonedesk/#ai"><picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/site/ai/timer.en.png">
-  <img src="docs/site/ai/preview.en.gif" width="420" alt="AI demos for timers, notes and battery use">
-</picture></a>
+<p>
+  <a href="https://hanchanghun.github.io/iphonedesk/#ai">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/site/ai/timer.en.png">
+      <img src="docs/site/ai/preview.en.gif" width="420" alt="AI demos for timers, notes and battery use">
+    </picture>
+  </a>
+</p>
 
 [Controls and troubleshooting](docs/USAGE.md) · [Commands and MCP](docs/COMMANDS.md) · [Development](docs/DEVELOPMENT.md) · [GPL-3.0-or-later](LICENSE)
