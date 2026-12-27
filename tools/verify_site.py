@@ -52,6 +52,8 @@ class Page(HTMLParser):
             self.demo["image"] = fields["src"]
         if tag == "a" and fields.get("class") == "fallback":
             self.demo["fallback"] = fields["href"]
+        if tag == "a" and fields.get("class") == "demo-full":
+            self.demo["full"] = fields["href"]
         if "id" in fields:
             if fields["id"] in self.ids:
                 raise ValueError(f"Duplicate id in {self.path.name} ({fields['id']})")
@@ -99,6 +101,7 @@ class Page(HTMLParser):
         gif = f"controls.{lang}.gif"
         if self.demo != {
             "video": site + video,
+            "full": site + video,
             "poster": site + poster,
             "image": site + poster,
             "fallback": site + gif,

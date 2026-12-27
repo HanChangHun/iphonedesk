@@ -231,7 +231,7 @@ h1 span {
   background: #723ce3;
 }
 .fallback { font-weight: 600; line-height: 42px; }
-.mobile-controls { display: none; }
+.mobile-controls, .demo-full { display: none; }
 
 /* AI chat, setup and help. */
 .section { display: grid; align-items: center; padding-block: clamp(4rem, 7.5vw, 7rem); gap: clamp(2.1rem, 7vw, 7.6rem); }
@@ -425,6 +425,24 @@ footer a { color: var(--copy); gap: .32rem; }
   .actions { gap: .6rem; }
   .actions .button { padding-inline: .68rem; gap: .4rem; }
 }
+@media (max-width: 775px), (pointer: coarse) {
+  .demo figcaption { flex-wrap: wrap; }
+  .playback { flex-basis: 100%; }
+  .demo-full {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    min-height: 44px;
+    padding-inline: .9rem;
+    border: 1px solid var(--border);
+    border-radius: 2rem;
+    background: var(--tint);
+    font-size: .9rem;
+    font-weight: 620;
+    text-decoration: none;
+  }
+  .demo-full:hover { border-color: currentColor; }
+}
 @media (max-width: 775px) {
   .mobile-controls { display: block; width: 100%; text-align: center; font-size: .93rem; }
   .header-row { height: auto; min-height: 65px; flex-wrap: wrap; }
@@ -476,7 +494,6 @@ footer a { color: var(--copy); gap: .32rem; }
   .actions .button { padding-inline: .95rem; font-size: .93rem; }
   .actions .text-link { font-size: .88rem; }
   .demo figcaption { margin-top: .45rem; }
-  .demo small { width: 100%; text-align: center; }
   .section { padding-block: 3.12rem; }
 }
 @media (max-width: 382px) {
