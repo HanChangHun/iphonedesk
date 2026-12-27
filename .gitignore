@@ -153,6 +153,8 @@
 !/docs/demo.gif
 !/docs/wifi.gif
 !/docs/overview.png
+!/docs/overview.en.png
+!/docs/overview.ko.png
 !/docs/devices.png
 !/docs/devices.en.png
 !/docs/logo.png
@@ -247,6 +249,8 @@
 !/docs/site/site.js
 !/docs/site/theme.js
 !/docs/site/controls.mp4
+!/docs/site/controls.en.mp4
+!/docs/site/controls.ko.mp4
 !/docs/site/ai/
 /docs/site/ai/*
 !/docs/site/ai/timer.ko.mp4
