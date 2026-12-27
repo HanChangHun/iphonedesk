@@ -52,6 +52,9 @@ def include_file(p):
         return False
     if p.suffix.lower() in {".pth", ".pyc", ".pyo", ".pyi", ".exe", ".cmd", ".bat", ".lnk", ".pdb", ".ps1"}:
         return False
+    # pymobiledevice3 needs Pillow's Image API, but neither build needs ImageMath (CVE-2026-137940).
+    if p.parts[0] == "PIL" and (p.name == "ImageMath.py" or p.name.startswith("_imagingmath.")):
+        return False
     if p.parts[0] == "PySide6":
         if len(p.parts) == 2:
             if p.name.startswith("Qt6") and p.suffix == ".dll":

@@ -29,7 +29,7 @@ SLOT_NAME = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-rc\.[0-9]{1,6})?-
 MAX_WHEEL = 128 * 1024 * 1024
 # Pin the extracted dependency inventory independently of the writable old installation.
 # A new lock can still install normally until its reuse digest is reviewed.
-REUSE_HASH = "ef1663dbc1c063ca5970472c5c436c3d2c9f460ccf15e5a1042f13ab889458cb"
+REUSE_HASH = "763dfb713b5f9fd327c4eef242ba3966a48c474fc855ace483f21fc6a856c0cc"
 
 
 def progress(value):

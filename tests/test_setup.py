@@ -231,6 +231,14 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(include_file(PurePosixPath("startup.pth")))
         self.assertFalse(include_file(PurePosixPath("pkg/file.exe")))
 
+    def test_runtime_keeps_pillow_image_without_imagemath(self):
+        for name in ("ImageMath.py", "_imagingmath.cp313-win_amd64.pyd", "_imagingmath.pyd"):
+            with self.subTest(name=name):
+                self.assertFalse(include_file(PurePosixPath("PIL", name)))
+        for name in ("Image.py", "_imaging.cp313-win_amd64.pyd"):
+            with self.subTest(name=name):
+                self.assertTrue(include_file(PurePosixPath("PIL", name)))
+
     def test_activation_and_fallback(self):
         first = self.slot(1)
         second = self.slot(2)
@@ -329,6 +337,10 @@ class SetupTests(unittest.TestCase):
             lock.write_bytes(b"changed pins")
             self.assertFalse(b.reuse(old, new))
             lock.write_bytes((old / "app/requirements.lock").read_bytes())
+            rules = new / "app/runtime_files.py"
+            rules.write_bytes(b"changed wheel filter")
+            self.assertFalse(b.reuse(old, new))
+            rules.write_bytes((old / "app/runtime_files.py").read_bytes())
             (old / rel).write_bytes(b"other")
             self.assertFalse(b.reuse(old, new))
             self.inventory(old)
