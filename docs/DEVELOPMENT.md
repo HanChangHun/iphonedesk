@@ -76,11 +76,13 @@ The demo videos are drawn from the app's real controls with sample screens and a
 
 | Command | Output |
 | --- | --- |
-| `tools\demo.py` | [Full demo GIF](demo.gif), [still image](overview.png), [device picker](devices.en.png) |
-| `tools\demo.py --poster-only` | The still image and device picker |
-| `tools\demo.py --readme` | The [Wi-Fi demo](wifi.gif) in the README |
-| `tools\demo.py --site-video` | The website video. Needs FFmpeg with libx264. |
+| `tools\demo.py` | README GIFs, posters and [device pickers](devices.en.png) in both languages |
+| `tools\demo.py --poster-only` | Only the posters and device pickers |
+| `tools\demo.py --readme` | [English GIF](controls.en.gif), [Korean GIF](controls.ko.gif) and their posters |
+| `tools\demo.py --site-video` | [English MP4](site/controls.en.mp4), [Korean MP4](site/controls.ko.mp4) and their posters using the project's PyAV dependency |
 | `tools\demo_ai.py` | The AI chat examples in `docs/site/ai/`. Needs FFmpeg. `--posters-only` renders just the stills, and `--language ko` just Korean. |
+
+After editing the main demo, run both `--readme` and `--site-video`. Both use the same scenes and update the [English](overview.en.png) and [Korean](overview.ko.png) posters. Add `--language en` or `--language ko` to render one language. Use `--out` with a separate folder to preview the files before replacing them.
 
 If the website video changes, adjust the device outlines on both pages to match. The prompts in the AI examples must match in the demo code and on the website.
 

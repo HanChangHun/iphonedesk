@@ -102,7 +102,7 @@ The menus below appear after you choose **⋯ → Stop sharing**.
 
 This is still experimental. Only do it on your own PC and a network you trust. [Developer Mode](#developer-mode) has to be on first.
 
-1. On the PC, choose **⋯ → Manage Wi-Fi → Pair without a cable…** and click **Start**.
+1. Connect both devices to the same network. On the **Set up your iPhone** screen, click **Wi-Fi setup**. If you see the device list instead, choose **⋯ → Manage Wi-Fi → Pair without a cable…**. Click **Start**.
 2. Within two minutes, open **Settings → Developer → Paired Macs** on the iPhone.
 3. Under **Other Devices**, choose the **iPhoneDesk** entry ending in the four characters shown on the PC and tap **Pair**.
 4. Enter the PC's six-digit code on your own iPhone.
@@ -157,7 +157,7 @@ To see recent sessions on the iPhone, open the same screen as for [unpairing](#r
 
 ## Windows startup and updates
 
-To open the installed app when you sign in, turn on **⋯ → Settings → Start with Windows**. The portable app doesn't have this setting.
+To open the installed app when you sign in, turn on **⋯ → Settings → General → Start with Windows**. The portable app doesn't have this setting.
 
 The installed app looks for a new version about every six hours. To check manually, choose **⋯ → Settings → General → Updates → Check now**. When there's a new version, click **Install & restart**. In v1.2.0 and earlier, choose **⋯ → Updates → Check now**, wait until the update is ready and quit the app to install it.
 
@@ -168,7 +168,7 @@ In the portable app, choose **⋯ → Settings → General → Updates → Check
 ## Uninstall and revoke access
 
 1. [Unpair the PC on the iPhone](#remove-a-phone).
-2. Turn off **⋯ → Settings → Start with Windows** and choose **⋯ → Quit**.
+2. Turn off **⋯ → Settings → General → Start with Windows** and choose **⋯ → Quit**.
 3. Delete `%LOCALAPPDATA%\Programs\iPhoneDesk` and the Start menu shortcut. If you've used the app since 1.x, the folder may be called `iPhone Desk`.
 4. To remove your settings too, delete `%LOCALAPPDATA%\iPhoneDesk`. **This also deletes your Wi-Fi keys, AI chats and any captures saved there.**
 5. Wi-Fi pairing keys from versions before 3.0 and Apple's developer image are in `%USERPROFILE%\.pymobiledevice3`. Delete that folder too unless another tool uses pymobiledevice3.

@@ -21,6 +21,7 @@ class Page(HTMLParser):
         self.ids = set()
         self.resources = set()
         self.examples = {}
+        self.demo = {}
         self.language = None
         self.languages = {}
         self.path = path
@@ -34,6 +35,15 @@ class Page(HTMLParser):
             self.language = fields.get("lang")
         if tag == "a" and "hreflang" in fields:
             self.languages[fields["hreflang"]] = fields["href"]
+        if tag == "meta" and fields.get("property") == "og:image":
+            self.demo["share"] = fields["content"]
+        if tag == "video" and "data-src" in fields:
+            self.demo["video"] = fields["data-src"]
+            self.demo["poster"] = fields["poster"]
+        if tag == "img" and fields.get("class") == "poster":
+            self.demo["image"] = fields["src"]
+        if tag == "a" and fields.get("class") == "fallback":
+            self.demo["fallback"] = fields["href"]
         if "id" in fields:
             if fields["id"] in self.ids:
                 raise ValueError(f"Duplicate id in {self.path.name} ({fields['id']})")
@@ -71,6 +81,31 @@ class Page(HTMLParser):
                     ids = {node.get("id") for node in ElementTree.parse(local).iter()}
                 if url.fragment not in ids:
                     raise ValueError(f"Missing anchor in {target}")
+
+    def check_demo(self, readme, header):
+        lang = self.language
+        site = "../" if lang == "ko" else ""
+        home = HOME + ("ko/" if lang == "ko" else "")
+        video = f"site/controls.{lang}.mp4"
+        poster = f"overview.{lang}.png"
+        gif = f"controls.{lang}.gif"
+        if self.demo != {
+            "video": site + video,
+            "poster": site + poster,
+            "image": site + poster,
+            "fallback": site + gif,
+            "share": HOME + poster,
+        }:
+            raise ValueError(f"Check the demo and posters on the {lang} page")
+        prefix = "docs/" if lang == "en" else ""
+        link = f'href="{HOME}{video}"'
+        preview = header.partition(link)[2].partition("</a>")[0]
+        if (
+            f"]({home})" not in header
+            or f'src="{prefix}{gif}"' not in preview
+            or f'srcset="{prefix}{poster}"' not in preview
+        ):
+            raise ValueError(f"Check the homepage and linked demo in {readme}")
 
     def check_examples(self, readme, content):
         lang = self.language
@@ -130,6 +165,7 @@ def main():
             if re.search(r"iPhone\s+Desk", unescape(text), re.IGNORECASE):
                 raise ValueError(f"Use the product name iPhoneDesk in {path}")
         header = content.partition("\n## ")[0]
+        page.check_demo(readme, header)
         downloads = re.findall(r'href="([^"]+/releases/download/[^"]+)"', header)
         if downloads != [download]:
             raise ValueError(f"Link only the Windows installer in the {readme} header")

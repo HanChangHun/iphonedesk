@@ -24,7 +24,7 @@ The installer isn't code-signed, so Windows may show **Unknown publisher**. Chec
 Get the source from a place you trust and [set up Python](DEVELOPMENT.md#environment). Download the installer, `update.json`, `update.sig`, `update-proof.json` and `SHA256SUMS.txt` into one folder. Then run this from the project folder with the path to your installer.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-3.0.0-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-3.0.1-Setup-x64.exe
 ```
 
 If it passes, you'll see `verified` and the expiry time in UTC. The installer isn't run.
@@ -36,7 +36,7 @@ For the portable edition, download the ZIP and `portable-update.json` from the s
 <details>
 <summary>How updates work</summary>
 
-The installed app checks GitHub about every six hours. GitHub can see your IP address but gets nothing about your iPhone or its screen. Turn off automatic checks in [**⋯ → Settings → Updates**](USAGE.md#windows-startup-and-updates).
+The installed app checks GitHub about every six hours. GitHub can see your IP address but gets nothing about your iPhone or its screen. To stop automatic checks, open [**⋯ → Settings → General → Updates**](USAGE.md#windows-startup-and-updates) and clear **Automatically check for updates**.
 
 Before installing, the app checks the update's version, URL, size and SHA-256 against an [Ed25519 signature](../app/iphonedesk/update_key.py). If anything doesn't match, you stay on your current version. If the app says the signature has expired, check your PC clock and look for a newer release.
 
@@ -78,7 +78,7 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 믿을 수 있는 경로로 소스를 받아 [Python 환경](DEVELOPMENT.ko.md#개발-환경)을 준비합니다. 설치 파일과 `update.json`, `update.sig`, `update-proof.json`, `SHA256SUMS.txt`를 한 폴더에 받고 프로젝트 폴더에서 실행합니다. 설치 파일 경로는 알맞게 바꾸세요.
 
 ```powershell
-.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-3.0.0-Setup-x64.exe
+.\.venv\Scripts\python.exe -I -B tools\sign_release.py --verify ..\downloads\iPhoneDesk-3.0.1-Setup-x64.exe
 ```
 
 통과하면 `verified`와 만료 시각(UTC)이 나옵니다. 설치 파일은 실행하지 않습니다.
@@ -90,7 +90,7 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 <details>
 <summary>업데이트 확인과 설치</summary>
 
-설치판은 약 6시간마다 GitHub에서 새 버전을 확인합니다. GitHub는 PC의 IP 주소를 볼 수 있지만 iPhone 정보나 화면은 받지 않습니다. 자동 확인은 [**⋯ → 설정 → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)에서 끌 수 있습니다.
+설치판은 약 6시간마다 GitHub에서 새 버전을 확인합니다. GitHub는 PC의 IP 주소를 볼 수 있지만 iPhone 정보나 화면은 받지 않습니다. 자동 확인을 중지하려면 [**⋯ → 설정 → 일반 → 업데이트**](USAGE.ko.md#windows-자동-실행과-업데이트)에서 **업데이트 자동 확인**을 끄세요.
 
 앱은 업데이트를 설치하기 전에 버전, 주소, 크기, SHA-256을 [Ed25519 서명](../app/iphonedesk/update_key.py)과 대조합니다. 하나라도 다르면 설치하지 않고 현재 버전을 유지합니다. 서명이 만료됐다고 나오면 PC 시계가 맞는지 확인하고 새 버전을 찾아보세요.
 

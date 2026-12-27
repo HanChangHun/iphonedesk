@@ -76,11 +76,13 @@ ZIP, 체크섬, 새로 생긴 `portable-update.json`을 함께 올립니다. 3.0
 
 | 명령 | 만드는 파일 |
 | --- | --- |
-| `tools\demo.py` | [전체 시연 GIF](demo.gif), [정지 화면](overview.png), [기기 선택 화면](devices.png) |
-| `tools\demo.py --poster-only` | 정지 화면과 기기 선택 화면 |
-| `tools\demo.py --readme` | README의 [Wi-Fi 시연](wifi.gif) |
-| `tools\demo.py --site-video` | 웹사이트의 시연 영상. libx264가 포함된 FFmpeg가 필요합니다. |
+| `tools\demo.py` | 두 언어의 README GIF, 미리보기 이미지와 [기기 선택 화면](devices.png) |
+| `tools\demo.py --poster-only` | 미리보기 이미지와 기기 선택 화면만 생성 |
+| `tools\demo.py --readme` | [영문 GIF](controls.en.gif), [한글 GIF](controls.ko.gif)와 각 언어의 미리보기 이미지 |
+| `tools\demo.py --site-video` | [영문 MP4](site/controls.en.mp4), [한글 MP4](site/controls.ko.mp4)와 각 언어의 미리보기 이미지. 프로젝트에 포함된 PyAV 사용 |
 | `tools\demo_ai.py` | `docs/site/ai/`의 AI 대화 예시. FFmpeg가 필요합니다. `--posters-only`는 정지 화면만, `--language ko`는 한국어만 만듭니다. |
+
+기본 시연을 바꾸면 `--readme`와 `--site-video`를 모두 실행합니다. 두 명령은 같은 장면으로 GIF와 MP4를 만들고 [영문](overview.en.png)과 [한글](overview.ko.png) 미리보기 이미지도 갱신합니다. `--language en` 또는 `--language ko`로 한 언어만 만들 수 있습니다. 저장소의 파일을 바꾸기 전에 확인하려면 `--out`으로 별도 폴더를 지정하세요.
 
 웹사이트 영상을 바꿨다면 두 페이지의 기기 윤곽도 영상에 맞춥니다. AI 예시의 요청 문장은 시연 코드와 웹사이트에서 같아야 합니다.
 

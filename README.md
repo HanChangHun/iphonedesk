@@ -1,12 +1,17 @@
 # iPhoneDesk
 
-Control an iPhone running iOS 27 or later with your Windows 11 x64 PC’s mouse and keyboard over USB or Wi-Fi.
+Control your iPhone from Windows over Wi-Fi or USB. Use your mouse and keyboard, or ask Codex or Claude Code to open apps and set timers.
 
-<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.1/iPhoneDesk-3.0.1-Setup-x64.exe">Download for Windows</a> · [Demo video](https://hanchanghun.github.io/iphonedesk/#demo) · [한국어](docs/README.ko.md)
+<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.1/iPhoneDesk-3.0.1-Setup-x64.exe">Download for Windows</a> · [Website](https://hanchanghun.github.io/iphonedesk/) · [한국어](docs/README.ko.md)
 
-![Pan a simulated map and type a search on the PC over Wi-Fi.](docs/wifi.gif)
+<a href="https://hanchanghun.github.io/iphonedesk/site/controls.en.mp4"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/overview.en.png">
+  <img src="docs/controls.en.gif" width="928" alt="Watch the illustrated demo of switching apps and searching for Seoul Forest on an iPhone from Windows.">
+</picture></a>
 
 ## Get started
+
+Requires Windows 11 x64 and iOS 27 or later. For first-time setup, we recommend USB. If Developer Mode is already on, you can also try [pairing without a cable](docs/USAGE.md#pair-without-a-cable) (experimental).
 
 1. [Verify the installer](docs/SECURITY.md#verify-the-first-download), then install iPhoneDesk and [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k).
 2. Unlock the iPhone, connect a USB data cable and tap **Trust**.
@@ -15,11 +20,15 @@ Control an iPhone running iOS 27 or later with your Windows 11 x64 PC’s mouse 
 
 ## Wi-Fi
 
-For [Wi-Fi](docs/USAGE.md#wi-fi), keep USB connected, stop sharing and choose **Set up Wi-Fi**. After upgrading to 3.0, choose **Pair again**. Pair only on a trusted PC and network because the PC retains access.
+Connect both devices to the same network. Keep the cable connected, choose **⋯ → Stop sharing**, select your iPhone and click **Set up Wi-Fi**. When an IP address appears, click **Use Wi-Fi**. Unplug the cable once you see the screen.
 
-## Optional AI control
+Pair only on your own PC and a trusted network. The PC retains access. If you upgraded from a version before 3.0, [pair each iPhone again](docs/USAGE.md#wi-fi).
 
-Your AI provider receives the chat, requested screenshots and parts of saved memories.
+## Control your iPhone with AI
+
+Install Codex CLI or Claude Code on your PC and sign in. In [iPhoneDesk chat](docs/USAGE.md#ai-chat), try asking “Start a 10-minute timer” or “Summarize the note I have open.”
+
+You choose whether the AI can see the screen or also control the phone. Your AI provider receives your messages, requested screenshots and relevant saved memories.
 
 <a href="https://hanchanghun.github.io/iphonedesk/#ai"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/site/ai/timer.en.png">
