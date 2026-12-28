@@ -2,7 +2,7 @@
 
 Control your iPhone from Windows over Wi-Fi or USB. Use your mouse and keyboard, or ask Codex or Claude Code to open apps and set timers.
 
-<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.1/iPhoneDesk-3.0.1-Setup-x64.exe">Download for Windows</a> · [Website](https://hanchanghun.github.io/iphonedesk/) · [한국어](docs/README.ko.md)
+<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.2/iPhoneDesk-3.0.2-Setup-x64.exe">Download for Windows</a> · [Website](https://hanchanghun.github.io/iphonedesk/) · [한국어](docs/README.ko.md)
 
 <p>
   <a href="https://hanchanghun.github.io/iphonedesk/site/controls.en.mp4">
