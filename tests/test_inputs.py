@@ -10,7 +10,7 @@ from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_
 from iphonedesk.device.profile import NotReady
 from iphonedesk.engine import Engine
 from iphonedesk.inputs import MAX_PENDING, InputQueue
-from tests.fixtures import app_screen, stop_task
+from tests.fixtures import app_screen, service_context, stop_task
 
 
 class QueueTests(unittest.IsolatedAsyncioTestCase):
@@ -340,7 +340,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             self.m.cover.visible = visible
             self.enqueue(action)
             await self.drain()
-            self.m.prepare_input.assert_awaited_once_with(action)
+            self.m.prepare_input.assert_awaited_once_with("cover_home" if action == "home" else action)
             self.m.swipe_cover.assert_awaited_once_with(opening=not visible)
             self.m.swipe_cover.reset_mock()
             self.m.prepare_input.reset_mock()
@@ -362,9 +362,10 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             _rsd=NS(get_value=AsyncMock(return_value=True)),
             _uhs=NS(send_touchscreen=AsyncMock(), multi_drag=AsyncMock()),
             _touch_service_id=1,
+            _display_id=1,
             _display_rotation=0,
             _ensure_hid=AsyncMock(),
-            _indigo=NS(drag=AsyncMock()),
+            _indigo=NS(drag=AsyncMock(), send_button=AsyncMock()),
         )
         self.queue.mirror = m
         return m
@@ -523,17 +524,86 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         m.s._uhs.send_touchscreen.assert_not_awaited()
         m.reset_input.assert_not_awaited()
 
-    async def test_home_after_face_id_only_dismisses_on_a_new_request(self):
+    async def test_side_buttons_on_lock_screen_and_notification_center_never_swipe_or_type(self):
+        ctx, info = service_context()
+        self.enterContext(patch("iphonedesk.device.link.DeviceInfoService", return_value=ctx))
+        info.get_display_info.return_value = {"displays": [{"displayId": 1, "backlightState": "activeOn"}]}
+        m = self.lock_screen()
+        results = Mock()
+        self.e.input_result.connect(results)
+        m.s._rsd.get_value.side_effect = [True, True, False, False, True]
+        for action in ("volume_up", "volume_down", "volume_down", "volume_up", "lock", "lock"):
+            self.enqueue(action)
+        await self.drain()
+        self.assertEqual(
+            [event.args for event in m.s._indigo.send_button.await_args_list],
+            [(12, code, state) for code in (0xE9, 0xEA, 0xEA, 0xE9, 0x30) for state in (1, 2)],
+        )
+        self.assertEqual(m.s._rsd.get_value.await_count, 5)
+        info.get_display_info.assert_awaited_once()
+        results.assert_not_called()
+        m.s._indigo.drag.assert_not_awaited()
+        m.key.assert_not_awaited()
+        m.reset_input.assert_not_awaited()
+        m.cover.display({"backlightState": "off"})
+        self.enqueue("wake")
+        await self.drain()
+        info.get_display_info.assert_awaited_once()
+
+    async def test_lock_rechecks_the_active_panel_before_toggling_power(self):
+        ctx, info = service_context()
+        self.enterContext(patch("iphonedesk.device.link.DeviceInfoService", return_value=ctx))
+        for panel in (None, "inactiveOn", "off", "alwaysOn", "unknown"):
+            with self.subTest(panel=panel):
+                m = self.lock_screen()
+                self.queue.last_power = float("-inf")
+                displays = [{"displayId": 2, "external": True, "backlightState": "activeOn"}]
+                if panel:
+                    displays.append({"displayId": 1, "backlightState": panel})
+                info.get_display_info.return_value = {"displays": displays}
+                self.enqueue("lock")
+                await self.drain()
+                m.s._indigo.send_button.assert_not_awaited()
+                m.reset_input.assert_not_awaited()
+
+    async def test_lock_never_toggles_after_a_failed_check_or_changed_display(self):
+        ctx, info = service_context()
+        self.enterContext(patch("iphonedesk.device.link.DeviceInfoService", return_value=ctx))
+        m = self.lock_screen()
+
+        async def changed():
+            m.cover.display({"backlightState": "off"})
+            m.cover.display({"backlightState": "activeOn"})
+            return {"displays": [{"displayId": 1, "backlightState": "activeOn"}]}
+
+        for result in (TimeoutError(), changed):
+            self.queue.last_power = float("-inf")
+            info.get_display_info.side_effect = result
+            self.enqueue("lock")
+            await self.drain()
+        self.assertEqual(info.get_display_info.await_count, 2)
+        m.s._indigo.send_button.assert_not_awaited()
+        m.reset_input.assert_not_awaited()
+
+    async def test_manual_home_requests_authentication_without_replay_or_a_home_key(self):
         m = self.lock_screen()
         protection = m.s._rsd.get_value
         protection.side_effect = [True, False]
         drag = m.s._indigo.drag
-        drag.side_effect = lambda *args, **kwargs: m.cover.update({"lockScreenVisible": False})
         self.enqueue("home")
         await self.drain()
-        drag.assert_not_awaited()
+        drag.assert_awaited_once()
+        self.assertGreater(drag.await_args.args[1], 0.99)
+        self.assertLess(drag.await_args.args[3], 0.5)
+        self.assertTrue(m.cover.visible)
+        self.enqueue("key", 79)
+        await self.drain()
+        m.key.assert_not_awaited()
+        m.home.assert_not_awaited()
         protection.assert_awaited_once_with(key="PasswordProtected")
 
+        drag.reset_mock()
+        drag.side_effect = lambda *args, **kwargs: m.cover.update({"lockScreenVisible": False})
         self.enqueue("home")
         self.enqueue("notifications")
         self.enqueue("key", 80)

@@ -9,7 +9,7 @@ from iphonedesk.device.profile import NotReady
 MAX_PENDING = 64
 TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
 INPUT_TTL = 1.8
-WAKE_COOLDOWN = 2.0
+POWER_COOLDOWN = 2.0
 DRAG_INTERVAL = 1 / 60
 STALE_FRAME = "입력을 취소했습니다. 영상이 다시 움직이면 시도하세요."
 STALE_INPUT = "입력이 지연되어 취소했습니다. 다시 시도해 주세요."
@@ -34,7 +34,7 @@ class InputQueue:
         self.queued_origin = self.contact_origin = None
         self.cover_contact = None
         self.move_after = 0.0
-        self.last_wake = float("-inf")
+        self.last_power = float("-inf")
 
     def active(self):
         e = self.engine
@@ -152,6 +152,9 @@ class InputQueue:
         if action == "down" and self.cover_contact is not None:
             # Commands use prepare_input("down") directly and never get this exception.
             action = "cover_touch"
+        elif action == "home" and m.cover.visible:
+            # Request the normal swipe to authenticate. iOS decides whether to open.
+            action = "cover_home"
         mode = await m.prepare_input(action)
         if not self.active() or self.engine.minimized or stamp <= self.engine.input_cutoff:
             raise NotReady(RESET_QUEUE)
@@ -236,7 +239,7 @@ class InputQueue:
         elif action == "control_center" and m.point is None:
             await m.swipe_cover(opening=True, control_center=True)
         elif action == "notifications" or (action in COVER_BUTTONS and m.cover.visible):
-            # All cover buttons perform the same dismissal after unlock.
+            # A manual Home swipe can also bring up the iPhone's own authentication UI.
             if m.point is None:
                 await m.swipe_cover(opening=not m.cover.visible)
         elif action == "home":
@@ -246,6 +249,8 @@ class InputQueue:
         elif action in ("scroll", "gesture") and m.point is None:
             await m.gesture(*args, kind=action)
         elif action in SIDE_BUTTONS and m.point is None:
+            if action == "lock":
+                self.last_power = time.monotonic()
             await m.button(action)
         elif action in TRANSFER_ACTIONS:
             await self._transfer(action, args[0])
@@ -290,9 +295,9 @@ class InputQueue:
                 and time.monotonic() - stamp <= INPUT_TTL
             )
 
-        if m.point is not None or not valid() or stamp - self.last_wake < WAKE_COOLDOWN:
+        if m.point is not None or not valid() or stamp - self.last_power < POWER_COOLDOWN:
             return
-        self.last_wake = time.monotonic()
+        self.last_power = time.monotonic()
         m.input_valid = valid
         m.input_revision = m.cover.revision
         try:
@@ -310,7 +315,7 @@ class InputQueue:
         if action == "wake":
             await self._wake(stamp)
             return
-        if action == "lock" and stamp - self.last_wake < WAKE_COOLDOWN:
+        if action == "lock" and stamp - self.last_power < POWER_COOLDOWN:
             return
         late = time.monotonic() - stamp > INPUT_TTL
         if not self._accept(action, stamp, late):
@@ -320,6 +325,8 @@ class InputQueue:
             self.cover_contact = (m.cover.revision, m.s._display_rotation) if m.cover.visible else None
 
         def valid():
+            if action == "lock" and time.monotonic() - stamp > INPUT_TTL:
+                return False
             # Keep the initial screen throughout a drag, even if another input
             # refreshes the mirror's revision while the left button is held.
             if (

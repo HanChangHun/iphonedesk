@@ -229,6 +229,22 @@ class MediaMenuTests(InputWindowTestCase):
         wake.trigger()
         self.assertEqual(self.events, [("wake",)] * 3)
 
+    def test_active_lock_screen_sends_home_volume_and_lock_as_distinct_controls(self):
+        w, e = self.window, self.engine
+        cover = app_screen()
+        e.inputs = InputQueue(e, NS(cover=cover), self.gen)
+        cover.update({"lockScreenVisible": True})
+        cover.display({"backlightState": "activeOn"})
+        e.video_changed.emit(self.gen, False)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            self.app.setActiveWindow(w)
+        self.view.setFocus()
+        QTest.keyClick(self.app.focusWidget() or self.view, K.Key_H, CTRL)
+        for button in (w.home_btn, w.volume_up_btn, w.volume_down_btn, w.lock_btn):
+            QTest.mouseClick(button, LEFT)
+        self.assertEqual(self.events, [("home",), ("home",), ("volume_up",), ("volume_down",), ("lock",)])
+
     def test_dark_lock_screen_supports_wake_key_and_consumes_the_wake_click(self):
         w, e = self.window, self.engine
         cover = app_screen()

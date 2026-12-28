@@ -341,12 +341,12 @@ class ManualWakeTests(unittest.IsolatedAsyncioTestCase):
             cover.display({"backlightState": state})
             self.assertFalse(e.can_wake())
             self.display.return_value = {"displays": [{"displayId": 1, "backlightState": state}]}
-            e.inputs.last_wake = float("-inf")
+            e.inputs.last_power = float("-inf")
             await self.send("wake")
         self.assertEqual(self.display.await_count, 4)
         self.button.assert_not_awaited()
         self.m.s._ensure_hid.reset_mock()
-        e.inputs.last_wake = float("-inf")
+        e.inputs.last_power = float("-inf")
         self.display.return_value = {"displays": [{"displayId": 1, "backlightState": "off"}]}
         cover.display({"backlightState": "off"})
         for state in ({}, {"lockScreenVisible": True, "standByVisible": True}):
@@ -389,7 +389,7 @@ class ManualWakeTests(unittest.IsolatedAsyncioTestCase):
         self.display.return_value = {"displays": [panel]}
         await self.send("wake")
         self.button.assert_not_awaited()
-        self.e.inputs.last_wake = float("-inf")
+        self.e.inputs.last_power = float("-inf")
         panel["backlightState"] = "inactiveOn"
         await self.send("wake")
         self.assertEqual(self.display.await_count, 2)

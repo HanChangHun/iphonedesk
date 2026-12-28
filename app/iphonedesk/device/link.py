@@ -76,7 +76,10 @@ SIDE_BUTTONS = {
     "siri": (0xCF, 1.0),
 }
 COVER_BUTTONS = ("home", "switcher", "notifications")
-UNLOCK_HINT = "iPhone에서 잠금을 푼 뒤 PC에서 Ctrl+H를 누르세요."
+# Manual controls only. The side buttons must never dispatch a cover swipe.
+LOCK_SCREEN_ACTIONS = ("cover_touch", "cover_scroll", "cover_home", "volume_up", "volume_down", "lock")
+COVER_ACTIONS = LOCK_SCREEN_ACTIONS + COVER_BUTTONS + ("down", "scroll", "gesture")
+UNLOCK_HINT = "iPhone에서 잠금을 풀어 주세요."
 UNKNOWN_LOCK = "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요."
 WAKE_FAILED = "화면을 깨울 수 없습니다. iPhone에서 화면을 켜 주세요."
 SLEEP_STATES = ("off", "alwaysOn")
@@ -323,7 +326,7 @@ class CoverState:
 
     def allow_text(self):
         if self.visible is not False or self.standby or not self.awake:
-            raise NotReady("알림 센터를 닫고 잠금이 해제된 앱에서 입력해 주세요.")
+            raise NotReady("홈 화면이나 앱으로 돌아간 뒤 입력해 주세요.")
 
     async def check(self, rsd, action):
         if self.visible is None:
@@ -333,12 +336,12 @@ class CoverState:
         if not self.visible:
             return
         # A visible cover can be locked, authenticated, or Notification Center.
-        # Only the manual input queue requests cover_touch and cover_scroll.
-        if action in COVER_BUTTONS or action in ("down", "scroll", "gesture", "cover_touch", "cover_scroll"):
-            if not self.from_app and not self.wake_confirmed:
-                raise NotReady(UNKNOWN_LOCK)
-        else:
+        if action in ("key", "typing", "copy", "paste", "clipboard"):
             self.allow_text()
+        if action not in COVER_ACTIONS:
+            raise NotReady("홈 화면이나 앱으로 돌아간 뒤 다시 시도해 주세요.")
+        if not self.from_app and not self.wake_confirmed:
+            raise NotReady(UNKNOWN_LOCK)
         # Notification Center also sets lockScreenVisible. Always read
         # protection from the device for this action, even after a denial.
         revision = self.revision
@@ -351,12 +354,11 @@ class CoverState:
         if protected is True:
             self.from_app = False
             self.slept = True
-            if self.wake_confirmed:
-                if action == "cover_touch":
-                    return
-                if action == "cover_scroll":
-                    return "browse"
-            raise NotReady(UNLOCK_HINT)
+            if action not in LOCK_SCREEN_ACTIONS:
+                raise NotReady(UNLOCK_HINT)
+            if not self.wake_confirmed or self.backlight != "activeOn":
+                raise NotReady(UNKNOWN_LOCK)
+            return "browse" if action == "cover_scroll" else None
         if protected is not False:
             raise NotReady(UNKNOWN_LOCK)
 
@@ -916,15 +918,21 @@ class Mirror:
     async def home(self):
         await self.button("home")
 
-    async def sleeping_display(self):
-        """Check all built-in panels before using the side button, which is a toggle."""
+    async def _builtin_displays(self):
         s = self.s
         revision = self.cover.revision
         async with DeviceInfoService(s._rsd) as info:
             reply = await info.get_display_info()
         panels = [d for d in reply["displays"] if not d.get("external")]
         current = next((d for d in panels if d.get("displayId") in (s._display_id, str(s._display_id))), None)
-        if current is None or self.cover.revision != revision:
+        if self.cover.revision != revision:
+            return None, []
+        return current, panels
+
+    async def sleeping_display(self):
+        """Check all built-in panels before using the side button, which is a toggle."""
+        current, panels = await self._builtin_displays()
+        if current is None:
             return False
         if current.get("backlightState") == "activeOn":
             self.cover.display(current)
@@ -950,6 +958,16 @@ class Mirror:
         self.ensure_current()
         await s._ensure_hid()
         self.ensure_current()
+        if name == "lock" and self.cover.visible:
+            # A dimmed Lock Screen can fall asleep before its next video frame.
+            # Never turn a stale request to sleep into a wake.
+            try:
+                current, _ = await asyncio.wait_for(self._builtin_displays(), 0.8)
+            except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError, KeyError, ValueError):
+                current = None
+            self.ensure_current()
+            if not current or current.get("backlightState") != "activeOn":
+                raise NotReady("iPhone 화면이 켜져 있는지 확인해 주세요.")
         await self._press(name, usage, hold)
 
     async def _press(self, name, usage, hold):

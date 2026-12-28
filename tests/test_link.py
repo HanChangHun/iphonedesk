@@ -250,17 +250,57 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(NotReady):
                 await panel.check(rsd, "scroll")
 
-    async def test_locked_manual_touch_does_not_grant_generic_input(self):
+    async def test_locked_manual_controls_do_not_grant_generic_input(self):
         screen = app_screen()
         screen.update({"lockScreenVisible": True})
         rsd = SimpleNamespace(get_value=AsyncMock(return_value=True))
-        with self.assertRaises(NotReady):
-            await screen.check(rsd, "cover_touch")
-        screen.display({"backlightState": "activeOn"})
-        await screen.check(rsd, "cover_touch")
-        for action in ("down", "gesture", "key", "typing", "copy", "paste", "clipboard", "home"):
+        for action in ("cover_touch", "cover_home", "volume_up", "volume_down", "lock"):
             with self.assertRaises(NotReady):
                 await screen.check(rsd, action)
+        screen.display({"backlightState": "activeOn"})
+        for action in ("cover_touch", "cover_home", "volume_up", "volume_down", "lock"):
+            await screen.check(rsd, action)
+        blocked = (
+            "down",
+            "gesture",
+            "key",
+            "typing",
+            "copy",
+            "paste",
+            "clipboard",
+            "home",
+            "switcher",
+            "notifications",
+            "control_center",
+            "siri",
+            "command",
+        )
+        for action in blocked:
+            with self.assertRaises(NotReady):
+                await screen.check(rsd, action)
+
+    async def test_manual_lock_screen_actions_require_current_verified_state(self):
+        screen = CoverState()
+        screen.update({"lockScreenVisible": True})
+        rsd = SimpleNamespace(get_value=AsyncMock(return_value=True))
+        actions = ("cover_home", "volume_up", "volume_down", "lock")
+        for state in (None, "off", "inactiveOn", "alwaysOn"):
+            screen.display({"backlightState": state})
+            for action in actions:
+                with self.assertRaises(NotReady):
+                    await screen.check(rsd, action)
+        screen.display({"backlightState": "activeOn"})
+        screen.update({"lockScreenVisible": True, "standByVisible": True})
+        for action in actions:
+            with self.assertRaises(NotReady):
+                await screen.check(rsd, action)
+        rsd.get_value.assert_not_awaited()
+        screen.update({"lockScreenVisible": True, "standByVisible": False})
+        for action in actions:
+            for status in (None, "false", 0, TimeoutError()):
+                rsd.get_value = AsyncMock(side_effect=[status])
+                with self.assertRaisesRegex(NotReady, "잠금 상태"):
+                    await screen.check(rsd, action)
 
     async def test_generic_touch_still_requires_authentication(self):
         screen = app_screen()
@@ -331,7 +371,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             screen.display({"backlightState": "activeOn"})
             return False
 
-        for action in ("home", "down"):
+        for action in ("home", "down", "cover_home", "volume_up", "volume_down", "lock"):
             with self.assertRaisesRegex(NotReady, "화면이 바뀌었습니다"):
                 await screen.check(SimpleNamespace(get_value=wake_again), action)
 
