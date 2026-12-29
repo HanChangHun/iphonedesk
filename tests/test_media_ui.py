@@ -791,27 +791,21 @@ class MediaMenuTests(InputWindowTestCase):
         self.view.lost()
         self.assertFalse(self.view.home_timer.isActive())
 
-    def test_preview_expires_and_paused_input_cannot_fill_drafts(self):
+    def test_paused_video_shows_no_picture_and_input_cannot_fill_drafts(self):
         e = self.engine
-        e.media = NS(gen=self.gen, mirror=NS(cover=app_screen()))
         self.window.pc.setText("a draft")
-        e.paused = e.allow_stills = True
+        e.paused = True
         e.video_changed.emit(self.gen, True)
         self.assertFalse(self.window.pc.text())
         self.assertIsNone(self.view.history)
-        e.preview = (time.monotonic(), e.media.mirror.cover.revision, video_frame())
         self.window.refresh()
-        self.assertTrue(self.view.history)
-        self.assertIn("대체 화면", self.controls.badge.text())
+        self.assertIsNone(self.view.history)
+        self.assertEqual(self.controls.badge.text(), media.MEDIA_WAIT)
         QTest.mouseClick(self.view, LEFT, pos=self.view.rect().center())
         self.window.compose()
         self.window.paste()
         self.assertFalse(self.events)
         self.assertTrue(self.window.composer.isHidden())
-        e.preview = (time.monotonic() - 3, e.media.mirror.cover.revision, video_frame())
-        self.window.refresh()
-        self.assertIsNone(self.view.history)
-        self.assertNotIn("대체 화면", self.controls.badge.text())
         e.paused = False
         e.video_changed.emit(self.gen, False)
         self.assertTrue(self.controls.badge.isHidden())

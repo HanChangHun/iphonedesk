@@ -201,7 +201,6 @@ class MediaSession:
 
     def revoke(self):
         active = self.capture is not None or self.sound != "off"
-        self.engine.preview = None
         self.latest = None
         self.meter = Meter()
         if self.capture is not None:

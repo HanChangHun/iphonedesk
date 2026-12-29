@@ -1,42 +1,45 @@
 """Keep video recovery on the current tunnel separate from reconnecting the phone."""
 
 import asyncio
-import time
 
-import av
 from pymobiledevice3.remote.core_device.display_service import DisplayService, is_media_in_use_error
 
 from iphonedesk.device.link import TRANSPORT_ERRORS, LinkLost, NotReady, owned_sessions
-from iphonedesk.media.session import native_png
+from iphonedesk.diagnostics import Code
 
 RETRY_DELAYS = (1, 2, 4, 8, 12)
 RETRYING = "같은 iPhone에 재연결 중…"
 DISCONNECTED = "iPhone 연결이 끊겼습니다."
 
 
+class MediaBusy(NotReady):
+    """Camera or microphone is in use on the iPhone (CoreDevice 9022)."""
+
+
 def next_attempt(engine, error):
-    """Only a previously live, explicit selection may enter the bounded retry loop."""
+    """A pending media wait may lose its tunnel before the first live frame."""
+    waiting = engine.wait_path is not None
+    path = engine.wait_path if waiting else engine.live_path
     if (
-        not engine.auto_reconnect
+        not engine.enabled
+        or engine.minimized
+        or not (waiting or engine.auto_reconnect)
         or not engine.target
         or engine.closing
         or engine.transport not in ("usb", "wifi")
-        or engine.live_path != (engine.transport, engine.target, engine.view_only)
+        or path != (engine.transport, engine.target, engine.view_only)
         or engine.retry >= len(RETRY_DELAYS)
     ):
         return 0
-    if isinstance(error, LinkLost) or (engine.retry and isinstance(error, (*TRANSPORT_ERRORS, TimeoutError))):
+    if isinstance(error, LinkLost) or (
+        (waiting or engine.retry) and isinstance(error, (*TRANSPORT_ERRORS, TimeoutError))
+    ):
         return engine.retry + 1
     return 0
 
 
-def decode_still(data):
-    image = av.CodecContext.create("png", "r").decode(av.Packet(data))[0]
-    return image.reformat(format="bgra"), image.width, image.height, 0
-
-
 class VideoRecovery:
-    """Try the same HD subscription first. Optional stills never enter control or recording."""
+    """Try the same HD subscription first, handing media conflicts back to the engine."""
 
     def __init__(self, engine, mirror, gen):
         self.engine, self.mirror, self.gen = engine, mirror, gen
@@ -61,42 +64,6 @@ class VideoRecovery:
         if rows != [] and not owned_sessions(rows, stream._shared_session_id, mirror.audio_owned):
             raise NotReady("기존 화면 공유 상태를 확인할 수 없습니다.")
 
-    async def still(self):
-        m, e = self.mirror, self.engine
-        rev = m.cover.revision
-
-        def valid():
-            return (
-                e.current(self.gen)
-                and e.paused
-                and e.allow_stills
-                and not e.minimized
-                and m.cover.revision == rev
-                and m.cover.awake
-                and not m.cover.standby
-                and m.cover.visible is False
-            )
-
-        if not valid():
-            return
-        try:
-            data = await asyncio.wait_for(native_png(m.s._rsd, valid), 1.6)
-            if data and valid():
-                frame = await e.loop.run_in_executor(e.pool, decode_still, data)
-                if valid():
-                    e.preview = (time.monotonic(), rev, frame)
-        except Exception:  # noqa: BLE001 - unsupported still capture cannot block the HD retry
-            e.preview = None
-
-    async def wait_for_media(self):
-        # A busy media service does not tell us whether a call is active.
-        # Keep checking HD even if the user declined temporary stills.
-        for _ in range(5):
-            self.mirror.ensure_session()
-            start = time.monotonic()
-            await self.still()
-            await asyncio.sleep(max(0, 1.0 - (time.monotonic() - start)))
-
     async def restart(self):
         m, stream = self.mirror, self.mirror.s
         timeouts = 0
@@ -113,7 +80,7 @@ class VideoRecovery:
                 return
             except Exception as exc:
                 if is_media_in_use_error(exc):
-                    await self.wait_for_media()
+                    raise MediaBusy(code=Code.MEDIA_BUSY) from exc
                 elif isinstance(exc, TimeoutError) and timeouts < 2:
                     timeouts += 1
                     await asyncio.sleep(1)

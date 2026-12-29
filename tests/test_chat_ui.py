@@ -706,6 +706,32 @@ class ChatWindowTests(WindowTestCase):
         self.addCleanup(dialog.deleteLater)
         images = [label.pixmap() for label in dialog.findChildren(QLabel) if not label.pixmap().isNull()]
         self.assertTrue(any(image.width() > 100 and image.width() > image.height() for image in images))
+        portrait = View("b" * 32, 1, 1, 0, 240, 480, time.monotonic() + 45)
+        self.w.view.frame(frame(0))
+        pull = {"x": 120, "y": 10, "to_x": 120, "to_y": 260}
+        reviews = {
+            False: (
+                "화면 상단에서 아래로 쓸어 내릴까요?",
+                "노란 원에서 동작을 시작합니다. 알림 센터나 제어 센터가 열릴 수 있으니 위치를 확인하세요.",
+            ),
+            True: (
+                "입력 후 화면 상단에서 아래로 쓸어 내릴까요?",
+                "노란 원에서 동작을 시작합니다. 메시지가 전송되거나 알림·제어 센터가 열릴 수 있으니 위치와 내용을 확인하세요.",
+            ),
+        }
+        self.addCleanup(setattr, p.client.access, "_typed", False)
+        for typed, (title, tip) in reviews.items():
+            with self.subTest(typed=typed):
+                p.client.access._typed = typed
+                top_pull = InputReview.create(p, "swipe", pull, portrait)
+                self.addCleanup(top_pull.deleteLater)
+                self.assertEqual(top_pull.windowTitle(), title)
+                self.assertIn(tip, [label.text() for label in top_pull.findChildren(QLabel)])
+                self.assertEqual(top_pull.approve.text(), "한 번 허용")
+        # An ordinary swipe after typing keeps its own wording.
+        scroll = InputReview.create(p, "swipe", {"x": 120, "y": 400, "to_x": 120, "to_y": 200}, portrait)
+        self.addCleanup(scroll.deleteLater)
+        self.assertEqual(scroll.windowTitle(), "입력 후 화면을 쓸어 넘길까요?")
 
     def test_same_provider_switch_preserves_mode_and_deadline_but_not_old_chat_access(self):
         self.live()

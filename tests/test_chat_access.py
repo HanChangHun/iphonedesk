@@ -201,6 +201,34 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(decisions, ["type", "tap", "swipe", "button"])
         self.m.key.assert_awaited_once_with(40)
 
+    async def test_top_edge_pull_down_requires_review_before_typing_but_normal_scroll_does_not(self):
+        self.assertTrue(self.access.grant("control"))
+        decisions = []
+
+        def review(op, args, view, expires, approve):
+            decisions.append((op, args["y"], args["to_y"]))
+            approve()
+
+        self.access.review = review
+
+        async def act(name, **args):
+            view = metadata(await self.call("iphone_screen"))["view"]
+            self.assertTrue((await self.call(name, view=view, **args))["success"])
+
+        for angle, height in ((0, 480), (90, 240)):
+            self.c.observe(frame(angle), False, self.m.cover.revision)
+            decisions.clear()
+            for y, end in ((300 if not angle else 150, 120), (100, 150), (10, 10), (20, 5)):
+                await act("iphone_swipe", x=120, y=y, to_x=130, to_y=end, ms=200)
+            boundary = height * 0.08
+            self.assertFalse(chat.top_edge_pull("swipe", {"y": boundary, "to_y": 100}, NS(height=height)))
+            self.assertEqual(decisions, [])
+            for end in (20, 200):
+                await act("iphone_swipe", x=120, y=10, to_x=120, to_y=end, ms=200)
+            self.assertEqual(decisions, [("swipe", 10, 20), ("swipe", 10, 200)])
+        self.assertIn("notification", cli.SCREEN_WARNING.lower())
+        self.assertIn("banner", cli.SCREEN_WARNING.lower())
+
     async def test_stale_or_invalidated_approval_cannot_type_or_press_return(self):
         requests, results = [], []
         self.access.review = lambda *parts: requests.append(parts)

@@ -91,7 +91,12 @@ Follow the [local command guide](COMMANDS.md) for these.
 | Raise and lower the volume on the Lock Screen and in Notification Center. Double-click the lock on the Lock Screen. | The volume changes without dismissing the screen or showing a typing hint. The display stays off after the double-click. |
 | Turn **Play iPhone audio** on and off while media plays. | Sound and picture match. |
 | Turn on auto-reconnect and briefly interrupt USB or Wi-Fi. Cancel during a retry. | It returns only to the same iPhone over the same connection. View only stays on and local command access is off. Canceling stops the retries. |
-| Make a test call with someone who has agreed to it. Repeat with stills allowed. | Note what you see during the call and how long full quality takes to return. Input is blocked while video is paused. |
+| On iOS 27.2 or later, open and close the camera on the iPhone while sharing over USB and then Wi-Fi. Repeat with the front camera and in View only. Also connect while the camera is already open. | The iPhone screen disappears, **Camera or mic in use** appears and the camera works. After you close it, sharing returns by itself over the same connection. View only stays on and local command access is off. |
+| On the same iOS version, authenticate with Face ID inside an app while sharing over USB and then Wi-Fi. Try a banking app sign-in and password autofill. | Sharing doesn't pause and **Camera or mic in use** doesn't appear. You can keep controlling the iPhone right after authenticating, without reconnecting. |
+| Press `Ctrl + Shift + C` twice, then open and close the camera on the iPhone. | **Screen sharing paused** appears and the second press doesn't reconnect. It changes to **Camera or mic in use** while the camera is open, and sharing returns by itself after you close it. |
+| Press `Ctrl + Shift + C` and record in Voice Memos. Finish recording and click **Reconnect**. | The recording works. Nothing reconnects until you click **Reconnect**, which uses the same connection. |
+| During **Camera or mic in use** and again during **Screen sharing paused**, minimize the window and restore it. Repeat by locking Windows. Then open and close the camera on the iPhone. | **Screen sharing paused** appears and nothing reconnects by itself. **Choose iPhone** returns to the device list. |
+| Make a test call with someone who has agreed to it. | Note what you see during the call and how long sharing takes to return afterward. |
 
 ## If something goes wrong
 

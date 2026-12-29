@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from iphonedesk.engine import READY
+from iphonedesk.engine import READY, STOP_UNCONFIRMED
 from iphonedesk.inputs import TRANSFER_ACTIONS
 from iphonedesk.ui import diagnostics, startup, taskbar
 from iphonedesk.ui.chat import ChatPanel
@@ -33,8 +33,10 @@ from iphonedesk.ui.language import Language
 from iphonedesk.ui.media import WAKE_TIP, MediaControls, check, title
 from iphonedesk.ui.picker import PhonePicker
 from iphonedesk.ui.preferences import DEFAULT_BOTTOM, Preferences
+from iphonedesk.ui.releases import ReleaseNotes, should_show_after_update
 from iphonedesk.ui.screen import Screen
 from iphonedesk.ui.style import ACCENT, SUBTLE, WINDOW_STYLE, icon
+from iphonedesk.ui.wait import MediaWait
 from iphonedesk.ui.widgets import DeskDialog, TitleBar, border_hit, button, row
 from support import APP_NAME, STATE, VERSION
 
@@ -85,6 +87,11 @@ class Window(QWidget):
         self.setMinimumSize(322, 442)
         self.offset = 0
         self.state = "pause"
+        # The (transport, target, view only) to reconnect. Kept in memory and set only while waiting.
+        self.wait_path = None
+        self.wait_kind = ""
+        # False while the worker still owes a status, such as after ending a share.
+        self.wait_settled = False
         self.started = None
         self.last_session = ""
         self.closing = False
@@ -104,6 +111,7 @@ class Window(QWidget):
         self.tray = None
         self.open_menu = None
         self.preferences = None
+        self.release_notes = None
         self.toast_source = ""
         self.chat = None
         self.build()
@@ -134,6 +142,7 @@ class Window(QWidget):
 
     def _connect_engine(self):
         self.engine.status.connect(self.engine_status)
+        self.engine.wait_changed.connect(self.wait_changed)
         self.engine.input_result.connect(self.input_result)
         self.engine.phone_copy.connect(self.receive_copy)
         self.engine.receiving_error.connect(self.receiving_failed)
@@ -158,6 +167,7 @@ class Window(QWidget):
             ("Ctrl+Up", self.switcher),
             ("Ctrl+Down", self.notifications),
             ("Ctrl+Shift+V", self.copy_only),
+            ("Ctrl+Shift+C", self.pause_for_media),
             ("F1", self.guide),
             ("F5", self.reset_input),
             ("F6", self.menu),
@@ -196,6 +206,7 @@ class Window(QWidget):
         self.pc.update_labels()
         self.view.setAccessibleName(ui("iPhone 화면"))
         self.picker.update_labels(ui)
+        self.wait.update_labels(ui)
         if self.updater is not None:
             self.updater.refresh()
         self.field.setAccessibleName(ui("iPhone에 입력할 텍스트"))
@@ -207,6 +218,8 @@ class Window(QWidget):
         self.view.update()
         if self.chat:
             self.chat.update_labels()
+        if self.release_notes is not None:
+            self.release_notes.update_labels()
 
     def build(self):
         self.setStyleSheet(WINDOW_STYLE)
@@ -223,6 +236,9 @@ class Window(QWidget):
         self.content.addWidget(self.view, 0, 0)
         self.picker = PhonePicker(self)
         self.content.addWidget(self.picker, 0, 0)
+        self.wait = MediaWait(self)
+        self.wait.hide()
+        self.content.addWidget(self.wait, 0, 0)
         self._build_sidebar()
         self._build_input_bar()
         self._build_controls()
@@ -235,6 +251,7 @@ class Window(QWidget):
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.message.hide()
         self.picker.installEventFilter(self)
+        self.wait.installEventFilter(self)
 
     def _build_title_bar(self):
         self.head = TitleBar(self)
@@ -434,6 +451,13 @@ class Window(QWidget):
             "capture": button("camera", "화면 캡처", self.capture_btn.click, True, "#d6b9ff"),
             "record": button("record", "iPhone 화면 녹화 시작", self.record_btn.click, True, "#d6b9ff"),
             "chat": button("sparkles", "AI 대화", self.ai_btn.click, True, "#d6b5ff"),
+            "camera_wait": button(
+                "videoCamera",
+                "카메라·마이크 사용  ·  Ctrl+Shift+C",
+                self.pause_for_media,
+                True,
+                "#d6b9ff",
+            ),
         }
         for control in self.bottom_buttons.values():
             control.setParent(self.navigation)
@@ -477,7 +501,11 @@ class Window(QWidget):
             self.toast("하단 바 설정을 저장하지 못했습니다.")
 
     def eventFilter(self, obj, event):
-        if obj is self.picker and event.type() == QEvent.Type.Resize and not self.message.isHidden():
+        if (
+            obj in (self.picker, self.wait)
+            and event.type() == QEvent.Type.Resize
+            and not self.message.isHidden()
+        ):
             self.position_toast()
         if obj is self.view and event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show):
             if not self.media_ui.badge.isHidden():
@@ -545,6 +573,12 @@ class Window(QWidget):
         live = state == "live"
         if self.closing or (live and not self.engine.enabled):
             return
+        if self.wait_path is not None:
+            if not live:
+                self._wait_status(state, message)
+                return
+            self.wait_path = None
+            self.wait_kind = ""
         if self.state != state:
             self.close_menu()
         if not live and self.chat:
@@ -579,9 +613,12 @@ class Window(QWidget):
             self.dot.setStyleSheet("border-radius:7px;background:#46335f;color:#ebdaff;font-size:12px;")
         else:
             self.dot.setFixedSize(6, 6)
-            color = ACCENT if live else "#e9b872" if self.state == "loading" else "#758291"
+            colors = {"loading": "#e9b872", "wait": "#a89cb9"}
+            color = ACCENT if live else colors.get(self.state, "#758291")
             self.dot.setStyleSheet(f"border-radius:3px;background:{color};")
         hint = self.ui("연결 중" if self.state == "loading" else "연결 안 됨")
+        if self.state == "wait":
+            hint = self.wait.title.text()
         menu = self.ui("메뉴 및 단축키")
         if live:
             hint = self.connection + "  ·  " + self.started
@@ -606,7 +643,7 @@ class Window(QWidget):
         self.wake_btn.setVisible(wake)
         self.wake_btn.setEnabled(wake)
         has_buttons = self.navigation.layout().count() > 0
-        height = self.bottom.height() if has_buttons and not view_only else 0
+        height = self.bottom.height() if has_buttons and not view_only and self.state != "wait" else 0
         self.navigation_space.changeSize(0, height, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Maximum)
         self.content.invalidate()
         navigate = ready and not view_only and has_buttons
@@ -630,11 +667,13 @@ class Window(QWidget):
             self.tick.start(FRAME_POLL_MS)
         self.offset = 0
         self.picker.hide()
+        self.wait.hide()
         self.view.show()
         if not self.isMinimized() and not (self.chat and self.chat.has_focus()):
             self.view.setFocus()
 
-    def _show_picker(self, state, message):
+    def _end_session(self):
+        """Clear the last picture, any unsent input and the media controls."""
         self.media_ui.reset()
         if self.started:
             self.last_session = self.started + " ~ " + time.strftime("%H:%M:%S")
@@ -648,9 +687,127 @@ class Window(QWidget):
         self.field.setReadOnly(False)
         self.transferring = False
         self.tick.stop()
-        self.picker.show()
         self.connection = ""
+
+    def _show_picker(self, state, message):
+        self._end_session()
+        self.wait.hide()
+        self.picker.show()
         self.picker.present(state, message)
+
+    def _show_wait(self, kind, detail=""):
+        """Replace the video or picker until sharing resumes or the user picks a device."""
+        entering = self.state != "wait"
+        self.wait_kind = kind
+        if entering:
+            self.close_menu()
+            if self.chat:
+                self.chat.disconnected()
+            if self.engine.control is not None:
+                self.engine.control.disable()
+            self.engine.set_receiving(False)
+            self.state = "wait"
+            if self.updater is not None:
+                self.updater.refresh()
+            self.picker.reset_scan()
+            self._end_session()
+        self.wait.present(kind, self.wait_path, detail)
+        if entering:
+            self.picker.hide()
+            self.wait.show()
+            self.update_controls()
+            self.update_composition()
+            if not (self.chat and self.chat.has_focus()):
+                self.wait.setFocus()
+        self.update_brand()
+        self.sync_connection()
+
+    def _wait_status(self, state, message):
+        """Fold the worker's status into the wait view instead of returning to the picker."""
+        if state == "loading" and self.wait_kind == "reconnecting":
+            self._show_wait("reconnecting", message)
+        elif state == "pause":
+            self.wait_settled = True
+            if message == STOP_UNCONFIRMED:
+                self._show_wait("unconfirmed")
+            else:
+                self._show_wait("manual", "" if message == READY else message)
+
+    def wait_changed(self, generation, mode, detail):
+        # A signal from a canceled wait must not reopen it or replace the picker.
+        if generation != self.engine.generation or self.closing:
+            return
+        if mode in ("busy", "reconnecting") and self.engine.enabled:
+            if self.wait_path is None:
+                self.wait_path = self.engine.transport, self.engine.target, self.engine.view_only
+            self.wait_settled = False
+            self._show_wait(mode, detail)
+        elif mode == "manual" and self.wait_path is not None:
+            # The worker is idle or only watches the camera. If the tunnel ends by itself later,
+            # nothing else arrives, so engine.enabled here cannot tell whether to expect a status.
+            self.wait_settled = True
+            self._show_wait("manual", detail)
+
+    def can_pause_for_media(self):
+        e = self.engine
+        return (
+            self.state == "live"
+            and e.enabled
+            and e.running
+            and not e.paused
+            and not e.can_wake()
+            and not self.isMinimized()
+            and not self.closing
+        )
+
+    def pause_for_media(self):
+        """Pause sharing for the iPhone's camera or microphone. This never starts sharing."""
+        if not self.can_pause_for_media():
+            return
+        e = self.engine
+        self.wait_path = e.transport, e.target, e.view_only
+        self.wait_settled = False
+        # Revoke input first, as with any other way to end the share. The worker keeps the tunnel
+        # to notice the camera, unless the stream is already ending.
+        if not e.pause_for_media(e.generation):
+            e.change(False)
+        self._show_wait("stopping")
+
+    def reconnect_wait(self):
+        e = self.engine
+        if (
+            self.wait_path is None
+            or self.wait_kind not in ("busy", "manual", "unconfirmed")
+            or e.minimized
+            or self.closing
+        ):
+            return
+        if self.wait_kind in ("busy", "manual") and e.enabled and e.wait_mode != "off":
+            # The tunnel is still open. The worker ignores this if its own retry has just started.
+            e.retry_wait(e.generation)
+            return
+        if not self.require_session_monitor():
+            return
+        transport, target, view_only = self.wait_path
+        self.wait_settled = False
+        self._show_wait("reconnecting")
+        e.change(True, transport, target, view_only=view_only)
+
+    def leave_wait(self):
+        """Forget the pending reconnect and return to the picker once the phone is released."""
+        if self.wait_path is None or self.closing:
+            return
+        # The worker can end the tunnel at any moment. Only a new generation shows that
+        # deactivate() had a session to stop and that a pause status will follow.
+        before = self.engine.generation
+        self.wait_path = None
+        self.wait_kind = ""
+        self.deactivate()
+        idle = self.wait_settled and self.engine.generation == before
+        if idle:
+            self.status("pause", READY)
+        else:
+            self.status("off", "화면 공유 종료 중…")
 
     def refresh(self):
         if self.state != "live" or self.isMinimized():
@@ -661,7 +818,6 @@ class Window(QWidget):
             self.update_controls()
             self.media_ui.update()
         if self.engine.paused:
-            self.media_ui.refresh_preview()
             return
         if self.engine.running and self.engine.frames:
             try:
@@ -1100,7 +1256,7 @@ class Window(QWidget):
 
     def position_toast(self):
         badge = self.media_ui.badge
-        area = self.view if self.state == "live" else self.picker
+        area = {"live": self.view, "wait": self.wait}.get(self.state, self.picker)
         self.message.setFixedWidth(min(420, area.width() - 26))
         self.message.adjustSize()
         y = area.y() + (14 if badge.isHidden() else badge.geometry().bottom() + 10)
@@ -1139,6 +1295,9 @@ class Window(QWidget):
         if live or self.tray is not None:
             menu.addSeparator()
         if live:
+            menu.addAction(ui("카메라·마이크 사용") + "\tCtrl+Shift+C", self.pause_for_media).setEnabled(
+                self.can_pause_for_media()
+            )
             menu.addAction(ui("화면 공유 종료"), self.deactivate)
         if self.tray is not None:
             menu.addAction(ui("종료"), self.quit_app)
@@ -1180,6 +1339,17 @@ class Window(QWidget):
             self.preferences = Preferences(self)
         self.preferences.present()
 
+    def show_release_notes(self):
+        if self.closing or self.isMinimized():
+            return
+        if self.release_notes is None:
+            self.release_notes = ReleaseNotes(self)
+        self.release_notes.present()
+
+    def maybe_show_release_notes(self):
+        if not self.closing and not self.isMinimized() and should_show_after_update(self.settings):
+            self.show_release_notes()
+
     def settings_actions(self):
         """Build a fresh set of commands for the current share and device."""
         ui = self.ui
@@ -1200,7 +1370,7 @@ class Window(QWidget):
         settings.input_actions = settings.actions()
         self.media_ui.add_capture_settings(settings, live)
         connection = settings.addMenu(ui("연결 설정"))
-        self.media_ui.add_connection_settings(connection, live)
+        self.media_ui.add_connection_settings(connection)
         diagnostics.add_actions(self, connection)
         settings.addSeparator()
         self._add_language_menu(settings)
@@ -1208,6 +1378,7 @@ class Window(QWidget):
             self.updater.add_menu(settings)
             if not self.updater.portable:
                 startup.add_action(settings, self)
+        settings.addAction(ui("릴리즈 노트"), self.show_release_notes)
         settings.addAction(ui("사용법과 단축키\tF1"), self.guide)
         return settings
 
@@ -1255,6 +1426,7 @@ class Window(QWidget):
                 "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.",
                 "무선 등록은 기기 선택 화면의 ⋯ → Wi-Fi 관리 → 케이블 없이 등록에서 시작하세요.",
                 "화면만 보려면 연결 전에 보기 전용을 켜세요. 조작하려면 끄고 다시 연결하세요.",
+                "iOS 27.2 이상에서는 iPhone에서 카메라를 열면 공유가 잠시 멈추고 끝나면 돌아옵니다. 마이크를 쓰려면 ⋯ → 카메라·마이크 사용을 선택하세요.",
                 "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다.",
                 "iPhone 입력란을 클릭하고 PC로 입력하세요. 잠시 멈추면 iPhone 클립보드를 통해 붙여넣습니다.",
                 "로컬 명령은 ⋯ 메뉴에서 확인 번호를 대조한 뒤 허용하세요. 5분간 입력이 없으면 꺼집니다.",
@@ -1266,6 +1438,7 @@ class Window(QWidget):
                 ("창 작게 · 크게", "F7  /  F8"),
                 ("홈 · 앱 전환기", "Ctrl + H  /  Ctrl + ↑"),
                 ("iPhone 화면 깨우기", "Ctrl + Shift + H"),
+                ("카메라·마이크 사용", "Ctrl + Shift + C"),
                 ("알림 센터", "Ctrl + ↓"),
                 ("뒤로 가기", "우클릭  /  Alt + ←"),
                 ("확대 · 축소", "Ctrl + 휠"),
@@ -1407,6 +1580,7 @@ class Window(QWidget):
         if self.closing:
             return
         self.session_change += 1
+        generation = self.engine.generation
         self.engine.set_minimized(True)
         if self.chat:
             if self.chat.isWindow():
@@ -1416,6 +1590,10 @@ class Window(QWidget):
         self.close_menu()
         if self.preferences is not None:
             self.preferences.close()
+        if self.release_notes is not None:
+            self.release_notes.close()
+        if self.engine.generation != generation:
+            self.wait_settled = False
         self.show_stopping(self.engine.generation)
         if hasattr(self, "activity"):
             self.activity.interrupt()
@@ -1434,6 +1612,7 @@ class Window(QWidget):
             return
         # Revoke input before returning to Windows, even inside a modal dialog.
         self.engine.change(False)
+        self.wait_settled = False
         if self.engine.transport == "pair":
             self.picker.clear_pairing()
         generation = self.engine.generation
@@ -1443,7 +1622,14 @@ class Window(QWidget):
             self.show_stopping(generation)
 
     def show_stopping(self, generation):
-        if generation == self.engine.generation and self.state in ("live", "loading"):
+        if generation != self.engine.generation:
+            return
+        if self.wait_kind in ("busy", "reconnecting", "stopping"):
+            # Keep the route for a later click. Coming back must never reconnect by itself.
+            # A manual or unconfirmed wait already shows the right state.
+            self.wait_settled = False
+            self._show_wait("manual")
+        elif self.state in ("live", "loading"):
             self.status("off", "등록 취소 중…" if self.engine.transport == "pair" else "화면 공유 종료 중…")
 
     def closeEvent(self, event):
@@ -1470,6 +1656,8 @@ class Window(QWidget):
         self.engine.change(False)
         if self.preferences is not None:
             self.preferences.close()
+        if self.release_notes is not None:
+            self.release_notes.close()
         if self.chat:
             self.chat.shutdown()
         if self.tray is not None:
@@ -1503,5 +1691,7 @@ class Window(QWidget):
                 self.save_notice.hide()
             QApplication.instance().quit()
         else:
+            self.wait_path = None
+            self.wait_kind = ""
             self.status("pause", "연결 도구가 종료되었습니다. 창을 다시 열어 주세요.")
             self.picker.setEnabled(False)

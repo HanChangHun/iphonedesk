@@ -320,6 +320,7 @@ class GuiTests(InputWindowTestCase):
                 "입력 및 제어",
                 "화면 회전\tCtrl+R",
                 "설정\tCtrl+,",
+                "카메라·마이크 사용\tCtrl+Shift+C",
                 "화면 공유 종료",
             ],
         )

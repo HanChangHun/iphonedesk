@@ -134,6 +134,9 @@ def icon(symbol, color=FG):
         body.quadTo(2, 6.5, 5, 6.5)
         p.drawPath(body)
         p.drawEllipse(QPointF(12, 13), 4, 4)
+    elif symbol == "videoCamera":
+        box(2, 6, 13, 12, 3)
+        line((15, 10.5), (21.5, 7), (21.5, 17), (15, 13.5))
     elif symbol in ("record", "recordStop"):
         p.drawEllipse(QPointF(12, 12), 9.5, 9.5)
         p.setPen(Qt.PenStyle.NoPen)
@@ -333,6 +336,16 @@ QPushButton#connect[primary="true"]:pressed {background:#632cb8;}
 QPushButton#connect:focus, QPushButton#connect[primary="true"]:focus {border-color:#f2e7ff;}
 QPushButton#connect:disabled, QPushButton#connect[primary="true"]:disabled {background:#322b42;color:#b7aaca;}
 QPushButton#connect[searching="true"]:disabled {background:#463467;color:#e3d5fa;}
+QWidget#mediaWait {background:#09090d;}
+QLabel#waitTitle {
+    background:#211d2b;color:#e1d9ef;border:1px solid #443952;border-radius:14px;
+    padding:5px 12px;font-weight:600;
+}
+QPushButton#waitReconnect {background:#2a233b;border:1px solid #504065;border-radius:10px;padding:0 18px;}
+QPushButton#waitReconnect:hover {background:#403453;}
+QPushButton#waitReconnect:pressed {background:#513b6c;}
+QPushButton#waitReconnect:focus {border-color:#f2e7ff;}
+QPushButton#waitReconnect:disabled {background:#1b1824;border-color:#2f2939;color:#837a92;}
 QWidget#sheet {background:#201b2b;border:1px solid #524267;border-radius:15px;}
 QWidget#sheetBar {background:#2c233d;border-top-left-radius:14px;border-top-right-radius:14px;}
 QLabel#sheetTitle {font-size:15px;font-weight:620;color:#faf6ff;}

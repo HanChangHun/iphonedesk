@@ -279,9 +279,28 @@ ENGLISH = {
     "녹화와 오디오를 멈췄습니다.": "Recording and audio stopped.",
     "같은 iPhone에 재연결 중…": "Reconnecting to the same iPhone…",
     "영상 대기 중 · 입력 일시 중지": "Waiting for video · Input paused",
-    "대체 화면 · 입력 일시 중지": "Still preview · Input paused",
     "공유 전에 영상에 개인 정보가 있는지 확인하세요.": "Check the video for private information before sharing.",
     "화면 공유를 재개했습니다.": "Screen sharing resumed.",
+    "카메라·마이크 사용": "Use camera or mic",
+    "카메라·마이크 사용  ·  Ctrl+Shift+C": "Use camera or mic  ·  Ctrl+Shift+C",
+    "카메라·마이크 사용 중": "Camera or mic in use",
+    "화면 공유 일시 중지": "Screen sharing paused",
+    "공유 종료를 확인하지 못했습니다": "Couldn’t confirm sharing ended",
+    "다시 연결 중…": "Reconnecting…",
+    "USB · 자동 재연결 대기": "USB · Waiting to reconnect",
+    "Wi-Fi · 자동 재연결 대기": "Wi-Fi · Waiting to reconnect",
+    "USB · 자동 재연결 대기 · 보기 전용": "USB · Waiting to reconnect · View only",
+    "Wi-Fi · 자동 재연결 대기 · 보기 전용": "Wi-Fi · Waiting to reconnect · View only",
+    "USB · 보기 전용": "USB · View only",
+    "Wi-Fi · 보기 전용": "Wi-Fi · View only",
+    "다시 연결": "Reconnect",
+    "기기 선택": "Choose iPhone",
+    "화면 공유로 돌아왔습니다. 다시 멈추려면 Ctrl+Shift+C를 누르세요.": (
+        "Screen sharing resumed. Press Ctrl+Shift+C to pause again."
+    ),
+    "iOS 27.2 이상에서는 iPhone에서 카메라를 열면 공유가 잠시 멈추고 끝나면 돌아옵니다. 마이크를 쓰려면 ⋯ → 카메라·마이크 사용을 선택하세요.": (
+        "On iOS 27.2 or later, sharing pauses while the iPhone camera is open. For the mic, choose ⋯ → Use camera or mic."
+    ),
     "캡처 및 녹화": "Screenshots and recording",
     "설정": "Settings",
     "일반": "General",
@@ -387,7 +406,6 @@ ENGLISH = {
     "녹화 중지 및 저장": "Stop and save recording",
     "화면 녹화 시작": "Start screen recording",
     "iPhone 화면 녹화 시작": "Start recording iPhone screen",
-    "영상이 멈추면 임시 화면만 보이고 입력과 저장은 중지됩니다.": "If video stops, a still appears. Input and saving pause.",
     "작게\tF7": "Smaller\tF7",
     "크게\tF8": "Larger\tF8",
     "캡처 폴더 열기": "Open screenshot folder",
@@ -402,7 +420,6 @@ ENGLISH = {
     "저장 폴더 설정을 유지할 수 없습니다.": "Couldn’t keep the folder setting for next time.",
     "Captures 폴더 열기": "Open Captures folder",
     CAPTURE_SUFFIX: "\n⋯ → Settings → Screenshots and recording → Open Captures folder",
-    "중단 시 대체 화면 허용": "Allow stills if video stops",
     "오디오 연결 중": "Starting audio",
     "오디오 켜짐": "Audio on",
     "iPhone 재생 오디오": "Play iPhone audio",
@@ -841,4 +858,105 @@ ENGLISH = {
     "iPhone에 이미지 복사 완료": "Image copied to iPhone",
     "언어 / Language": "Language / 언어",
     "Windows 기본값": "Windows default",
+    "릴리즈 노트": "Release notes",
+    "버전": "Version",
+    "전체 버전": "All releases",
+    "현재 버전": "Current",
+    "현재": "Current",
+    "업데이트 시 이 창 표시": "Show this window after updates",
+    "iPhone에서 카메라를 열면 화면 공유가 자동으로 잠시 멈추고, 닫으면 같은 연결로 자동 복귀합니다(iOS 27.2 이상).": (
+        "On iOS 27.2 and later, sharing pauses while the iPhone camera is open and resumes over the same connection."
+    ),
+    "설정의 일반 탭에서 버전별 변경 사항을 보는 릴리즈 노트 창을 추가했습니다.": (
+        "Added a release notes window with changes by version to the General tab in Settings."
+    ),
+    "AI 대화에서 알림 배너 프롬프트 인젝션 안전 규칙을 강화하고, 상단 쓸어 내리기 전 확인창을 추가했습니다.": (
+        "Hardened AI chat against prompt injection in notification banners and added confirmation before swiping down from the top edge."
+    ),
+    "잠금 화면에서 위젯·알림 클릭 및 드래그, 음량 조절, 화면 끄기를 지원합니다.": (
+        "Added Lock Screen widget and notification clicks/drags, volume controls, and display off."
+    ),
+    "화면 캡처와 녹화 종료 시 작업 안정성을 개선했습니다.": (
+        "Improved screenshot and recording shutdown reliability."
+    ),
+    "업데이트 확인 요청 횟수를 줄이고 재시도 시각 안내를 명확하게 다듬었습니다.": (
+        "Reduced update check requests and clarified rate-limit retry times."
+    ),
+    "앱 전용 키로 Wi-Fi 기기를 매번 검증하도록 페어링 보안을 강화했습니다.": (
+        "Hardened Wi-Fi pairing to verify each device with an app-specific key."
+    ),
+    "AI 대화에서 문구 입력, 리턴 키, 입력 후 터치 전에 확인창을 띄웁니다.": (
+        "Added confirmation dialogs before AI chat types text, presses Return, or taps after typing."
+    ),
+    "AI나 로컬 도구가 조작하는 동안 iPhone → PC 자동 복사를 일시 중지합니다.": (
+        "Paused auto-copy from iPhone while AI or a local tool has control access."
+    ),
+    "포터블판 업데이트 안내 전에 서명된 릴리스 메타데이터를 검증합니다.": (
+        "Verified signed release metadata before offering portable updates."
+    ),
+    "첫 영상 프레임을 받을 때 입력 장치를 자동으로 다시 연결합니다.": (
+        "Automatically reconnected input devices when the first video frame arrives."
+    ),
+    "작은 창에서도 AI 대화를 옆에 붙여 사용할 수 있습니다.": (
+        "Enabled docked AI chat beside smaller windows."
+    ),
+    "꺼진 화면을 클릭해 깨우는 동작과 잠금 화면 감지를 개선했습니다.": (
+        "Added click-to-wake for sleeping screens and improved Lock Screen detection."
+    ),
+    "잠금 화면 스크롤·위젯 제스처와 화면 깨우기 버튼을 추가했습니다.": (
+        "Added Lock Screen scroll/widget gestures and a display wake button."
+    ),
+    "하단 바 버튼 순서와 표시 항목을 직접 설정할 수 있습니다.": (
+        "Added customizable bottom bar button order and visibility."
+    ),
+    "탭 구성의 설정 창, 캡처·녹화 저장 옵션, 제어 센터 버튼을 추가했습니다.": (
+        "Added a tabbed settings window, capture preferences, and a Control Center button."
+    ),
+    "AI 대화 로컬 메모리·답변 스타일과 iPhone 접근 권한 기억을 추가했습니다.": (
+        "Added local AI chat memory, response style, and remembered iPhone access."
+    ),
+    "가로 회전 방향에서 영상이 옆으로 눕는 문제를 수정했습니다.": (
+        "Fixed sideways video in one landscape orientation."
+    ),
+    "선택형 일일 사용 통계 공유와 비공개 활동 대시보드를 추가했습니다.": (
+        "Added optional daily usage statistics and a private activity dashboard."
+    ),
+    "Codex와 Claude Code를 연결하는 내장 AI 대화 패널을 추가했습니다.": (
+        "Added an integrated AI chat panel for Codex and Claude Code."
+    ),
+    "한 번의 클릭으로 무음 화면 녹화를 시작하고 저장할 수 있습니다.": (
+        "Added one-click silent screen recording."
+    ),
+    "오른쪽 사이드바를 접고 펼칠 수 있으며 마지막 배치를 기억합니다.": (
+        "Added a collapsible right sidebar that remembers its state."
+    ),
+    "주기적 업데이트 확인과 라이브러리 재사용 속도를 개선했습니다.": (
+        "Added periodic update checks and faster library reuse."
+    ),
+    "창 크기를 안정적으로 유지하고 잠금 해제 후 입력 문제를 수정했습니다.": (
+        "Stabilized window sizing and fixed input after unlocking."
+    ),
+    "화면 공유 사이드바와 시스템 트레이 제어를 추가했습니다.": (
+        "Added the sharing sidebar and system tray controls."
+    ),
+    "앱 시작 속도를 높이고 원할 때 설치하는 서명 업데이트를 도입했습니다.": (
+        "Sped up startup and added install-on-demand signed updates."
+    ),
+    "무선 Wi-Fi 등록 흐름과 한국어·영어 사용 안내를 추가했습니다.": (
+        "Added wireless Wi-Fi pairing and bilingual Korean/English guides."
+    ),
+    "포터블판 업데이트 확인과 Windows 로그인 시 자동 실행을 추가했습니다.": (
+        "Added portable update checks and optional Windows startup."
+    ),
+    "Windows용 USB·Wi-Fi 화면 공유, 터치·키보드 입력, 서명 업데이트를 정식 출시했습니다.": (
+        "Initial stable release for Windows with USB/Wi-Fi sharing, touch/keyboard input, and signed updates."
+    ),
+    "입력 후 화면 상단에서 아래로 쓸어 내릴까요?": "Swipe down from the top edge after typing?",
+    "노란 원에서 동작을 시작합니다. 메시지가 전송되거나 알림·제어 센터가 열릴 수 있으니 위치와 내용을 확인하세요.": (
+        "The gesture starts at the yellow circle. It could send a message or open Notification Center or Control Center. Check the location and text."
+    ),
+    "화면 상단에서 아래로 쓸어 내릴까요?": "Swipe down from the top edge?",
+    "노란 원에서 동작을 시작합니다. 알림 센터나 제어 센터가 열릴 수 있으니 위치를 확인하세요.": (
+        "The gesture starts at the yellow circle. This can open Notification Center or Control Center, so check the location."
+    ),
 }

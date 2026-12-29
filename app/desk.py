@@ -75,6 +75,7 @@ def run_window(*, local_stats_port=None):
         w.install_tray()
     w.show()
     w.monitor_session()
+    w.maybe_show_release_notes()
     dark = ctypes.c_int(1)
     ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(w.winId())), 20, ctypes.byref(dark), 4)
     # Opt into native rounded corners where DWM supports them.

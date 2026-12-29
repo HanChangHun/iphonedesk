@@ -48,8 +48,13 @@ from pymobiledevice3.remote.core_device.pasteboard_service import (
 from pymobiledevice3.remote.core_device.screen_stream import (
     ScreenStreamServer,
     _SubState,
+    open_media_receiver,
 )
 from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
+from pymobiledevice3.services.notification_proxy import (
+    NotificationStateError,
+    RemoteNotificationProxyService,
+)
 from pymobiledevice3.usbmux import list_devices
 
 from iphonedesk.device.profile import NO_WIFI, PIN_REQUIRED, TARGET, NotReady, read_hashes
@@ -83,6 +88,94 @@ UNLOCK_HINT = "iPhone에서 잠금을 풀어 주세요."
 UNKNOWN_LOCK = "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요."
 WAKE_FAILED = "화면을 깨울 수 없습니다. iPhone에서 화면을 켜 주세요."
 SLEEP_STATES = ("off", "alwaysOn")
+CAMERA_NOTIFICATIONS = ("com.apple.isp.backcamerapower", "com.apple.isp.frontcamerapower")
+CAMERA_RETRY_DELAY = 1.5
+
+
+def _int_state(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+class CameraPower:
+    """Observe camera power without opening a capture or control session."""
+
+    def __init__(self, rsd):
+        self.rsd = rsd
+        self.back = self.front = 0
+        self.supported = False
+        self.activated = asyncio.Event()
+        self.cleared = asyncio.Event()
+        self.cleared.set()
+        self.changed = asyncio.Event()
+        self.disconnected = asyncio.Event()
+
+    @property
+    def active(self) -> bool:
+        return bool(self.back or self.front)
+
+    def _update(self, back, front, *, supported=True):
+        if (back, front, supported) == (self.back, self.front, self.supported):
+            return
+        self.back, self.front, self.supported = back, front, supported
+        if self.active:
+            self.cleared.clear()
+            self.activated.set()
+        else:
+            self.activated.clear()
+            self.cleared.set()
+        self.changed.set()
+
+    async def _query_states(self) -> tuple[int, int] | None:
+        # A state request can discard relays, so never query the observer.
+        try:
+            async with asyncio.timeout(6), RemoteNotificationProxyService(self.rsd) as query:
+                back, front = [await query.notify_get_state(name) for name in CAMERA_NOTIFICATIONS]
+        except NotificationStateError:
+            return None
+        return (back, front) if _int_state(back) and _int_state(front) else None
+
+    async def refresh(self) -> bool:
+        with contextlib.suppress(Exception):
+            states = await self._query_states()
+            if states is not None:
+                self._update(*states)
+                return True
+        return False
+
+    async def watch(self):
+        while True:
+            observing = False
+            try:
+                async with contextlib.AsyncExitStack() as stack:
+                    async with asyncio.timeout(6):
+                        observer = await stack.enter_async_context(RemoteNotificationProxyService(self.rsd))
+                        for name in CAMERA_NOTIFICATIONS:
+                            await observer.notify_register_dispatch(name)
+                    # Buffer transitions on both subscriptions during the snapshot.
+                    states = await self._query_states()
+                    if states is None:
+                        return
+                    self.disconnected.clear()
+                    self._update(*states)
+                    observing = True
+                    async for event in observer.receive_notification():
+                        if event.command != "RelayNotification" or event.name not in CAMERA_NOTIFICATIONS:
+                            continue
+                        if not _int_state(event.state):
+                            return
+                        if event.name == CAMERA_NOTIFICATIONS[0]:
+                            self._update(event.state, self.front)
+                        else:
+                            self._update(self.back, event.state)
+                    self.disconnected.set()
+            except (*TRANSPORT_ERRORS, OSError):
+                if observing:
+                    self.disconnected.set()
+            except (PyMobileDevice3Exception, KeyError, ValueError, TypeError, AttributeError):
+                return
+            finally:
+                self._update(0, 0, supported=False)
+            await asyncio.sleep(CAMERA_RETRY_DELAY)
 
 
 class LinkLost(NotReady):
@@ -402,6 +495,65 @@ class DeskStream(ScreenStreamServer):
     def __init__(self, rsd, cover):
         self.cover = cover
         super().__init__(rsd, audio_default_on=False, rctl_enabled=True, motion_idr=False)
+
+    async def _ensure_fresh_stream(self, force=False):
+        # The upstream implementation only registers these handles after start_video_stream
+        # succeeds. Register each one immediately so even a rejected or cancelled start drains it.
+        async with self._stream_lock:
+            active = self._active_service is not None
+            if active and not self._stream_dirty and not force:
+                return
+            await self._stop_active_stream()
+            if active:
+                await self._stop_hid()
+            self._init_sequence = self._codec_string = None
+            self._vps_nal = self._sps_nal = self._pps_nal = None
+            self._saw_first_key = False
+            self._stream_ready.clear()
+            self._rtcp_dest = None
+            loop = asyncio.get_running_loop()
+            for queue, state in self._subscribers.items():
+                while not queue.empty():
+                    queue.get_nowait()
+                state.needs_key = True
+                state.needs_key_since = loop.time()
+
+            self._active_service = svc = DisplayService(self._rsd)
+            try:
+                await svc.connect()
+                self._active_sock, receiver_ip = open_media_receiver(svc, (8 * 1024 * 1024, 4 * 1024 * 1024))
+                reply = await svc.start_video_stream(
+                    receiver_ip=receiver_ip,
+                    receiver_port=self._active_sock.port,
+                    sender_ip=self._sender_ip,
+                    display_id=self._display_id,
+                    client_session_id=self._shared_session_id,
+                    allow_rtcp_fb=self._allow_rtcp_fb,
+                    ltrp_enabled=self._ltrp_enabled,
+                )
+                self._start_receiver(reply["connection"])
+                self._stream_started_t = loop.time()
+                self._stream_dirty = False
+            except BaseException:
+                await finish_cleanup(self._stop_active_stream())
+                raise
+
+    def _start_receiver(self, connection):
+        session = connection["options"]["avcMediaStreamOptionClientSessionID"]["uuid"]
+        self._active_session_id = uuid.UUID(str(session))
+        config = connection.get("streamConfig", {})
+        port = int(config.get("SourcePort", 0))
+        # SSRC names in the reply are from the device's perspective.
+        self._local_ssrc = int(config.get("RemoteSSRC", 0))
+        self._remote_ssrc = int(config.get("LocalSSRC", 0))
+        self._rtp_highest_seq = self._rtp_packets_received = self._rtp_last_ts = 0
+        self._rtp_frames_received = self._rtp_cur_frame_pkts = self._rtp_last_frame_pkts = 0
+        self._rctl_start_t = self._rtp_jitter = 0.0
+        self._rtp_prev_transit = None
+        self._rtcp_dest = (self._sender_ip, port) if port else None
+        self._active_recv_task = asyncio.create_task(self._udp_recv_and_depacketize(self._active_sock))
+        if self._rtcp_dest and self._local_ssrc and self._remote_ssrc:
+            self._active_rtcp_task = asyncio.create_task(self._rtcp_send_loop(self._active_sock))
 
     async def _udp_recv_and_depacketize(self, transport):
         self.reports = VideoReports(transport, self._remote_ssrc)

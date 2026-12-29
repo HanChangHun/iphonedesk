@@ -225,7 +225,7 @@ def build(output, wheel_dir):
         [str(runtime / "python.exe"), "-I", "-B", "-X", "utf8", str(ROOT / "tools" / "verify.py")],
         cwd=output,
         check=True,
-        timeout=150,
+        timeout=480,
     )
     subprocess.run([str(folder / LAUNCHER), "--self-test"], cwd=output, check=True, timeout=150)
     files.append(sums)

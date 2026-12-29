@@ -66,7 +66,11 @@ class BottomBarEditor(QWidget):
         body.addWidget(card)
         rows = column(card, (12, 10, 10, 10), 8)
         self.choices = []
-        titles = {"record": ui("화면 녹화"), "fullscreen": ui("전체 화면")}
+        titles = {
+            "record": ui("화면 녹화"),
+            "fullscreen": ui("전체 화면"),
+            "camera_wait": ui("카메라·마이크 사용"),
+        }
         for i in range(len(DEFAULT_BOTTOM)):
             line = row(None, gap=6)
             rows.addLayout(line)

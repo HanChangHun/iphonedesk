@@ -1,6 +1,5 @@
 """Per-share media controls. Nothing records or plays sound at startup."""
 
-import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,7 +8,7 @@ from PySide6.QtCore import QObject, QSettings, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox
 
-from iphonedesk.media import MEDIA_WAIT, STILL_VIEW, State
+from iphonedesk.media import MEDIA_WAIT, State
 from iphonedesk.media.capture import REPORT_FAILED
 from iphonedesk.media.diagnostics import Options
 from iphonedesk.media.movie import local_capture_folder
@@ -63,18 +62,17 @@ class MediaControls(QObject):
         self.state = State()
         self.local_folders = {}
         self.folder_changed = False
-        self.preview = None
         self.badge = QLabel(win.view)
         self.badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.badge.hide()
         self.engine.media_changed.connect(self.changed)
         self.engine.media_notice.connect(self.notice)
+        self.engine.wait_notice.connect(self.notice)
         self.engine.video_changed.connect(self.interrupted)
         self.engine.file_result.connect(self.saved)
 
     def reset(self):
-        self.preview = None
         self.options = Options()
         self.state = State()
         self.update()
@@ -115,7 +113,7 @@ class MediaControls(QObject):
         if win.state == "live" and self.engine.can_wake():
             parts = [win.ui(WAKE_TIP)]
         elif paused:
-            parts = [win.ui(STILL_VIEW if self.preview else MEDIA_WAIT)]
+            parts = [win.ui(MEDIA_WAIT)]
         if not parts:
             self.badge.hide()
             return
@@ -136,7 +134,7 @@ class MediaControls(QObject):
             win.position_toast()
 
     def position_badge(self):
-        if self.engine.paused and not self.preview:
+        if self.engine.paused:
             self.badge.move(self.win.view.rect().center() - self.badge.rect().center())
         else:
             self.badge.move(9, 9)
@@ -146,7 +144,6 @@ class MediaControls(QObject):
         if not self.engine.current(gen) or w.state != "live" or w.closing:
             return
         w.close_menu()
-        self.preview = None
         w.view.lost()
         w.pc.reset()
         w.field.clear()
@@ -158,26 +155,6 @@ class MediaControls(QObject):
         self.update()
         if not paused:
             w.toast("화면 공유를 재개했습니다.")
-
-    def refresh_preview(self):
-        e = self.engine
-        preview = e.preview
-        if preview and (
-            e.media is None
-            or not e.allow_stills
-            or not e.current(e.media.gen)
-            or e.media.mirror.cover.revision != preview[1]
-            or time.monotonic() - preview[0] > 2.5
-        ):
-            preview = None
-        if preview is self.preview:
-            return
-        self.preview = preview
-        if preview:
-            self.win.view.frame(preview[2])
-        else:
-            self.win.view.lost()
-        self.update()
 
     def toggle_option(self, key, enabled):
         self.options = replace(self.options, **{key: enabled})
@@ -286,14 +263,6 @@ class MediaControls(QObject):
         if not enabled and self.engine.retry:
             self.win.deactivate()
 
-    def stills(self, gen, enabled):
-        if self.engine.current(gen):
-            self.engine.allow_stills = enabled
-            if not enabled:
-                self.engine.preview = None
-            else:
-                self.win.toast("영상이 멈추면 임시 화면만 보이고 입력과 저장은 중지됩니다.")
-
     def set_home_bar(self, enabled):
         self.win.view.home_timer.stop()
         self.home_bar = enabled
@@ -335,16 +304,9 @@ class MediaControls(QObject):
         ):
             menu.addAction(ui(text), lambda checked=False, name=key: self.side_button(gen, name))
 
-    def add_connection_settings(self, settings, live):
-        ui, gen = self.win.ui, self.engine.generation
+    def add_connection_settings(self, settings):
+        ui = self.win.ui
         check(settings, ui("같은 iPhone에 자동 재연결"), self.engine.auto_reconnect, self.reconnect)
-        if live:
-            check(
-                settings,
-                ui("중단 시 대체 화면 허용"),
-                self.engine.allow_stills,
-                lambda on: self.stills(gen, on),
-            )
 
     def add_capture_settings(self, settings, live):
         ui = self.win.ui

@@ -11,7 +11,6 @@ from importlib import import_module
 import av
 from PySide6.QtCore import QObject, Signal
 
-from iphonedesk.device.profile import NotReady
 from iphonedesk.diagnostics import Code, ConnectionLog, Scan, Stage
 from iphonedesk.inputs import INPUT_TTL, InputQueue
 from iphonedesk.media.capture import Saves
@@ -19,12 +18,37 @@ from iphonedesk.media.diagnostics import clock_ms
 
 READY = "연결할 iPhone을 선택하세요."
 STOP_UNCONFIRMED = "공유가 끝났는지 iPhone의 기기 허브에서 확인하세요."
+WAIT_POLL_SECONDS = 5.0
+WAIT_POST_CAMERA_POLL = 1.5
+CAMERA_CLEAR_DEBOUNCE = 0.8
+FRONT_CAMERA_SETTLE = 1.5
+WAIT_AUTO_LIMIT = 1800.0
+WAIT_RESUMED = "화면 공유로 돌아왔습니다. 다시 멈추려면 Ctrl+Shift+C를 누르세요."
+
+
+class _CameraBusy(Exception):
+    pass
+
+
+class _ManualMediaWait(Exception):
+    pass
+
+
+async def _wait_any(*events, timeout=None):
+    tasks = [asyncio.create_task(event.wait()) for event in events]
+    try:
+        done, _ = await asyncio.wait(tasks, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        return bool(done)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def failure_code(error):
     from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
 
-    from iphonedesk.device.link import LinkLost, pairing_issue
+    from iphonedesk.device.link import LinkLost, NotReady, pairing_issue
 
     if error is None:
         return Code.NO_FRAME
@@ -43,7 +67,7 @@ def status_for(e, transport="usb"):
     from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
 
     from iphonedesk.device import pairing, wireless
-    from iphonedesk.device.link import pairing_issue
+    from iphonedesk.device.link import NotReady, pairing_issue
 
     if isinstance(e, NotReady):
         return str(e)
@@ -77,6 +101,8 @@ class Engine(QObject):
     media_notice = Signal(int, str)
     file_result = Signal(str, object)
     video_changed = Signal(int, bool)
+    wait_changed = Signal(int, str, str)
+    wait_notice = Signal(int, str)
 
     def __init__(self):
         super().__init__()
@@ -97,8 +123,11 @@ class Engine(QObject):
         self.paused = False
         self.saves = Saves(self.file_result.emit)
         self.media = None
-        self.preview = None
-        self.allow_stills = False
+        self._clear_wait()
+        self._wait_timer = None
+        self._manual_wait = False
+        self._pause_event = None
+        self._pause_requested = False
         self.auto_reconnect = False
         self.retry = 0
         self.live_path = self.previous_stream = None
@@ -176,6 +205,8 @@ class Engine(QObject):
             self._diagnostics.stage(gen, stage)
 
     def say(self, state, message, gen=None):
+        if state == "loading" and self.wait_path is not None:
+            return
         status = (self.generation if gen is None else gen, state, message)
         if status != self.last_status:
             self.last_status = status
@@ -188,8 +219,11 @@ class Engine(QObject):
             self.generation += 1
             self.running = False
             self.paused = False
-            self.preview = None
-            self.allow_stills = False
+            events = self._wait_event, self._pause_event
+            self._pause_event = None
+            self._pause_requested = False
+            self._clear_wait()
+            self._manual_wait = False
             self.retry = 0
             self.live_path = self.previous_stream = None
             self.receive_token = None
@@ -206,9 +240,55 @@ class Engine(QObject):
             control = self.control
         if control is not None:
             control.disable()
+        for event in events:
+            if event is not None and self.loop:
+                with contextlib.suppress(RuntimeError):
+                    self.loop.call_soon_threadsafe(event.set)
         if self.wakeup is not None and self.loop and not self.loop.is_closed():
             with contextlib.suppress(RuntimeError):
                 self.loop.call_soon_threadsafe(self.wakeup.set)
+
+    def _clear_wait(self):
+        self.wait_mode = "off"
+        self.wait_path = self._wait_event = self._wait_deadline = None
+        self._after_camera = False
+
+    def _revoke_live(self):
+        # Caller holds _selection_lock. Disable commands after releasing it.
+        self.running = self.paused = False
+        self.receive_token = None
+        self.frames.clear()
+        return self.control
+
+    def pause_for_media(self, gen) -> bool:
+        with self._selection_lock:
+            if (
+                not self.current(gen)
+                or not self.running
+                or self.paused
+                or self.minimized
+                or self._pause_event is None
+            ):
+                return False
+            control = self._revoke_live()
+            event, loop = self._pause_event, self.loop
+            # Block late frames even before the worker receives event.set().
+            self._pause_requested = True
+        if control is not None:
+            control.disable()
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(event.set)
+        return True
+
+    def retry_wait(self, gen):
+        # A click belongs to just one interval, even if delivered after its timer fired.
+        with self._selection_lock:
+            if not self.current(gen) or self.wait_mode not in ("busy", "manual"):
+                return
+            event, loop = self._wait_event, self.loop
+        if event is not None and loop:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(event.set)
 
     def set_receiving(self, enabled):
         # A new token revokes any queued result from an earlier opt-in, even on the same phone.
@@ -398,13 +478,16 @@ class Engine(QObject):
         with self._selection_lock:
             if not self.current(gen):
                 return
+            if self._pause_requested:
+                return
+            if self._wait_timer is not None and self._wait_timer.expired():
+                return
             self.frame_time = time.monotonic()
             self.frame_revision = revision
             resumed = self.paused
             if resumed:
                 self.input_cutoff = self.frame_time
                 self.paused = False
-                self.preview = None
             video.delivered(self.frame_time)
             if self.control is not None:
                 self.control.observe(frame, video.render.moving, revision)
@@ -412,7 +495,13 @@ class Engine(QObject):
             self.frames.append(frame)
             self.received += 1
             first = not self.running
+            waited = first and self.wait_path is not None
             if first:
+                if waited:
+                    self._wait_timer.reschedule(None)
+                    self._clear_wait()
+                    # A same-tunnel resume has the same status tuple as before the wait.
+                    self.last_status = None
                 self._diagnostics.stage(gen, Stage.FRAME)
                 self._diagnostics.finish(gen, Code.OK)
                 self.live_path = self.transport, self.target, self.view_only
@@ -425,7 +514,11 @@ class Engine(QObject):
         if first:
             if self.inputs is not None:
                 self.inputs.first_frame()
+            if waited:
+                self.wait_changed.emit(gen, "off", "")
             self.say("live", transport + "  ·  iOS " + version, gen)
+            if waited:
+                self.wait_notice.emit(gen, WAIT_RESUMED)
         elif resumed:
             self.video_changed.emit(gen, False)
 
@@ -465,70 +558,272 @@ class Engine(QObject):
                 if self.current(gen):
                     await asyncio.sleep(delay)
 
+    @contextlib.asynccontextmanager
+    async def _wait_limit(self, gen):
+        # A replacement tunnel and its stream share the original deadline, including
+        # backoff, negotiation and decoding. Only the first frame disarms the timer.
+        if self._wait_timer is not None:
+            yield
+            return
+        timer = asyncio.timeout_at(self._wait_deadline)
+        self._wait_timer = timer
+        try:
+            async with timer:
+                yield
+        except asyncio.CancelledError:
+            with self._selection_lock:
+                if gen == self.generation:
+                    self._clear_wait()
+            raise
+        except TimeoutError:
+            if not timer.expired():
+                raise
+            with self._selection_lock:
+                if not self.current(gen) or self.reason:
+                    return
+                self._clear_wait()
+                self._manual_wait = True
+            self.wait_changed.emit(gen, "manual", "")
+        finally:
+            self._wait_timer = None
+
+    def _begin_manual_wait(self, gen, path):
+        return self._begin_wait(gen, path, manual=True)
+
+    def _begin_wait(self, gen, path, *, manual=False, emit=True):
+        with self._selection_lock:
+            if not self.current(gen) or self.minimized:
+                return False
+            if self.wait_path is None:
+                self.wait_path = path
+                self._wait_deadline = asyncio.get_running_loop().time() + WAIT_AUTO_LIMIT
+                self._wait_timer.reschedule(self._wait_deadline)
+                if not manual:
+                    self._diagnostics.finish(gen, Code.MEDIA_BUSY)
+            self.wait_mode = "manual" if manual else "busy"
+            self._wait_event = asyncio.Event()
+        if emit and not manual:
+            self.wait_changed.emit(gen, "busy", "")
+        return True
+
+    async def wait_manual(self, gen, camera):
+        event = self._wait_event
+        disconnected = getattr(camera, "disconnected", None)
+        events = (event,) if disconnected is None else (event, disconnected)
+        while self.current(gen) and not self.minimized:
+            if event.is_set():
+                return "reconnect"
+            if disconnected is not None and disconnected.is_set():
+                return None
+            if camera.back:
+                return "busy"
+            if not camera.front:
+                await _wait_any(*events, camera.activated)
+                continue
+            # Ignore brief Face ID activity, but react immediately to the rear camera.
+            camera.changed.clear()
+            changed = await _wait_any(*events, camera.cleared, camera.changed, timeout=FRONT_CAMERA_SETTLE)
+            if not changed and camera.active and not any(item.is_set() for item in events):
+                return "busy"
+        return None
+
+    async def wait_busy(self, gen, camera=None):
+        event = self._wait_event
+        explicit = False
+        while self.current(gen) and not self.minimized:
+            if camera is not None and camera.supported and camera.active:
+                self._after_camera = True
+                await _wait_any(event, camera.cleared)
+                if event.is_set():
+                    break
+                if not camera.supported:
+                    continue
+                # A lens switch may briefly turn both sensors off.
+                changed = await _wait_any(event, camera.activated, timeout=CAMERA_CLEAR_DEBOUNCE)
+                if not event.is_set() and (changed or camera.active or not camera.supported):
+                    continue
+                explicit = True
+                break
+            events = (event,) if camera is None else (event, camera.activated)
+            delay = min(WAIT_POST_CAMERA_POLL, WAIT_POLL_SECONDS) if self._after_camera else WAIT_POLL_SECONDS
+            self._after_camera = False
+            await _wait_any(*events, timeout=delay)
+            if event.is_set() or camera is None or not (camera.supported and camera.active):
+                break
+        if event.is_set():
+            explicit = True
+            if camera is not None and camera.supported:
+                await camera.refresh()
+        return self._reconnecting(gen, explicit=explicit)
+
+    async def _watch_camera_or_pause(self, m, gen, camera, pause_event):
+        while self.current(gen):
+            await _wait_any(pause_event, camera.activated)
+            while self.current(gen) and (pause_event.is_set() or camera.active):
+                if pause_event.is_set():
+                    raise _ManualMediaWait
+                if camera.back:
+                    raise _CameraBusy
+                # Face ID can power the front camera on the Lock Screen.
+                unlocked = m.cover.visible is False
+                camera.changed.clear()
+                changed = await _wait_any(pause_event, camera.changed, timeout=FRONT_CAMERA_SETTLE)
+                if not changed and unlocked and camera.active and m.cover.visible is False:
+                    raise _CameraBusy
+
+    def _reconnecting(self, gen, *, explicit=True):
+        with self._selection_lock:
+            if (
+                not self.current(gen)
+                or self.minimized
+                or self.wait_path != (self.transport, self.target, self.view_only)
+            ):
+                return False
+            self._wait_event = None
+            if not explicit:
+                return True
+            self.wait_mode = "reconnecting"
+        self.wait_changed.emit(gen, "reconnecting", "")
+        return True
+
     async def stream(self, rsd, gen, version):
+        from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
+
+        from iphonedesk.device.link import CameraPower, Mirror
+        from iphonedesk.recovery import MediaBusy
+
+        with self._selection_lock:
+            if not self.current(gen) or self.minimized:
+                return
+            self.retry = 0
+            self._diagnostics.stage(gen, Stage.OPEN)
+            path = self.transport, self.target, self.view_only
+            _, target, view_only = path
+        self.say(
+            "loading",
+            "보기 전용으로 연결 중…" if view_only else "화면과 터치 연결 중…",
+            gen,
+        )
+        camera = CameraPower(rsd)
+        camera_task = asyncio.create_task(camera.watch())
+        try:
+            async with self._wait_limit(gen):
+                while self.current(gen) and not self.minimized:
+                    m = Mirror(rsd)
+                    m.previous_stream = self.previous_stream
+                    m.session_valid = lambda: self.current(gen)
+                    m.view_only = view_only
+                    if target:
+                        m.on_open = lambda: self.share_pending.emit(target, True)
+                    self.frame_time = 0.0
+                    self.frame_revision = None
+                    tasks = []
+                    wait_kind = None
+                    try:
+                        await asyncio.wait_for(m.start(), 16)
+                        if self.current(gen):
+                            await self._play_stream(m, rsd, gen, version, tasks, camera)
+                        return
+                    except _ManualMediaWait:
+                        if self._begin_manual_wait(gen, path):
+                            wait_kind = "manual"
+                    except Exception as exc:
+                        if not isinstance(exc, (_CameraBusy, MediaBusy)) and not is_media_in_use_error(exc):
+                            raise
+                        announce_busy = self.wait_mode != "busy"
+                        if self._begin_wait(gen, path, emit=False):
+                            wait_kind = "busy"
+                            with self._selection_lock:
+                                control = self._revoke_live()
+                            if control is not None:
+                                control.disable()
+                    finally:
+                        keep_tunnel = wait_kind is not None or self.wait_path is not None
+                        released = await self._stop_stream(m, gen, target, tasks, keep_tunnel=keep_tunnel)
+                    if not wait_kind or released is not True or not self.current(gen):
+                        with self._selection_lock:
+                            if gen == self.generation:
+                                self._clear_wait()
+                        return
+                    if wait_kind == "busy" and announce_busy:
+                        self.wait_changed.emit(gen, "busy", "")
+                    if wait_kind == "manual":
+                        self.wait_changed.emit(gen, "manual", "")
+                        outcome = await self.wait_manual(gen, camera)
+                        if outcome == "reconnect" and self._reconnecting(gen):
+                            continue
+                        if outcome != "busy" or not self._begin_wait(gen, path):
+                            return
+                    if not await self.wait_busy(gen, camera):
+                        return
+        finally:
+            camera_task.cancel()
+            await asyncio.gather(camera_task, return_exceptions=True)
+            offline = False
+            with self._selection_lock:
+                if gen == self.generation:
+                    if self.wait_mode == "manual" and not self.reason:
+                        offline = self._manual_wait = True
+                        self._clear_wait()
+                    self.wait_mode = "off"
+                    self._wait_event = None
+                    # Keep only the selection and deadline for next_attempt on tunnel loss.
+                    if self.reason:
+                        self._clear_wait()
+            if offline:
+                self.wait_changed.emit(gen, "manual", "")
+
+    async def _play_stream(self, m, rsd, gen, version, tasks, camera):
         from iphonedesk.commands.control import Commands
         from iphonedesk.device.clipboard import Receiver
-        from iphonedesk.device.link import Mirror
         from iphonedesk.media.session import MediaSession
 
+        self.connection_stage(gen, Stage.FRAME)
+        self.media = MediaSession(self, m, gen)
+        tasks.append(asyncio.create_task(self.pump(m, gen, version)))
+        tasks.append(asyncio.create_task(self.awake(rsd, gen)))
+        if not m.view_only:
+            self.inputs = InputQueue(self, m, gen)
+            # Invalidate queued input before exposing the wake button, even
+            # while the decoder is waiting for its next packet.
+            m.cover.on_sleep = lambda: self.pause_video(gen) if self.running else None
+            self.control = Commands(self, m, gen)
+            tasks.append(asyncio.create_task(self.inputs.run()))
+            self.receiver = m.receiver = Receiver(
+                rsd, m.cover, lambda: self.receiving(gen), self.phone_copy.emit, self.receiving_error.emit
+            )
         with self._selection_lock:
             if not self.current(gen):
                 return
-            self._diagnostics.stage(gen, Stage.OPEN)
-            target, view_only = self.target, self.view_only
-        m = Mirror(rsd)
-        m.previous_stream = self.previous_stream
-        m.session_valid = lambda: self.current(gen)
-        m.view_only = view_only
-        if target:
-            m.on_open = lambda: self.share_pending.emit(target, True)
-        self.frame_time = 0.0
-        self.frame_revision = None
-        monitor = None
-        monitor_media = None
-        tasks = []
+            self._pause_event = pause_event = asyncio.Event()
+        tasks.append(asyncio.create_task(self._watch_camera_or_pause(m, gen, camera, pause_event)))
+        # A clipboard or media monitor failure must never terminate screen sharing.
+        watched = tasks.copy()
+        tasks.append(asyncio.create_task(self.media.watch()))
+        if self.receiver is not None:
+            tasks.append(asyncio.create_task(self.receiver.run()))
         try:
-            self.say(
-                "loading",
-                "보기 전용으로 연결 중…" if view_only else "화면과 터치 연결 중…",
-                gen,
-            )
-            await asyncio.wait_for(m.start(), 16)
-            if not self.current(gen):
-                return
-            self.connection_stage(gen, Stage.FRAME)
-            self.media = MediaSession(self, m, gen)
-            monitor_media = asyncio.create_task(self.media.watch())
-            tasks.append(asyncio.create_task(self.pump(m, gen, version)))
-            tasks.append(asyncio.create_task(self.awake(rsd, gen)))
-            if not m.view_only:
-                self.inputs = InputQueue(self, m, gen)
-                # Invalidate queued input before exposing the wake button, even
-                # while the decoder is waiting for its next packet.
-                m.cover.on_sleep = lambda: self.pause_video(gen) if self.running else None
-                self.control = Commands(self, m, gen)
-                tasks.append(asyncio.create_task(self.inputs.run()))
-                self.receiver = m.receiver = Receiver(
-                    rsd, m.cover, lambda: self.receiving(gen), self.phone_copy.emit, self.receiving_error.emit
-                )
-                # A clipboard service failure must never terminate screen sharing.
-                monitor = asyncio.create_task(self.receiver.run())
-            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for t in done:
-                await t
+            done, _ = await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                await task
+        except Exception:
+            if self._pause_requested:
+                raise _ManualMediaWait from None
+            raise
         finally:
-            if monitor is not None:
-                tasks.append(monitor)
-            if monitor_media is not None:
-                tasks.append(monitor_media)
-            await self._stop_stream(m, gen, target, tasks)
+            with self._selection_lock:
+                requested = self._pause_requested
+                self._pause_event = None
+                self._pause_requested = False
+        # InputQueue can exit on revocation before the pause watcher runs.
+        if requested:
+            raise _ManualMediaWait
 
-    async def _stop_stream(self, mirror, gen, target, tasks):
+    async def _stop_stream(self, mirror, gen, target, tasks, *, keep_tunnel=False):
         from iphonedesk.device.link import finish_cleanup
 
         self.running = False
         self.paused = False
-        self.preview = None
         media = self.media
         if self.control is not None:
             self.control.close()
@@ -536,7 +831,8 @@ class Engine(QObject):
         self.receive_token = self.receiver = None
         self.idle_frame = self.inputs = None
         self.frames.clear()
-        self.say("off", "연결 종료 중…", gen)
+        if not keep_tunnel:
+            self.say("off", "연결 종료 중…", gen)
         for task in tasks:
             task.cancel()
 
@@ -554,14 +850,15 @@ class Engine(QObject):
                 with self._selection_lock:
                     if self.current(gen) or (not self.enabled and target == self.target):
                         self.reason = STOP_UNCONFIRMED
-                        if self.current(gen) and self.live_path and mirror.owned:
+                        if self.current(gen) and self.live_path and mirror.owned and not keep_tunnel:
                             self.previous_stream = mirror.s._shared_session_id, mirror.audio_owned
             elif released and target and mirror.owned:
                 self.share_pending.emit(target, False)
+            return released
 
         # A stop arriving while a failing stream is already unwinding must
         # not interrupt the ownership check or orphan its input devices.
-        await finish_cleanup(finish())
+        return await finish_cleanup(finish())
 
     def request_scan(self):
         if self.enabled or self.closing or self.minimized or not self.loop or self.loop.is_closed():
@@ -580,6 +877,7 @@ class Engine(QObject):
 
     async def scan(self, gen):
         from iphonedesk.device import pairing, wireless
+        from iphonedesk.device.profile import NotReady
 
         def report_usb(phone):
             with self._selection_lock:
@@ -610,12 +908,21 @@ class Engine(QObject):
         pairing.require_ready()
         with self._selection_lock:
             request = ConnectionAttempt(self, gen)
-        if request.retry:
-            self.say("loading", RETRYING, gen)
-            await asyncio.sleep(RETRY_DELAYS[request.retry - 1])
-            if not self.current(gen) or not self.auto_reconnect:
-                return
-        message = await request.run()
+            waiting = self.wait_path is not None
+        message = None
+        async with self._wait_limit(gen) if waiting else contextlib.nullcontext():
+            if request.retry:
+                if waiting:
+                    if not self._reconnecting(gen):
+                        return
+                else:
+                    self.say("loading", RETRYING, gen)
+                await asyncio.sleep(RETRY_DELAYS[request.retry - 1])
+                if not self.current(gen) or self.minimized or not (waiting or self.auto_reconnect):
+                    return
+                if waiting and self.wait_path != (self.transport, self.target, self.view_only):
+                    return
+            message = await request.run()
         if message:
             with self._selection_lock:
                 if self.current(gen):
@@ -635,6 +942,7 @@ class Engine(QObject):
     async def _wait_at_picker(self, gen):
         # Import the iOS stack on the worker, before the first scan starts its timeout.
         from iphonedesk.device import pairing
+        from iphonedesk.device.profile import NotReady
 
         self.last_status = None
         try:
@@ -649,7 +957,8 @@ class Engine(QObject):
                 if gen == self.generation:
                     self._saved_pairing = None
                     self.reason = notice
-        self.say("pause", self.reason or READY, gen)
+        if not self._manual_wait:
+            self.say("pause", self.reason or READY, gen)
         if gen == 0 and self.pool is not None and not self.closing:
             # Load the tunnel code while discovery waits for USB and Wi-Fi replies.
             # This idle decoder thread opens no connection. The selected transport
@@ -689,19 +998,22 @@ class Engine(QObject):
                 if self.current(gen):
                     # A first frame already consumed the attempt, even if the stream then failed.
                     self._diagnostics.finish(gen, code)
-                retry = next_attempt(self, error)
+                retry = 0 if self._manual_wait else next_attempt(self, error)
+                if self.reason == STOP_UNCONFIRMED and self.previous_stream is None:
+                    retry = 0
+                self.wait_mode = "off"
                 if retry:
                     self.generation += 1
                     self.retry = retry
                     self.reason = ""
-                    self.allow_stills = False
                     self.receive_token = None
                     self.frames.clear()
                     self.running = False
                     return
+                self._clear_wait()
                 self.enabled = False
                 self.retry = 0
-                if failure and not self.reason:
+                if failure and not self.reason and not self._manual_wait:
                     self.reason = failure
 
     async def main(self):

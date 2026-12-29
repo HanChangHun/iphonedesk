@@ -6,19 +6,31 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 from uuid import uuid4
+
+from pymobiledevice3.exceptions import CoreDeviceError
+from pymobiledevice3.services.notification_proxy import NotificationStateError
 
 from iphonedesk import connection, recovery
 from iphonedesk.commands.control import Commands
-from iphonedesk.device.link import DisplayService, LinkLost, Mirror, NotReady, device_hash
-from iphonedesk.engine import Engine
+from iphonedesk.device.link import (
+    CAMERA_NOTIFICATIONS,
+    CameraPower,
+    DeskStream,
+    DisplayService,
+    LinkLost,
+    Mirror,
+    NotReady,
+    device_hash,
+)
+from iphonedesk.diagnostics import Code
+from iphonedesk.engine import STOP_UNCONFIRMED, WAIT_AUTO_LIMIT, WAIT_POLL_SECONDS, WAIT_RESUMED, Engine
 from iphonedesk.inputs import INPUT_TTL, InputQueue
 from iphonedesk.media.diagnostics import Options, clock_ms
 from iphonedesk.media.session import MediaSession
 from iphonedesk.video import StreamInterrupted
 from tests.fixtures import app_screen, service_context, stop_task, video_frame
-from tests.test_capture import png
 
 TARGET = device_hash("original")
 OTHER = device_hash("another")
@@ -53,6 +65,30 @@ def share(e):
     return m
 
 
+def video_peer(loop):
+    peer = object.__new__(Mirror)
+    peer.q = asyncio.Queue()
+    peer.cover = app_screen()
+    peer.s = NS(
+        _device_disconnected=asyncio.Event(),
+        _device_silent=False,
+        _shared_session_id=uuid4(),
+        _active_recv_task=NS(done=lambda: False),
+        _last_packet_t=loop.time(),
+        _stream_started_t=loop.time(),
+        _request_recovery_idr=Mock(),
+        _subscribers={peer.q: NS(needs_key=False)},
+        _display_size=(128, 96),
+        _display_rotation=0,
+    )
+    peer.start = AsyncMock()
+    peer.need_refresh = True
+    peer.reset_input = AsyncMock()
+    peer.owned = True
+    peer.close = AsyncMock(return_value=True)
+    return peer
+
+
 class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_full_worker_drains_a_lost_share_before_retry_and_finishes_its_recording(self):
         from selfcheck import SAMPLE
@@ -64,25 +100,7 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
         first_live, second_live = asyncio.Event(), asyncio.Event()
 
         def make_peer(rsd):
-            peer = object.__new__(Mirror)
-            peer.q = asyncio.Queue()
-            peer.cover = app_screen()
-            peer.s = NS(
-                _device_disconnected=asyncio.Event(),
-                _device_silent=False,
-                _shared_session_id=uuid4(),
-                _active_recv_task=NS(done=lambda: False),
-                _last_packet_t=e.loop.time(),
-                _stream_started_t=e.loop.time(),
-                _request_recovery_idr=Mock(),
-                _subscribers={peer.q: NS(needs_key=False)},
-                _display_size=(128, 96),
-                _display_rotation=0,
-            )
-            peer.start = AsyncMock()
-            peer.need_refresh = True
-            peer.reset_input = AsyncMock()
-            peer.owned = True
+            peer = video_peer(e.loop)
             peer.q.put_nowait(b"\0\0\0\0\2" + SAMPLE)
             index = len(peers)
 
@@ -165,12 +183,11 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
                 e.session = AsyncMock(side_effect=LinkLost())
                 e.frames.append(video_frame())
                 e.receive_token = object()
-                e.allow_stills = True
                 await e._run_session(gen)
                 self.assertTrue(e.current(gen + 1))
                 self.assertEqual((e.transport, e.target, e.view_only), (route, TARGET, read_only))
                 self.assertEqual(e.retry, 1)
-                self.assertFalse(e.frames or e.receive_token or e.allow_stills or e.running)
+                self.assertFalse(e.frames or e.receive_token or e.running)
                 self.assertFalse(e.current(gen))
 
     async def test_no_reconnect_after_denial_mismatch_shutdown_or_initial_failure(self):
@@ -282,6 +299,705 @@ class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(isinstance(caught.exception, LinkLost), identity == m.previous_stream[0])
         service.stop_media_stream.assert_not_awaited()
         m.s._ensure_fresh_stream.assert_not_awaited()
+
+
+def camera_proxy(test, initial=(0, 0)):
+    query, reader = service_context()
+    observer, relay = service_context()
+    reader.notify_get_state.side_effect = initial
+    queue = asyncio.Queue()
+
+    async def receive():
+        while True:
+            event = await queue.get()
+            if isinstance(event, Exception):
+                raise event
+            yield event
+
+    relay.receive_notification = receive
+    factory = test.enterContext(
+        patch("iphonedesk.device.link.RemoteNotificationProxyService", side_effect=[observer, query])
+    )
+    return NS(query=query, reader=reader, observer=observer, relay=relay, queue=queue, factory=factory)
+
+
+class CameraPowerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_snapshot_and_relays_are_separate_and_missing_state_disables_observation(self):
+        proxy = camera_proxy(self, (1, 0))
+        camera = CameraPower(object())
+        task = asyncio.create_task(camera.watch())
+        self.addAsyncCleanup(stop_task, task)
+        async with asyncio.timeout(2):
+            await camera.activated.wait()
+            proxy.query.__aexit__.assert_awaited_once()
+            proxy.reader.notify_register_dispatch.assert_not_called()
+            proxy.relay.notify_get_state.assert_not_called()
+            names = [call(name) for name in CAMERA_NOTIFICATIONS]
+            self.assertEqual(proxy.reader.notify_get_state.await_args_list, names)
+            self.assertEqual(proxy.relay.notify_register_dispatch.await_args_list, names)
+            self.assertEqual((camera.back, camera.front), (1, 0))
+            back, front = CAMERA_NOTIFICATIONS
+            for name, state in [(back, 0), (front, 1), (front, 0), (back, 1)]:
+                proxy.queue.put_nowait(NS(command="RelayNotification", name=name, state=state))
+                await (camera.activated if state else camera.cleared).wait()
+                self.assertTrue(camera.supported)
+                self.assertEqual(camera.active, bool(state))
+                self.assertNotEqual(camera.activated.is_set(), camera.cleared.is_set())
+            proxy.queue.put_nowait(NS(command="RelayNotification", name=back, state=None))
+            await task
+        self.assertFalse(camera.supported or camera.active)
+        self.assertTrue(camera.cleared.is_set())
+        proxy.observer.__aexit__.assert_awaited_once()
+
+    async def test_registered_before_snapshot_and_only_relays_change_state(self):
+        proxy = camera_proxy(self)
+        camera = CameraPower(object())
+        back, front = CAMERA_NOTIFICATIONS
+
+        async def snapshot(name):
+            self.assertEqual(proxy.relay.notify_register_dispatch.await_args_list, [call(back), call(front)])
+            if name == back:
+                proxy.queue.put_nowait(NS(command="Other", name=front, state=1))
+                proxy.queue.put_nowait(NS(command="RelayNotification", name=back, state=1))
+            return 0
+
+        proxy.reader.notify_get_state.side_effect = snapshot
+        task = asyncio.create_task(camera.watch())
+        self.addAsyncCleanup(stop_task, task)
+        await asyncio.wait_for(camera.activated.wait(), 1)
+        self.assertEqual((camera.back, camera.front), (1, 0))
+
+    async def test_unsupported_query_and_boolean_states_end_observation(self):
+        for initial in ([NotificationStateError(CAMERA_NOTIFICATIONS[0], 1)], (True, 0), (0, False)):
+            proxy = camera_proxy(self, initial)
+            camera = CameraPower(object())
+            await asyncio.wait_for(camera.watch(), 1)
+            self.assertFalse(camera.supported)
+            proxy.observer.__aexit__.assert_awaited_once()
+        for value in (True, False):
+            proxy = camera_proxy(self, (1, 0))
+            proxy.queue.put_nowait(NS(command="RelayNotification", name=CAMERA_NOTIFICATIONS[0], state=value))
+            camera = CameraPower(object())
+            await asyncio.wait_for(camera.watch(), 1)
+            self.assertFalse(camera.supported or camera.active)
+
+    async def test_transient_observer_drop_resubscribes_and_reads_new_snapshot(self):
+        proxy = camera_proxy(self, (0, 1, 1, 0))
+        proxy.factory.side_effect = [proxy.observer, proxy.query] * 2
+        camera = CameraPower(object())
+        self.enterContext(patch("iphonedesk.device.link.CAMERA_RETRY_DELAY", 0.01))
+        task = asyncio.create_task(camera.watch())
+        self.addAsyncCleanup(stop_task, task)
+        async with asyncio.timeout(2):
+            await camera.activated.wait()
+            proxy.queue.put_nowait(asyncio.IncompleteReadError(b"", 4))
+            await camera.disconnected.wait()
+            self.assertFalse(camera.supported or camera.active)
+            await camera.activated.wait()
+        self.assertFalse(camera.disconnected.is_set())
+        self.assertEqual((camera.back, camera.front), (1, 0))
+        self.assertEqual(proxy.relay.notify_register_dispatch.await_count, 4)
+
+
+class MediaWaitTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.e = e = setup_engine()
+        self.gen = e.generation
+        self.rsd = NS(service=NS(address=("::1", 0)))
+        self.addCleanup(e.saves.close)
+        self.modes, self.notices, self.states = [], [], []
+        e.wait_changed.connect(lambda gen, mode, detail: self.modes.append((gen, mode, detail)))
+        e.wait_notice.connect(lambda gen, message: self.notices.append((gen, message)))
+        e.status.connect(lambda gen, state, message: self.states.append(state))
+        self.awake = False
+
+        async def awake(*args):
+            self.awake = True
+            try:
+                await asyncio.Event().wait()
+            finally:
+                self.awake = False
+
+        e.awake = AsyncMock(side_effect=awake)
+
+    async def until(self, check):
+        async with asyncio.timeout(3):
+            while not check():
+                await asyncio.sleep(0.002)
+
+    def start(self, *peers):
+        self.mirror = self.enterContext(patch("iphonedesk.device.link.Mirror", side_effect=peers))
+        task = asyncio.create_task(self.e.stream(self.rsd, self.gen, "27"))
+        self.addAsyncCleanup(stop_task, task)
+        return task
+
+    @staticmethod
+    def frame(peer):
+        from selfcheck import SAMPLE
+
+        peer.q.put_nowait(b"\0\0\0\0\2" + SAMPLE)
+
+    async def live_camera(self):
+        self.proxy = camera_proxy(self)
+        self.first, self.second = video_peer(self.e.loop), video_peer(self.e.loop)
+        self.enterContext(patch("iphonedesk.engine.WAIT_POLL_SECONDS", 0.02))
+        self.enterContext(patch("iphonedesk.engine.CAMERA_CLEAR_DEBOUNCE", 0.12))
+        self.task = self.start(self.first, self.second)
+        self.frame(self.first)
+        await self.until(lambda: self.e.running)
+
+    def power(self, state, *, front=False):
+        name = CAMERA_NOTIFICATIONS[int(front)]
+        self.proxy.queue.put_nowait(NS(command="RelayNotification", name=name, state=state))
+
+    async def resumed(self, *, connections=2):
+        await self.until(lambda: self.second.start.await_count)
+        self.frame(self.second)
+        await self.until(lambda: self.e.running)
+        self.assertEqual(self.mirror.call_args_list, [call(self.rsd), call(self.rsd)])
+        self.assertEqual(self.proxy.factory.call_count, connections)
+        self.assertEqual(self.notices, [(self.gen, WAIT_RESUMED)])
+        self.assertEqual(self.modes[-1], (self.gen, "off", ""))
+
+    async def test_camera_holds_tunnel_without_polling_across_lens_switch(self):
+        await self.live_camera()
+        self.power(1)
+        await self.until(lambda: self.first.close.await_count)
+        self.assertEqual(self.e.wait_mode, "busy")
+        self.assertFalse(self.e.running)
+        await asyncio.sleep(0.08)
+        self.second.start.assert_not_awaited()
+        self.power(0)
+        await asyncio.sleep(0.03)
+        self.power(1, front=True)
+        await asyncio.sleep(0.15)
+        self.second.start.assert_not_awaited()
+        self.power(0, front=True)
+        await asyncio.sleep(0.05)
+        self.second.start.assert_not_awaited()
+        await self.resumed()
+
+    async def test_only_sustained_unlocked_front_camera_pauses(self):
+        self.enterContext(patch("iphonedesk.engine.FRONT_CAMERA_SETTLE", 0.08))
+        await self.live_camera()
+        self.first.cover.visible = True
+        self.power(1, front=True)
+        await asyncio.sleep(0.18)
+        self.first.close.assert_not_awaited()
+        self.first.cover.visible = False
+        self.power(0, front=True)
+        self.power(1, front=True)
+        await asyncio.sleep(0.02)
+        self.first.close.assert_not_awaited()
+        await self.until(lambda: self.first.close.await_count)
+        self.assertEqual(self.e.wait_mode, "busy")
+
+    async def test_lost_camera_state_falls_back_to_polling_instead_of_hanging(self):
+        await self.live_camera()
+        self.power(1)
+        await self.until(lambda: self.first.close.await_count)
+        self.power(None)
+        await self.resumed()
+
+    async def test_camera_activation_interrupts_9022_poll_until_explicit_retry(self):
+        self.proxy = camera_proxy(self)
+        self.first, self.second = video_peer(self.e.loop), video_peer(self.e.loop)
+        self.first.start.side_effect = CoreDeviceError(code=9022)
+        self.enterContext(patch("iphonedesk.engine.WAIT_POLL_SECONDS", 0.08))
+        self.start(self.first, self.second)
+        await self.until(lambda: self.first.close.await_count)
+        self.power(1)
+        await asyncio.sleep(0.15)
+        self.second.start.assert_not_awaited()
+        # Simulate a missed power-off relay. The click must read a fresh snapshot.
+        self.proxy.factory.side_effect = [self.proxy.query]
+        self.proxy.reader.notify_get_state.side_effect = (0, 0)
+        self.e.retry_wait(self.gen)
+        await self.resumed(connections=3)
+        self.assertEqual(self.proxy.reader.notify_get_state.await_count, 4)
+        self.assertEqual(self.modes[-2], (self.gen, "reconnecting", ""))
+
+    async def test_manual_pause_revokes_access_before_release_and_upgrades_to_camera_wait(self):
+        await self.live_camera()
+        e = self.e
+        release = asyncio.Event()
+        self.first.close.side_effect = release.wait
+        e.set_receiving(True)
+        self.assertIsNotNone(e.receiving(self.gen))
+        with patch.object(e.control, "disable", wraps=e.control.disable) as disable:
+            self.assertTrue(e.pause_for_media(self.gen))
+            disable.assert_called_once()
+        self.assertFalse(e.pause_for_media(self.gen))
+        self.assertFalse(e.inputs.active() or e.can_control(self.gen) or e.frames or e.receive_token)
+        e._publish_frame(self.gen, "27", Mock(), video_frame(), 0, clock_ms())
+        self.assertFalse(e.running or e.frames)
+        await self.until(lambda: self.first.close.await_count)
+        self.assertFalse(self.modes)
+        release.set()
+        await self.until(lambda: self.modes)
+        self.assertEqual(self.modes, [(self.gen, "manual", "")])
+        self.power(1)
+        await self.until(lambda: e.wait_mode == "busy")
+        self.power(0)
+        await self.resumed()
+
+    async def test_manual_pause_ignores_face_id_then_resumes_after_sustained_front_camera(self):
+        self.enterContext(patch("iphonedesk.engine.FRONT_CAMERA_SETTLE", 0.08))
+        await self.live_camera()
+        self.assertTrue(self.e.pause_for_media(self.gen))
+        await self.until(lambda: self.modes)
+        self.power(1, front=True)
+        await asyncio.sleep(0.02)
+        self.power(0, front=True)
+        await asyncio.sleep(0.12)
+        self.assertEqual(self.modes, [(self.gen, "manual", "")])
+        self.second.start.assert_not_awaited()
+        self.power(1, front=True)
+        await self.until(lambda: self.e.wait_mode == "busy")
+        self.power(0, front=True)
+        await self.resumed()
+        self.assertEqual(self.modes[-2], (self.gen, "reconnecting", ""))
+
+    async def test_camera_unconfirmed_stop_never_announces_busy(self):
+        await self.live_camera()
+        self.first.close.return_value = False
+        self.power(1)
+        await asyncio.wait_for(self.task, 2)
+        self.assertEqual(self.e.reason, STOP_UNCONFIRMED)
+        self.assertFalse(self.modes or self.e.wait_path)
+        self.second.start.assert_not_awaited()
+
+    async def test_manual_pause_never_polls_and_click_reuses_tunnel(self):
+        await self.live_camera()
+        self.assertTrue(self.e.pause_for_media(self.gen))
+        await self.until(lambda: self.modes)
+        await asyncio.sleep(0.1)
+        self.second.start.assert_not_awaited()
+        self.e.retry_wait(self.gen)
+        await self.resumed()
+
+    async def test_manual_unconfirmed_stop_never_enters_wait(self):
+        await self.live_camera()
+        self.first.close.return_value = False
+        self.assertTrue(self.e.pause_for_media(self.gen))
+        await asyncio.wait_for(self.task, 2)
+        self.assertEqual(self.e.reason, STOP_UNCONFIRMED)
+        self.assertFalse(self.modes or self.e.wait_path)
+        self.second.start.assert_not_awaited()
+
+    async def test_manual_tunnel_loss_stays_offline_without_retry(self):
+        e = self.e
+        proxy = camera_proxy(self)
+        peer = video_peer(e.loop)
+        self.enterContext(patch("iphonedesk.device.link.Mirror", return_value=peer))
+        e.session = lambda gen: e.stream(self.rsd, gen, "27")
+        with patch.object(recovery, "next_attempt") as retry:
+            task = asyncio.create_task(e._run_session(self.gen))
+            self.addAsyncCleanup(stop_task, task)
+            self.frame(peer)
+            await self.until(lambda: e.running)
+            self.assertTrue(e.pause_for_media(self.gen))
+            await self.until(lambda: self.modes)
+            proxy.queue.put_nowait(ConnectionResetError())
+            await asyncio.wait_for(task, 2)
+            retry.assert_not_called()
+        self.assertTrue(e._manual_wait)
+        self.assertFalse(e.enabled or e.wait_path or e.reason or e.retry)
+        self.assertEqual(self.modes[-1], (self.gen, "manual", ""))
+
+    async def test_tunnel_exception_during_manual_wait_never_uses_live_path(self):
+        e = self.e
+        camera_proxy(self)
+        peer = video_peer(e.loop)
+        self.enterContext(patch("iphonedesk.device.link.Mirror", return_value=peer))
+        e.session = lambda gen: e.stream(self.rsd, gen, "27")
+        e.wait_manual = AsyncMock(side_effect=LinkLost())
+        with patch.object(recovery, "next_attempt") as retry:
+            task = asyncio.create_task(e._run_session(self.gen))
+            self.addAsyncCleanup(stop_task, task)
+            self.frame(peer)
+            await self.until(lambda: e.running)
+            self.assertTrue(e.pause_for_media(self.gen))
+            await asyncio.wait_for(task, 2)
+            retry.assert_not_called()
+        self.assertTrue(e._manual_wait)
+        self.assertFalse(e.enabled or e.wait_path or e.retry or e.reason)
+        self.assertEqual(self.modes[-1], (self.gen, "manual", ""))
+
+    async def test_minimize_manual_wait_cancels_observer(self):
+        await self.live_camera()
+        self.assertTrue(self.e.pause_for_media(self.gen))
+        await self.until(lambda: self.modes)
+        self.e.set_minimized(True)
+        await asyncio.wait_for(self.task, 2)
+        self.proxy.observer.__aexit__.assert_awaited_once()
+        self.second.start.assert_not_awaited()
+
+    async def test_stop_during_camera_wait_cancels_observer(self):
+        await self.live_camera()
+        self.power(1)
+        await self.until(lambda: self.first.close.await_count)
+        self.e.change(False)
+        await asyncio.wait_for(self.task, 2)
+        self.proxy.observer.__aexit__.assert_awaited_once()
+        self.second.start.assert_not_awaited()
+
+    async def test_initial_busy_retries_hd_and_announces_only_the_first_decoded_frame(self):
+        e = self.e
+        first, second, last = (video_peer(e.loop) for _ in range(3))
+        first.start.side_effect = second.start.side_effect = CoreDeviceError(code=9022)
+        self.assertEqual(WAIT_POLL_SECONDS, 5)
+        self.enterContext(patch("iphonedesk.engine.WAIT_POLL_SECONDS", 0.01))
+        e.retry = 4
+        self.start(first, second, last)
+        await self.until(lambda: e.media is not None)
+        self.assertEqual(e.retry, 0)
+        self.assertFalse(e.running or e.live_path or self.notices)
+        self.assertNotIn("live", self.states)
+        self.assertEqual(e.wait_mode, "busy")
+        self.assertIsNone(e._wait_event)
+        self.assertEqual(e._diagnostics.counts["wifi", "fail"], 1)
+        self.assertEqual(e._diagnostics.counts["wifi", "ok"], 0)
+        self.assertIn("media_busy", e.connection_report())
+        first.close.assert_awaited_once()
+        second.close.assert_awaited_once()
+        self.frame(last)
+        await self.until(lambda: e.running)
+        self.frame(last)
+        await self.until(lambda: e.received == 2)
+        modes = ["busy", "off"]
+        self.assertEqual(self.modes, [(self.gen, mode, "") for mode in modes])
+        self.assertEqual(self.states, ["loading", "live"])
+        self.assertEqual(self.notices, [(self.gen, WAIT_RESUMED)])
+        self.assertEqual(e.wait_mode, "off")
+        self.assertIsNone(e.wait_path)
+        self.assertEqual(e.live_path, ("wifi", TARGET, False))
+
+    async def test_busy_midstream_drains_recording_and_services_before_same_tunnel_resume(self):
+        e = self.e
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        first, last = video_peer(e.loop), video_peer(e.loop)
+        self.frame(first)
+        first.s._ensure_fresh_stream = AsyncMock(side_effect=CoreDeviceError(code=9022))
+        self.enterContext(patch.object(recovery.VideoRecovery, "check_owner", new_callable=AsyncMock))
+        self.start(first, last)
+        await self.until(lambda: e.running and self.awake)
+        control, inputs, receiver, media = e.control, e.inputs, e.receiver, e.media
+        control.permission = control.gate = object()
+        e.receive_token = object()
+        media.request("record", True, folder, Options(), first.cover.revision)
+        self.assertIsNotNone(media.capture)
+        media.playback = asyncio.create_task(asyncio.Event().wait())
+        media.sound = "on"
+        closed = []
+        first.close.side_effect = lambda: closed.append((e.wait_mode, self.awake)) or True
+        first.s._device_silent = True
+        first.q.put_nowait(b"")
+        await self.until(lambda: closed and not e.saves.pending("record"))
+        self.assertEqual(closed, [("busy", False)])
+        self.assertEqual(self.modes, [(self.gen, "busy", "")])
+        self.assertEqual(len(list(folder.glob("*.mp4"))), 1)
+        self.assertTrue(media.closed and media.playback.cancelled())
+        self.assertFalse(media.capture or control.permission or inputs.active() or e.receive_token)
+        self.assertFalse(e.running or e.media or e.receiver or e.control or e.inputs or e.frames)
+        self.assertIsNone(first.cover.on_change)
+        self.frame(last)
+        e.retry_wait(self.gen)
+        await self.until(lambda: e.running)
+        self.assertIsNot(e.receiver, receiver)
+        self.assertIsNot(e.inputs, inputs)
+        self.assertFalse(e.control.permission or e.media.capture or e.receive_token)
+        self.assertEqual(self.states, ["loading", "live", "live"])
+        self.assertEqual(self.notices, [(self.gen, WAIT_RESUMED)])
+        self.assertEqual([call.args for call in self.mirror.call_args_list], [(self.rsd,), (self.rsd,)])
+
+    async def test_unconfirmed_stop_aborts_wait(self):
+        e = self.e
+        peer = video_peer(e.loop)
+        peer.close.return_value = False
+
+        async def busy(mirror, gen, version):
+            e._publish_frame(gen, version, Mock(), video_frame(), mirror.cover.revision, clock_ms())
+            raise recovery.MediaBusy()
+
+        e.pump = busy
+        await asyncio.wait_for(self.start(peer), 2)
+        self.assertEqual(e.reason, STOP_UNCONFIRMED)
+        self.assertFalse(e.running or e.wait_path or self.notices)
+        self.assertEqual(e.wait_mode, "off")
+        self.mirror.assert_called_once()
+
+    async def test_real_rejected_start_opens_no_capture_power_clipboard_commands_or_hid(self):
+        e = self.e
+        del e.awake
+        forbidden = [
+            "iphonedesk.media.session.ScreenCaptureService",
+            "pymobiledevice3.services.power_assertion.PowerAssertionService",
+            "iphonedesk.device.clipboard.PasteboardService",
+            "iphonedesk.device.link.PasteboardService",
+            "pymobiledevice3.remote.core_device.screen_stream.UniversalHIDServiceService",
+            "pymobiledevice3.remote.core_device.screen_stream.IndigoHIDService",
+            "iphonedesk.commands.control.Commands",
+        ]
+        services = [self.enterContext(patch(name)) for name in forbidden]
+        ctx, service = service_context()
+        service.get_media_stream_server_status.return_value = {"sessions": []}
+        ctx.start_video_stream.side_effect = CoreDeviceError(code=9022)
+        self.enterContext(patch("iphonedesk.device.link.DisplayService", return_value=ctx))
+        self.enterContext(patch.object(DeskStream, "_resolve_display", new_callable=AsyncMock))
+        udp = Mock(port=1234)
+        self.enterContext(patch("iphonedesk.device.link.open_media_receiver", return_value=(udp, "::1")))
+        self.enterContext(patch("iphonedesk.engine.WAIT_POLL_SECONDS", 0.01))
+        task = asyncio.create_task(e.stream(self.rsd, self.gen, "27"))
+        try:
+            await self.until(lambda: ctx.start_video_stream.await_count >= 2 and e.wait_mode == "busy")
+            e.set_minimized(True)
+            await asyncio.wait_for(task, 1)
+        finally:
+            await stop_task(task)
+        for service_type in services:
+            service_type.assert_not_called()
+        self.assertEqual(udp.close.call_count, ctx.start_video_stream.await_count)
+        self.assertEqual(ctx.close.await_count, udp.close.call_count)
+        self.assertFalse(e.wait_path or e.running)
+
+    async def test_clicks_wake_only_one_poll_and_never_overlap_starts(self):
+        e = self.e
+        first, second = video_peer(e.loop), video_peer(e.loop)
+        first.start.side_effect = CoreDeviceError(code=9022)
+        release = asyncio.Event()
+
+        async def busy():
+            await release.wait()
+            raise CoreDeviceError(code=9022)
+
+        second.start.side_effect = busy
+        task = self.start(first, second)
+        await self.until(lambda: e.wait_mode == "busy")
+        e.retry_wait(self.gen - 1)
+        await asyncio.sleep(0.01)
+        self.mirror.assert_called_once()
+
+        def click():
+            for _ in range(50):
+                e.retry_wait(self.gen)
+
+        await asyncio.to_thread(click)
+        await self.until(lambda: second.start.await_count)
+        for _ in range(10):
+            e.retry_wait(self.gen)
+        release.set()
+        await self.until(lambda: e.wait_mode == "busy")
+        await asyncio.sleep(0.02)
+        self.assertEqual(self.mirror.call_count, 2)
+        second.start.assert_awaited_once()
+        e.change(False)
+        await asyncio.wait_for(task, 1)
+        self.assertIsNone(e.wait_path)
+
+    async def test_cancelling_inflight_retry_drains_peer_and_forgets_wait_path(self):
+        e = self.e
+        first, second = video_peer(e.loop), video_peer(e.loop)
+        first.start.side_effect = CoreDeviceError(code=9022)
+        second.start.side_effect = asyncio.Event().wait
+        task = self.start(first, second)
+        await self.until(lambda: e.wait_mode == "busy")
+        e.retry_wait(self.gen)
+        await self.until(lambda: second.start.await_count)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 1)
+        second.close.assert_awaited_once()
+        self.assertEqual(e.wait_mode, "off")
+        self.assertFalse(e.wait_path or e.running or self.notices)
+        self.assertFalse(recovery.next_attempt(e, LinkLost()))
+
+    async def test_deadline_drains_a_retry_that_never_delivers_a_frame(self):
+        e = self.e
+        first, second = video_peer(e.loop), video_peer(e.loop)
+        first.start.side_effect = CoreDeviceError(code=9022)
+        self.enterContext(patch("iphonedesk.engine.WAIT_AUTO_LIMIT", 0.15))
+        self.enterContext(patch("iphonedesk.engine.WAIT_POLL_SECONDS", 0.001))
+        await asyncio.wait_for(self.start(first, second), 2)
+        second.start.assert_awaited_once()
+        second.close.assert_awaited_once()
+        self.assertEqual(self.modes[-1], (self.gen, "manual", ""))
+        self.assertFalse(e.reason or self.awake or e.running or e.wait_path or self.notices)
+        self.assertNotIn("live", self.states)
+
+    async def test_manual_timeout_releases_tunnel_and_does_not_flash_picker(self):
+        self.assertEqual(WAIT_AUTO_LIMIT, 1800)
+        e = self.e
+        peer = video_peer(e.loop)
+        peer.start.side_effect = CoreDeviceError(code=9022)
+        self.enterContext(patch("iphonedesk.engine.WAIT_AUTO_LIMIT", 0.05))
+        self.enterContext(patch("iphonedesk.device.link.Mirror", return_value=peer))
+        tunnel_closed = asyncio.Event()
+
+        async def connect(request):
+            try:
+                await e.stream(self.rsd, request.generation, "27")
+            finally:
+                tunnel_closed.set()
+
+        self.enterContext(patch.object(connection.ConnectionAttempt, "run", connect))
+        worker = asyncio.create_task(e.main())
+        try:
+            await self.until(lambda: tunnel_closed.is_set() and not e.enabled)
+            self.assertEqual(self.modes, [(self.gen, "busy", ""), (self.gen, "manual", "")])
+            self.assertEqual(self.states, ["loading"])
+            self.assertFalse(e.reason or e.running or e.wait_path or self.notices)
+            self.assertEqual(e.wait_mode, "off")
+            peer.close.assert_awaited_once()
+        finally:
+            e.closing = True
+            e.change(False)
+            await asyncio.wait_for(worker, 1)
+
+    async def test_wait_tunnel_reconnects_only_the_original_selection_before_or_after_live(self):
+        e = self.e
+        e.auto_reconnect = False
+        self.enterContext(patch("iphonedesk.recovery.RETRY_DELAYS", (0,)))
+        self.enterContext(patch("iphonedesk.engine.WAIT_POLL_SECONDS", 0.001))
+        attempts = []
+
+        async def connect(request):
+            attempts.append((request.transport, request.target, request.engine.view_only))
+            await e.stream(object(), request.generation, "27")
+
+        self.enterContext(patch.object(connection.ConnectionAttempt, "run", connect))
+        for route in ("usb", "wifi"):
+            for view_only in (True, False):
+                for live in (True, False):
+                    path = route, TARGET, view_only
+                    with self.subTest(path=path, live=live):
+                        e.change(True, route, TARGET, view_only=view_only)
+                        gen = e.generation
+                        first, dropped, recovered = (video_peer(e.loop) for _ in range(3))
+                        if not live:
+                            first.start.side_effect = CoreDeviceError(code=9022)
+                        dropped.start.side_effect = ConnectionResetError()
+                        dropped.owned = False
+
+                        async def pump(peer, generation, version, first=first):
+                            e._publish_frame(generation, version, Mock(), video_frame(), 0, clock_ms())
+                            if peer is first:
+                                raise recovery.MediaBusy()
+
+                        e.pump = pump
+                        with patch("iphonedesk.device.link.Mirror", side_effect=[first, dropped, recovered]):
+                            await asyncio.wait_for(e._run_session(gen), 2)
+                            self.assertTrue(e.current(gen + 1))
+                            self.assertEqual(e.wait_path, path)
+                            self.assertEqual(e.live_path, path if live else None)
+                            self.assertEqual(e.retry, 1)
+                            self.assertFalse(recovery.next_attempt(e, LinkLost()))
+                            await asyncio.wait_for(e._run_session(gen + 1), 2)
+                        self.assertEqual(attempts[-2:], [path, path])
+                        self.assertEqual(recovered.view_only, view_only)
+                        self.assertEqual(self.notices[-1], (gen + 1, WAIT_RESUMED))
+                        self.assertEqual(e.live_path, path)
+                        self.assertIsNone(e.wait_path)
+                        self.assertFalse(e.enabled or e.reason)
+
+    async def test_wait_rejects_changed_selection_competing_owner_and_cancellation(self):
+        e = self.e
+        e.live_path = ("wifi", TARGET, False)
+        for path in (("usb", TARGET, False), ("wifi", OTHER, False), ("wifi", TARGET, True)):
+            e.wait_path = path
+            self.assertFalse(recovery.next_attempt(e, LinkLost()))
+        e.wait_path = e.live_path
+        for exc in (NotReady(), asyncio.CancelledError(), ValueError()):
+            self.assertFalse(recovery.next_attempt(e, exc))
+        for flag in ("closing", "minimized"):
+            with patch.object(e, flag, True):
+                self.assertFalse(recovery.next_attempt(e, LinkLost()))
+        e.retry = 1
+        with patch.object(connection.ConnectionAttempt, "run") as run:
+            task = asyncio.create_task(e._run_session(self.gen))
+            await self.until(lambda: e.wait_mode == "reconnecting")
+            e.change(True, "usb", OTHER)
+            await asyncio.wait_for(task, 1)
+            run.assert_not_called()
+        self.assertFalse(e.wait_path or e.retry)
+        self.assertEqual(e.wait_mode, "off")
+        self.assertFalse(recovery.next_attempt(e, LinkLost()))
+
+    async def test_tunnel_backoff_cannot_extend_wait_deadline(self):
+        e = self.e
+        e.wait_path = ("wifi", TARGET, False)
+        e._wait_deadline = e.loop.time() + 0.05
+        e.retry = 1
+        with patch.object(connection.ConnectionAttempt, "run") as run:
+            await asyncio.wait_for(e._run_session(self.gen), 1)
+            run.assert_not_called()
+        self.assertEqual(self.modes[-1], (self.gen, "manual", ""))
+        self.assertFalse(e.enabled or e.reason or e.wait_path)
+
+
+class DeskStreamTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failed_or_cancelled_negotiations_close_every_opened_handle(self):
+        stream = DeskStream(NS(service=NS(address=("::1", 0))), app_screen())
+        for stage in ("connect", "receiver", "busy", "cancel", "invalid"):
+            with self.subTest(stage=stage):
+                service = AsyncMock()
+                transport = Mock(port=4567)
+                receiver = Mock(return_value=(transport, "::1"))
+                error = ConnectionError
+                if stage == "connect":
+                    service.connect.side_effect = error
+                elif stage == "receiver":
+                    receiver.side_effect = error
+                elif stage == "busy":
+                    error = CoreDeviceError
+                    service.start_video_stream.side_effect = error(code=9022)
+                elif stage == "cancel":
+                    error = asyncio.CancelledError
+                    service.start_video_stream.side_effect = error
+                else:
+                    error = KeyError
+                    service.start_video_stream.return_value = {}
+                with (
+                    patch("iphonedesk.device.link.DisplayService", return_value=service),
+                    patch("iphonedesk.device.link.open_media_receiver", receiver),
+                    self.assertRaises(error),
+                ):
+                    await stream._ensure_fresh_stream()
+                service.close.assert_awaited_once()
+                self.assertEqual(transport.close.call_count, int(stage not in ("connect", "receiver")))
+                self.assertIsNone(stream._active_sock)
+                self.assertIsNone(stream._active_service)
+
+    async def test_success_hands_udp_and_rtcp_to_active_stream_until_close(self):
+        stream = DeskStream(NS(service=NS(address=("::1", 0))), app_screen())
+        service = AsyncMock()
+        transport = Mock(port=4567, recv=lambda size: asyncio.Event().wait())
+        service.start_video_stream.return_value = {
+            "connection": {
+                "options": {"avcMediaStreamOptionClientSessionID": {"uuid": str(stream._shared_session_id)}},
+                "streamConfig": {"SourcePort": 9999, "RemoteSSRC": 11, "LocalSSRC": 22},
+            }
+        }
+        with (
+            patch("iphonedesk.device.link.DisplayService", return_value=service),
+            patch("iphonedesk.device.link.open_media_receiver", return_value=(transport, "::1")),
+        ):
+            try:
+                await stream._ensure_fresh_stream()
+                await stream._ensure_fresh_stream()
+                service.start_video_stream.assert_awaited_once()
+                self.assertEqual(stream._active_session_id, stream._shared_session_id)
+                self.assertEqual(stream._rtcp_dest, ("::1", 9999))
+                self.assertEqual((stream._local_ssrc, stream._remote_ssrc), (11, 22))
+                await asyncio.sleep(0)
+                self.assertFalse(stream._active_recv_task.done())
+                self.assertIsNotNone(stream._active_rtcp_task)
+                transport.close.assert_not_called()
+                service.close.assert_not_awaited()
+            finally:
+                await stream._stop_active_stream()
+        transport.close.assert_called_once()
+        service.close.assert_awaited_once()
 
 
 class ManualWakeTests(unittest.IsolatedAsyncioTestCase):
@@ -520,21 +1236,22 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await stop_task(task)
 
-    async def test_media_busy_waits_for_hd_and_does_not_attach_a_new_phone(self):
+    async def test_media_busy_immediately_returns_control_to_the_engine(self):
         m = self.m
-        busy = RuntimeError("busy")
-        m.s._ensure_fresh_stream.side_effect = [busy, None]
+        busy = CoreDeviceError(code=9022)
+        m.s._ensure_fresh_stream.side_effect = busy
         self.restore.check_owner = AsyncMock()
-        self.restore.wait_for_media = AsyncMock()
         self.e.pause_video(self.gen)
-        with patch.object(recovery, "is_media_in_use_error", side_effect=lambda error: error is busy):
+        with self.assertRaises(recovery.MediaBusy) as caught:
             await self.restore.restart()
-        self.assertEqual(self.restore.check_owner.await_count, 2)
-        self.restore.wait_for_media.assert_awaited_once()
+        self.assertIs(caught.exception.__cause__, busy)
+        self.assertEqual(caught.exception.code, Code.MEDIA_BUSY)
+        self.restore.check_owner.assert_awaited_once()
+        m.s._ensure_fresh_stream.assert_awaited_once_with(force=True)
         self.assertTrue(m.need_refresh)
         self.assertTrue(self.e.paused)
         self.assertFalse(self.e.can_control(self.gen))
-        m.s._stream_ready.wait.assert_awaited_once()
+        m.s._stream_ready.wait.assert_not_awaited()
         self.assertEqual(self.e.generation, self.gen)
 
     async def test_third_timeout_reports_a_lost_connection(self):
@@ -595,37 +1312,18 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await stop_task(task)
 
-    async def test_temporary_picture_never_authorizes_input_recording_or_remote_access(self):
+    async def test_pause_revokes_media_without_background_capture(self):
         e = self.e
-        e.pause_video(self.gen)
-        with patch.object(recovery, "native_png", return_value=png()) as screenshot:
-            await self.restore.still()
-            screenshot.assert_not_awaited()
-            e.allow_stills = True
-            await self.restore.still()
-            self.assertEqual(e.preview[2][1:3], (812, 1756))
-            self.assertFalse(e.frames or e.media.latest or e.control.latest or e.control.enabled)
-            self.assertFalse(e.can_control(self.gen))
-            self.assertEqual(e.received, 0)
-            self.m.cover.update({"lockScreenVisible": True})
-            await self.restore.still()
-            screenshot.assert_awaited_once()
-
-    async def test_late_still_after_change_is_discarded_before_decode(self):
-        self.e.pause_video(self.gen)
-        self.e.allow_stills = True
-
-        async def switched(*args):
-            self.e.change(True, "usb", OTHER)
-            return png()
-
-        with (
-            patch.object(recovery, "native_png", side_effect=switched),
-            patch.object(recovery, "decode_still") as decode,
-        ):
-            await self.restore.still()
-        decode.assert_not_called()
-        self.assertIsNone(self.e.preview)
+        with patch("iphonedesk.media.session.ScreenCaptureService") as capture:
+            e.pause_video(self.gen)
+            self.restore.check_owner = AsyncMock()
+            self.m.s._ensure_fresh_stream.side_effect = CoreDeviceError(code=9022)
+            with self.assertRaises(recovery.MediaBusy):
+                await self.restore.restart()
+            capture.assert_not_called()
+        self.assertFalse(e.frames or e.media.latest or e.control.latest or e.control.enabled)
+        self.assertFalse(e.can_control(self.gen))
+        self.assertEqual(e.received, 0)
 
     async def test_hardware_button_pairs_are_bounded_and_guarded_in_view_only(self):
         sent = AsyncMock()

@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtWidgets import QLabel, QPlainTextEdit
 
+from iphonedesk.commands.chat import top_edge_pull
 from iphonedesk.ui.widgets import DeskDialog
 
 
@@ -76,9 +77,20 @@ class InputReview(DeskDialog):
             accept = "한 번 누르기"
             tip = "리턴 키를 누르면 메시지가 전송되거나 양식이 제출될 수 있습니다. 입력한 내용을 확인하세요."
         elif op in ("tap", "swipe"):
-            title = "입력 후 이 위치를 탭할까요?" if op == "tap" else "입력 후 화면을 쓸어 넘길까요?"
+            if op == "swipe" and top_edge_pull(op, args, view):
+                if panel.client.access._typed:
+                    title = "입력 후 화면 상단에서 아래로 쓸어 내릴까요?"
+                    tip = (
+                        "노란 원에서 동작을 시작합니다. 메시지가 전송되거나 알림·제어 센터가 열릴 수 있으니 "
+                        "위치와 내용을 확인하세요."
+                    )
+                else:
+                    title = "화면 상단에서 아래로 쓸어 내릴까요?"
+                    tip = "노란 원에서 동작을 시작합니다. 알림 센터나 제어 센터가 열릴 수 있으니 위치를 확인하세요."
+            else:
+                title = "입력 후 이 위치를 탭할까요?" if op == "tap" else "입력 후 화면을 쓸어 넘길까요?"
+                tip = "노란 원에서 동작을 시작합니다. 메시지가 전송될 수 있으니 위치와 내용을 확인하세요."
             accept = "한 번 허용"
-            tip = "노란 원에서 동작을 시작합니다. 메시지가 전송될 수 있으니 위치와 내용을 확인하세요."
             extra = _gesture(panel.win.view, view, args)
             if extra is None:
                 return None

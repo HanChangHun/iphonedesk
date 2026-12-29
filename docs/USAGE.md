@@ -4,7 +4,7 @@
 
 For installation and your first connection, see [Get started](../README.md#get-started).
 
-Choose **⋯ → Settings** or press `Ctrl+,` (comma). You can leave the settings window open while you use your iPhone. To change the menu language, choose **Language / 언어** on the **General** tab. The **Input** tab appears only when you can control the iPhone.
+Choose **⋯ → Settings** or press `Ctrl+,` (comma). You can leave the settings window open while you use your iPhone. To change the menu language, choose **Language / 언어** on the **General** tab. Choose **Release notes** on the **General** tab to view changes by release and choose whether the window appears automatically after updates. The **Input** tab appears only when you can control the iPhone.
 
 In **Settings → Bottom bar**, choose up to five buttons from left to right. Use the arrows to reorder them or choose **Hidden** to leave a button out. Choosing a button already on the bar swaps the two positions. Changes apply immediately and persist after you restart the app. Select **Restore default layout** to start over.
 
@@ -25,6 +25,7 @@ In **Settings → Bottom bar**, choose up to five buttons from left to right. Us
 | Rotate, full screen | `Ctrl + R`, `F11` |
 | Shrink or enlarge the window | `F7`, `F8` |
 | Screenshot, recording, volume, lock, stop sharing | Right sidebar |
+| Pause sharing to use the iPhone's camera or mic | `Ctrl + Shift + C` |
 
 Open **⋯ → Input and control** to compose or paste text and use the iPhone buttons. To see all shortcuts, press `F1` or choose **Help and shortcuts** on the **General** tab in Settings.
 
@@ -35,6 +36,20 @@ To use the iPhone’s hardware keyboard layout, turn off **⋯ → Settings → 
 **Minimizing or closing the window ends sharing.** So does locking Windows. To bring back a closed window, click the icon in the system tray.
 
 To watch without controlling the phone, check **View only** before you connect.
+
+## Camera and microphone
+
+On iOS 27.2 or later, opening the camera on the iPhone pauses sharing and shows **Camera or mic in use**. Sharing comes back by itself when you close the camera. If you connect while the camera or mic is in use, iPhoneDesk waits until it's free.
+
+For apps that use only the microphone, such as Voice Memos, or to pause ahead of time, do it yourself.
+
+1. Choose **⋯ → Use camera or mic** or press `Ctrl + Shift + C`.
+2. When **Screen sharing paused** appears, use the camera or mic on the iPhone.
+3. If you used the camera, sharing comes back by itself after you close it. If it doesn't, or you used only the mic, click **Reconnect**.
+
+Pausing also ends AI and local tool access. The connection type and **View only** stay the same. Sharing won't come back by itself after 30 minutes, or once you minimize or close the window or lock Windows. Click **Reconnect** after that.
+
+You can add a **Use camera or mic** button under **Settings → Bottom bar**.
 
 ## Lock Screen
 
@@ -75,9 +90,9 @@ First install Codex CLI or Claude Code on your PC and sign in with `codex login`
 2. Connect your iPhone, click **iPhone access off** below the message box and choose **Allow screen only** or **Allow screen and control**.
 3. Send a task, such as "Use Calculator to add 2 and 3."
 
-The AI may tap things without asking first, and text on the iPhone screen can trick it into doing something you didn't ask for. Choose **Allow screen only** when that's enough. **Fast** may cost extra.
+The AI may tap things without asking first, and text shown on the iPhone screen — including incoming messages, notification banners and pop-ups — can trick it into doing something you didn't ask for. Turn on **Focus** mode on your iPhone before giving AI control so incoming notification banners stay hidden. Choose **Allow screen only** when that's enough. **Fast** may cost extra.
 
-iPhoneDesk asks before AI chat enters text or presses Return. Scroll to the end of long text to enable approval. After typing, each tap or swipe in that task also needs approval. Check the destination and content. The task stops if you decline, the screen changes or the request expires (up to 35 seconds).
+iPhoneDesk asks before AI chat enters text or presses Return. Scroll to the end of long text to enable approval. After typing, each tap or swipe in that task also needs approval. So does any downward swipe from the top edge, which can open Notification Center or Control Center. Check the destination and content. The task stops if you decline, the screen changes or the request expires (up to 35 seconds).
 
 iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without reading or controlling the screen. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
 
@@ -130,7 +145,7 @@ To unpair it, open **Settings → Privacy & Security → Safety Check → Manage
 | Clicks do nothing. | If the title bar says **View only**, clear the checkbox and reconnect. Otherwise press `F5`. Some apps don't accept input from the PC. |
 | Text doesn't go in. | Close Notification Center. If that doesn't help, copy some plain text on the iPhone and try again. |
 | The screen is black or shows the Lock Screen. | Press `Ctrl + Shift + H` to wake a sleeping display. On the [Lock Screen](#lock-screen), press `Ctrl + H` to swipe up and authenticate on the iPhone if prompted. |
-| The camera or microphone won't work. | Stop screen sharing first. |
+| The camera or microphone won't work. | Press `Ctrl + Shift + C` to [pause sharing](#camera-and-microphone). |
 | An AI tool is missing from the list. | Choose **Rescan installed AI tools** in the menu at the top of the chat. |
 
 If you're still stuck, open **⋯ → Settings → Connection settings → Connection report** before you quit the app and look up the [diagnostic codes](CONNECTION_STATS.md#diagnostic-codes). Paste only the parts you need into an [issue](https://github.com/HanChangHun/iphonedesk/issues/new/choose).

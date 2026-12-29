@@ -92,10 +92,12 @@
 !/app/iphonedesk/ui/media.py
 !/app/iphonedesk/ui/picker.py
 !/app/iphonedesk/ui/preferences.py
+!/app/iphonedesk/ui/releases.py
 !/app/iphonedesk/ui/screen.py
 !/app/iphonedesk/ui/startup.py
 !/app/iphonedesk/ui/style.py
 !/app/iphonedesk/ui/taskbar.py
+!/app/iphonedesk/ui/wait.py
 !/app/iphonedesk/ui/widgets.py
 !/app/iphonedesk/ui/window.py
 
@@ -133,9 +135,11 @@
 !/tests/test_setup.py
 !/tests/test_preferences.py
 !/tests/test_recovery.py
+!/tests/test_releases.py
 !/tests/test_stability.py
 !/tests/test_taskbar.py
 !/tests/test_updates.py
+!/tests/test_wait_ui.py
 !/tests/test_wifi_address.py
 !/tests/test_wifi_trust.py
 !/tests/test_wireless.py
