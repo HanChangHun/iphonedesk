@@ -4,7 +4,7 @@ import asyncio
 import unittest
 from functools import partial
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 from PySide6.QtCore import QMimeData
@@ -131,6 +131,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         m.last_input = asyncio.get_running_loop().time() - 14
         m.need_refresh = False
         m.cover = app_screen()
+        m.cover.slept = False
         health = AsyncMock(return_value={"connectedServices": [{"_ServiceID": 257}]})
         m.s = SimpleNamespace(
             _rsd=None,
@@ -157,6 +158,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         m.last_input = asyncio.get_running_loop().time() - 15
         m.need_refresh = False
         m.cover = app_screen()
+        m.cover.slept = False
         active = True
         m.session_valid = lambda: active
 
@@ -188,6 +190,51 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
                 await panel.check(rsd, action)
         panel.update({"lockScreenVisible": False})
         await panel.check(rsd, "typing")
+
+    def test_unlock_refreshes_input_but_notification_center_dismissal_does_not(self):
+        for slept, from_app in ((False, True), (True, True), (False, False)):
+            with self.subTest(slept=slept, from_app=from_app):
+                cover = CoverState()
+                cover.update({"lockScreenVisible": True})
+                cover.slept, cover.from_app = slept, from_app
+                cover.on_unlock = Mock()
+                cover.update({"lockScreenVisible": False})
+                cover.update({"lockScreenVisible": False})
+                self.assertEqual(cover.slept, slept or not from_app)
+                self.assertEqual(cover.on_unlock.call_count, int(slept or not from_app))
+
+    async def test_pump_retries_unknown_cover_after_wake(self):
+        for first in (True, TimeoutError()):
+            with self.subTest(first=first):
+                engine = Engine()
+                engine.enabled = True
+                engine.media = Mock()
+                engine.loop = asyncio.get_running_loop()
+                m = object.__new__(Mirror)
+                m.cover = app_screen()
+                m.cover.display({"backlightState": "off"})
+                m.cover.display({"backlightState": "activeOn"})
+                m.cover.on_unlock = partial(setattr, engine, "enabled", False)
+                password = AsyncMock(side_effect=[first, False])
+                m.s = SimpleNamespace(_rsd=SimpleNamespace(get_value=password))
+                ctx, info = service_context()
+
+                async def snapshot():
+                    yield {"lockScreenVisible": False}
+
+                info.standby_state_updates = snapshot
+                m.q = SimpleNamespace(get=AsyncMock(side_effect=TimeoutError))
+                with (
+                    patch.object(link, "DeviceInfoService", return_value=ctx),
+                    patch("iphonedesk.engine.time") as clock,
+                    patch("iphonedesk.video.Playback") as playback,
+                ):
+                    clock.monotonic.side_effect = [0, 0, 0, 0.5, 1, 1]
+                    playback.return_value.poll.return_value = 1
+                    await engine.pump(m, engine.generation, "27")
+                m.q.get.assert_awaited_once()
+                self.assertEqual(password.await_count, 2)
+                self.assertIs(m.cover.visible, False)
 
     async def test_wake_does_not_reuse_the_previous_foreground_app(self):
         m = object.__new__(Mirror)
@@ -458,6 +505,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_hid_attachment_clears_active_touch(self):
         m = object.__new__(Mirror)
+        m.cover = app_screen()
         m.s = SimpleNamespace(_stop_hid=AsyncMock())
         m.touch = AsyncMock()
         m.attach_input = AsyncMock()

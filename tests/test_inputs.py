@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE, LinkLost, Mirror, hid
 from iphonedesk.device.profile import NotReady
 from iphonedesk.engine import Engine
-from iphonedesk.inputs import MAX_PENDING, InputQueue
+from iphonedesk.inputs import AUTO_RECOVER_COOLDOWN, MAX_PENDING, UNLOCK_PRIME_DELAY, InputQueue
 from tests.fixtures import app_screen, service_context, stop_task
 
 
@@ -19,6 +19,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.e.enabled = self.e.running = True
         self.m = NS(
             point=None,
+            need_refresh=False,
             prepare_input=AsyncMock(),
             touch=AsyncMock(),
             key=AsyncMock(),
@@ -29,6 +30,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             home=AsyncMock(),
             switcher=AsyncMock(),
         )
+        self.m.cover.slept = False
         self.queue = self.e.inputs = InputQueue(self.e, self.m, self.e.generation)
 
     def enqueue(self, kind, *args, age=0):
@@ -49,6 +51,103 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.e.running = False
         self.m.need_refresh = True
         self.e._publish_frame(self.e.generation, "27", Mock(), object(), self.m.cover.revision, 0)
+
+    async def test_unlock_primes_idle_hid_once_before_first_click(self):
+        m = self.lock_screen()
+        self.e.loop = Mock()
+        m.cover.on_unlock = self.queue.schedule_unlock_prime
+        m.cover.update({"lockScreenVisible": False})
+        delay, callback = self.e.loop.call_later.call_args.args
+        self.assertEqual(delay, UNLOCK_PRIME_DELAY)
+        m.reset_input.side_effect = lambda: setattr(m, "need_refresh", False)
+        callback()
+        await self.drain()
+        self.assertFalse(m.cover.slept)
+        self.enqueue("down", (10, 20))
+        await self.drain()
+        m.s._uhs.send_touchscreen.assert_awaited_once()
+        m.reset_input.assert_awaited_once()
+
+    async def test_click_before_unlock_timer_refreshes_immediately_and_skips_late_prime(self):
+        m = self.lock_screen()
+        self.e.loop = Mock()
+        m.cover.on_unlock = self.queue.schedule_unlock_prime
+        m.cover.update({"lockScreenVisible": False})
+        callback = self.e.loop.call_later.call_args.args[1]
+        m.reset_input.side_effect = lambda: setattr(m, "need_refresh", False)
+        stamp = time.monotonic()
+        for action in ("down", "up"):
+            await self.queue._manual(action, ((10, 20),), stamp)
+        m.reset_input.assert_awaited_once()
+        self.assertEqual(m.s._uhs.send_touchscreen.await_count, 2)
+        callback()
+        self.assertFalse(self.queue.pending)
+
+    async def test_unlock_timer_cancels_on_suspend_and_exit_and_skips_drag(self):
+        self.e.loop = Mock()
+        self.m.cover.slept = True
+        self.queue.schedule_unlock_prime()
+        handle = self.e.loop.call_later.return_value
+        self.queue.suspend()
+        handle.cancel.assert_called_once()
+        await self.drain()
+        handle.reset_mock()
+        self.queue.schedule_unlock_prime()
+        self.e.enabled = False
+        await self.queue.run()
+        handle.cancel.assert_called_once()
+        self.e.enabled = True
+        self.queue.schedule_unlock_prime()
+        self.m.point = (10, 20)
+        self.e.loop.call_later.call_args.args[1]()
+        self.assertFalse(self.queue.pending)
+        self.assertFalse(self.m.need_refresh)
+
+    def touch_sequence(self):
+        clock = self.enterContext(patch("iphonedesk.inputs.time"))
+        self.enterContext(patch("iphonedesk.inputs.asyncio", wraps=asyncio, sleep=AsyncMock()))
+        start = time.monotonic()
+        resets = []
+
+        def prepare(action):
+            if self.m.need_refresh:
+                resets.append(clock.monotonic() - start)
+                self.m.need_refresh = False
+
+        def touch(position, down=True):
+            self.m.point = position if down else None
+
+        self.m.prepare_input.side_effect = prepare
+        self.m.touch.side_effect = touch
+
+        async def tap(offset):
+            stamp = clock.monotonic.return_value = start + offset
+            for action in ("down", "up"):
+                await self.queue._manual(action, ((10, 20),), stamp)
+
+        return tap, resets
+
+    async def test_silent_touches_refresh_before_third_tap_and_respect_cooldown(self):
+        tap, resets = self.touch_sequence()
+        for offset in (0, 0.5, 1, 1.5, 2, 3):
+            await tap(offset)
+        self.assertEqual(resets, [1])
+        await tap(1 + AUTO_RECOVER_COOLDOWN)
+        self.assertEqual(resets, [1, 1 + AUTO_RECOVER_COOLDOWN])
+        self.assertEqual(self.m.touch.await_count, 14)
+
+    async def test_rapid_taps_new_frames_and_long_gaps_do_not_trigger_refresh(self):
+        tap, resets = self.touch_sequence()
+        for offset in (0, 0.1, 0.2, 0.3, 1):
+            await tap(offset)
+        self.assertEqual(self.queue._unresponsive_touches, 1)
+        for offset in (2, 3, 4):
+            self.e.received += 1
+            await tap(offset)
+            self.assertEqual(self.queue._unresponsive_touches, 0)
+        for offset in (5, 16, 17):
+            await tap(offset)
+        self.assertFalse(resets)
 
     async def test_first_frame_starts_hid_before_click_and_keeps_video_moving(self):
         point = (10, 20)

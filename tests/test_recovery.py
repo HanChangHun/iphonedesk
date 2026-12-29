@@ -693,7 +693,7 @@ class MediaWaitTests(unittest.IsolatedAsyncioTestCase):
         first.close.side_effect = lambda: closed.append((e.wait_mode, self.awake)) or True
         first.s._device_silent = True
         first.q.put_nowait(b"")
-        await self.until(lambda: closed and not e.saves.pending("record"))
+        await self.until(lambda: closed and self.modes and not e.saves.pending("record"))
         self.assertEqual(closed, [("busy", False)])
         self.assertEqual(self.modes, [(self.gen, "busy", "")])
         self.assertEqual(len(list(folder.glob("*.mp4"))), 1)

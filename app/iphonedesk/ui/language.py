@@ -864,6 +864,15 @@ ENGLISH = {
     "현재 버전": "Current",
     "현재": "Current",
     "업데이트 시 이 창 표시": "Show this window after updates",
+    "잠금 해제 직후 입력 장치를 자동으로 다시 연결해 조작이 멈추는 현상을 줄였습니다.": (
+        "Automatically reconnected input right after unlocking to prevent touch freezes."
+    ),
+    "화면이 깨어난 뒤 잠금 상태 확인이 지연돼 입력이 막히는 문제를 자동으로 복구하도록 개선했습니다.": (
+        "Automatically retried lock-state checks after waking so delayed replies don't block input."
+    ),
+    "영상은 정상인데 연속 터치에 반응이 없으면 입력 연결을 자동으로 다시 붙입니다.": (
+        "Automatically reconnected input when consecutive touches get no screen response on healthy video."
+    ),
     "iPhone에서 카메라를 열면 화면 공유가 자동으로 잠시 멈추고, 닫으면 같은 연결로 자동 복귀합니다(iOS 27.2 이상).": (
         "On iOS 27.2 and later, sharing pauses while the iPhone camera is open and resumes over the same connection."
     ),

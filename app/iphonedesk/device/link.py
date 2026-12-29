@@ -348,6 +348,7 @@ class CoverState:
         self.on_change = None
         self.on_media = None
         self.on_sleep = None
+        self.on_unlock = None
         self.refresh_pending = False
         # Older developer images omit backlight events. Keep normal app
         # input working, but require an observed wake for a new cover.
@@ -382,6 +383,8 @@ class CoverState:
     def update(self, state):
         self.refresh_pending = False
         old, standby = self.visible, self.standby
+        was_locked = old is True or old is None
+        was_from_app = self.from_app
         value = state.get("lockScreenVisible")
         self.visible = value if isinstance(value, bool) else None
         self.standby = bool(state.get("standByVisible"))
@@ -389,6 +392,10 @@ class CoverState:
             self.changed()
         if self.visible is False and not self.standby and self.awake:
             self.from_app = True
+            if was_locked and (self.slept or not was_from_app):
+                self.slept = True
+                if self.on_unlock:
+                    self.on_unlock()
         elif self.standby or self.visible is None or old is None:
             self.from_app = False
 
@@ -670,6 +677,7 @@ class Mirror:
     receiver = None
     on_open = None
     on_sent = None
+    on_input_reset = None
     audio_owned = False
     previous_stream = None
     session_valid = None
@@ -677,6 +685,8 @@ class Mirror:
     input_revision = None
     view_only = False
     closed = False
+    need_refresh = False
+    last_input = 0.0
 
     def __init__(self, rsd):
         self.cover = CoverState()
@@ -766,7 +776,7 @@ class Mirror:
         self.cover.refresh_pending = False
         try:
             async with (
-                asyncio.timeout(1),
+                asyncio.timeout(1.4),
                 DeviceInfoService(self.s._rsd) as info,
                 contextlib.aclosing(info.standby_state_updates()) as states,
             ):
@@ -778,7 +788,7 @@ class Mirror:
                     return
                 if revision == self.cover.revision and self.cover.visible is None:
                     self.cover.update(state)
-        except Exception:  # noqa: BLE001 - stay unavailable until the regular monitor reports
+        except Exception:  # noqa: BLE001 - stay unavailable until a monitor event or successful retry
             return
 
     async def attach_input(self):
@@ -795,12 +805,22 @@ class Mirror:
 
     async def reset_input(self):
         """Reattach input to the existing stream without replaying any user action."""
+        if self.on_input_reset:
+            self.on_input_reset()
+        revision = self.cover.revision
         if self.point is not None:
             await quietly(self.touch(self.point, False), 0.35)
             self.point = None
         self.need_refresh = True
         await asyncio.wait_for(self.s._stop_hid(), 1.4)
         await asyncio.wait_for(self.attach_input(), 2.5)
+        if (
+            revision == self.cover.revision
+            and self.cover.visible is False
+            and self.cover.awake
+            and not self.cover.standby
+        ):
+            self.cover.slept = False
 
     async def prepare_input(self, action="down"):
         s = self.s

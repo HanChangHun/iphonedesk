@@ -11,6 +11,11 @@ TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
 INPUT_TTL = 1.8
 POWER_COOLDOWN = 2.0
 DRAG_INTERVAL = 1 / 60
+UNLOCK_PRIME_DELAY = 0.45
+SILENT_DROP_GAP = 0.35
+SILENT_DROP_WINDOW = 10.0
+SILENT_DROP_THRESHOLD = 2
+AUTO_RECOVER_COOLDOWN = 8.0
 STALE_FRAME = "입력을 취소했습니다. 영상이 다시 움직이면 시도하세요."
 STALE_INPUT = "입력이 지연되어 취소했습니다. 다시 시도해 주세요."
 RESET_QUEUE = "입력 연결이 바뀌어 대기 중인 동작을 취소했습니다."
@@ -35,6 +40,41 @@ class InputQueue:
         self.cover_contact = None
         self.move_after = 0.0
         self.last_power = float("-inf")
+        self._unlock_handle = None
+        self._last_touch_frame = -1
+        self._last_auto_recover = float("-inf")
+        self.clear_touch_history()
+
+    def clear_touch_history(self):
+        self._gesture_start_frame = None
+        self._last_touch_end = 0.0
+        self._unresponsive_touches = 0
+
+    def _unlocked(self):
+        cover = self.mirror.cover
+        return cover.visible is False and not cover.standby and cover.awake
+
+    def _cancel_unlock_prime(self):
+        if self._unlock_handle is not None:
+            self._unlock_handle.cancel()
+            self._unlock_handle = None
+
+    def schedule_unlock_prime(self):
+        if not self.active() or self.engine.loop is None:
+            return
+        self._cancel_unlock_prime()
+        self._unlock_handle = self.engine.loop.call_later(UNLOCK_PRIME_DELAY, self._enqueue_unlock_prime)
+
+    def _enqueue_unlock_prime(self):
+        self._unlock_handle = None
+        if (
+            self.active()
+            and not self.busy
+            and self._unlocked()
+            and (self.mirror.need_refresh or self.mirror.cover.slept)
+        ):
+            self.mirror.need_refresh = True
+            self._enqueue_prime()
 
     def active(self):
         e = self.engine
@@ -51,14 +91,19 @@ class InputQueue:
     def first_frame(self):
         # Start while the UI paints. Only this queue may reset HID or send input.
         if self.active() and not self.busy and self.mirror.need_refresh:
-            self.pending.append(("prime", (), time.monotonic()))
-            self.available.set()
+            self._enqueue_prime()
+
+    def _enqueue_prime(self):
+        self.pending.append(("prime", (), time.monotonic()))
+        self.available.set()
 
     async def _prime(self, stamp):
+        self.clear_touch_history()
         if not self.engine.can_control(self.generation, stamp):
             return
         if self.pending and self.pending[0][0] in ("reset", "keyboard"):
             return
+        revision = self.mirror.cover.revision
         try:
             await self.mirror.reset_input()
         except Exception:  # noqa: BLE001 - let the first real action retry without dropping it
@@ -66,7 +111,10 @@ class InputQueue:
             return
         if not self.engine.can_control(self.generation, stamp):
             self.mirror.need_refresh = True
-        elif self.pending and self.pending[0][0] == "reset":
+            return
+        if revision == self.mirror.cover.revision and self._unlocked():
+            self.mirror.cover.slept = False
+        if self.pending and self.pending[0][0] == "reset":
             # F5 arrived during the same reset, with no intervening input.
             self.pending.popleft()
             self.result("reset", True, RESET_OK)
@@ -112,6 +160,7 @@ class InputQueue:
         self.available.set()
 
     def discard(self):
+        self.clear_touch_history()
         self.queued_origin = None
         while self.pending:
             action, args, _stamp = self.pending.popleft()
@@ -121,6 +170,7 @@ class InputQueue:
                 self.result(action, False, RESET_QUEUE)
 
     def suspend(self):
+        self._cancel_unlock_prime()
         if self.active():
             self.discard()
             # Release the last contact, even on an immediate restore.
@@ -139,6 +189,23 @@ class InputQueue:
             return False
         return True
 
+    def _check_touch_response(self, stamp):
+        if self._last_touch_end <= 0:
+            return
+        elapsed = stamp - self._last_touch_end
+        self._last_touch_end = 0.0
+        if self.engine.received > self._last_touch_frame or elapsed > SILENT_DROP_WINDOW:
+            self._unresponsive_touches = 0
+        elif elapsed >= SILENT_DROP_GAP and self.engine.picture_current():
+            self._unresponsive_touches += 1
+            if (
+                self._unresponsive_touches >= SILENT_DROP_THRESHOLD
+                and stamp - self._last_auto_recover >= AUTO_RECOVER_COOLDOWN
+            ):
+                self.mirror.need_refresh = True
+                self._last_auto_recover = stamp
+                self.clear_touch_history()
+
     async def _prepare(self, action, stamp):
         """Recheck the session and deadline after waiting for the device."""
         if action in ("move", "up", "release", "keyboard", "reset"):
@@ -155,6 +222,11 @@ class InputQueue:
         elif action == "home" and m.cover.visible:
             # Request the normal swipe to authenticate. iOS decides whether to open.
             action = "cover_home"
+        if action == "down" and self._unlocked():
+            if m.need_refresh or m.cover.slept:
+                self.clear_touch_history()
+            else:
+                self._check_touch_response(stamp)
         mode = await m.prepare_input(action)
         if not self.active() or self.engine.minimized or stamp <= self.engine.input_cutoff:
             raise NotReady(RESET_QUEUE)
@@ -209,7 +281,10 @@ class InputQueue:
 
     async def _touch(self, action, args, stamp, late):
         m = self.mirror
+        if action == "release":
+            self.clear_touch_history()
         if action == "down":
+            self._gesture_start_frame = self.engine.received if self._unlocked() else None
             await m.touch(*args)
             self.down_at = time.monotonic()
             self.contact_origin = m.point
@@ -227,6 +302,10 @@ class InputQueue:
             release_at = max(self.down_at + 0.055, self.move_after)
             await asyncio.sleep(max(0, release_at - time.monotonic()))
             await m.touch(m.point, False)
+            if action == "up" and self._gesture_start_frame is not None and self._unlocked():
+                self._last_touch_end = time.monotonic()
+                self._last_touch_frame = self._gesture_start_frame
+            self._gesture_start_frame = None
 
     async def _send(self, action, args, stamp, late):
         from iphonedesk.device.link import COVER_BUTTONS, SIDE_BUTTONS
@@ -255,6 +334,7 @@ class InputQueue:
         elif action in TRANSFER_ACTIONS:
             await self._transfer(action, args[0])
         elif action in ("keyboard", "reset"):
+            self.clear_touch_history()
             await m.reset_input()
             message = "가상 키보드를 분리했습니다." if action == "keyboard" else RESET_OK
             self.result(action, True, message)
@@ -382,4 +462,5 @@ class InputQueue:
                 finally:
                     self.processing = False
         finally:
+            self._cancel_unlock_prime()
             self.discard()

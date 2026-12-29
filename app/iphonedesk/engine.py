@@ -407,13 +407,22 @@ class Engine(QObject):
         video = Playback(m, time.monotonic())
         self.idle_frame = video.idle
         sleep_probe = 0.0
+        cover_probe = 0.0
         while self.current(gen):
             viewing = not self.minimized
             now = time.monotonic()
-            if self.media is not None and m.cover.refresh_pending:
-                await m.refresh_cover()
-                continue
             sleeping = self.can_wake()
+            if (
+                self.media is not None
+                and not sleeping
+                and (
+                    m.cover.refresh_pending
+                    or (m.cover.visible is None and m.cover.awake and now >= cover_probe)
+                )
+            ):
+                await m.refresh_cover()
+                cover_probe = time.monotonic() + 1.0
+                continue
             if sleeping:
                 self.pause_video(gen)
                 if now >= sleep_probe:
@@ -784,9 +793,13 @@ class Engine(QObject):
         tasks.append(asyncio.create_task(self.awake(rsd, gen)))
         if not m.view_only:
             self.inputs = InputQueue(self, m, gen)
+            m.on_input_reset = self.inputs.clear_touch_history
             # Invalidate queued input before exposing the wake button, even
             # while the decoder is waiting for its next packet.
             m.cover.on_sleep = lambda: self.pause_video(gen) if self.running else None
+            m.cover.on_unlock = lambda: (
+                self.inputs.schedule_unlock_prime() if self.inputs is not None else None
+            )
             self.control = Commands(self, m, gen)
             tasks.append(asyncio.create_task(self.inputs.run()))
             self.receiver = m.receiver = Receiver(
