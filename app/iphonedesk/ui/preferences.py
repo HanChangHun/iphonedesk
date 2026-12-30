@@ -228,6 +228,7 @@ class Preferences(Sheet):
             bool(control and control.enabled),
             bool(control and control.controlling),
             e.receive_token is not None,
+            w.passcode.allowed,
         )
 
     def sync(self):

@@ -439,7 +439,8 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             self.m.cover.visible = visible
             self.enqueue(action)
             await self.drain()
-            self.m.prepare_input.assert_awaited_once_with("cover_home" if action == "home" else action)
+            home = action in ("home", "switcher")
+            self.m.prepare_input.assert_awaited_once_with("cover_home" if home else action)
             self.m.swipe_cover.assert_awaited_once_with(opening=not visible)
             self.m.swipe_cover.reset_mock()
             self.m.prepare_input.reset_mock()

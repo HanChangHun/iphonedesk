@@ -106,7 +106,8 @@ class Screen(QWidget):
             if self.edge_mode:
                 p.resetTransform()
                 p.setRenderHint(QPainter.RenderHint.Antialiasing)
-                label = {"pending": "위로 밀기", "home": "홈", "switcher": "앱 전환기", "cancel": "취소"}[
+                home = "잠금 해제" if self.engine.can_unlock() else "홈"
+                label = {"pending": "위로 밀기", "home": home, "switcher": "앱 전환기", "cancel": "취소"}[
                     self.edge_mode
                 ]
                 label = self.win.ui(label)
@@ -137,7 +138,8 @@ class Screen(QWidget):
         self.update()
 
     def arm_switcher(self):
-        if self.pressed and self.edge_mode == "home":
+        # The Lock Screen has no app switcher. Holding still must not turn the swipe into something else.
+        if self.pressed and self.edge_mode == "home" and not self.engine.can_unlock():
             self.edge_mode = "switcher"
             self.update()
 
@@ -224,11 +226,13 @@ class Screen(QWidget):
         if ev.button() == LEFT:
             self.pressed = True
             self.pos = self.local(ev.position())
-            x, _ = self.norm(ev.position())
+            x, y = self.norm(ev.position())
             rect = self.rect_on_screen
-            if 0.19 <= x <= 0.81 and rect.bottom() - ev.position().y() <= min(
+            edge = 0.19 <= x <= 0.81 and rect.bottom() - ev.position().y() <= min(
                 32, max(14, rect.height() * 0.033)
-            ):
+            )
+            # On the Lock Screen the space between the flashlight and the camera has no other use.
+            if edge or (0.3 <= x <= 0.7 and y >= 0.88 and self.engine.can_unlock()):
                 self.edge_origin = QPointF(ev.position())
                 self.edge_mode = "pending"
                 self.update()
@@ -321,11 +325,15 @@ class Screen(QWidget):
         return super().event(ev)
 
     def keyPressEvent(self, ev):
+        if self.engine.paused and self.win.passcode.take(ev):
+            return
         if self.engine.view_only or self.engine.paused or not self.engine.running or self.win.isMinimized():
             return
         if ev.key() == K.Key_V and ev.modifiers() == CTRL:
             if not ev.isAutoRepeat():
                 self.win.paste()
+            return
+        if self.win.passcode.take(ev):
             return
         usages = key_usages(ev.key(), ev.modifiers(), ev.text())
         if usages:

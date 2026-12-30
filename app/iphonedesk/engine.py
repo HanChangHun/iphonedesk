@@ -99,6 +99,8 @@ class Engine(QObject):
     video_changed = Signal(int, bool)
     wait_changed = Signal(int, str, str)
     wait_notice = Signal(int, str)
+    unlock_changed = Signal(object, str)
+    passcode_shown = Signal(int)
 
     def __init__(self):
         super().__init__()
@@ -286,6 +288,22 @@ class Engine(QObject):
             queue is not None and queue.active() and not self.minimized and queue.mirror.cover.can_wake
         )
 
+    def can_unlock(self):
+        queue = self.inputs
+        return bool(
+            queue is not None and queue.active() and not self.minimized and queue.mirror.cover.can_unlock
+        )
+
+    def unlock(self, passcode):
+        """Only the passcode sheet calls this. The picture may be paused while the iPhone sleeps."""
+        queue = self.inputs
+        if self.can_unlock():
+            with contextlib.suppress(RuntimeError):
+                self.loop.call_soon_threadsafe(queue.unlock, passcode)
+                return
+        passcode.wipe()
+        self.unlock_changed.emit(passcode, "stopped")
+
     def send(self, action, *args):
         queue = self.inputs
         if (
@@ -334,6 +352,13 @@ class Engine(QObject):
             or now - self.frame_time <= INPUT_TTL
             or (idle is not None and idle.confirmed(now))
         )
+
+    def _display_slept(self, gen):
+        if self.inputs is not None:
+            # The passcode field is empty when the display lights up again.
+            self.inputs.passcode_left = False
+        if self.running:
+            self.pause_video(gen)
 
     def pause_video(self, gen):
         if not self.current(gen) or self.paused:
@@ -749,7 +774,7 @@ class Engine(QObject):
             m.on_input_reset = self.inputs.clear_touch_history
             # Invalidate queued input before exposing the wake button, even
             # while the decoder is waiting for its next packet.
-            m.cover.on_sleep = lambda: self.pause_video(gen) if self.running else None
+            m.cover.on_sleep = lambda: self._display_slept(gen)
             m.cover.on_unlock = lambda: (
                 self.inputs.schedule_unlock_prime() if self.inputs is not None else None
             )

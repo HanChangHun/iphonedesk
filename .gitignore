@@ -44,6 +44,7 @@
 !/app/iphonedesk/memory_text.py
 !/app/iphonedesk/metrics.py
 !/app/iphonedesk/recovery.py
+!/app/iphonedesk/unlock.py
 !/app/iphonedesk/update_key.py
 !/app/iphonedesk/updates.py
 !/app/iphonedesk/video.py
@@ -90,6 +91,7 @@
 !/app/iphonedesk/ui/keyboard.py
 !/app/iphonedesk/ui/language.py
 !/app/iphonedesk/ui/media.py
+!/app/iphonedesk/ui/passcode.py
 !/app/iphonedesk/ui/picker.py
 !/app/iphonedesk/ui/preferences.py
 !/app/iphonedesk/ui/releases.py
@@ -138,6 +140,8 @@
 !/tests/test_releases.py
 !/tests/test_stability.py
 !/tests/test_taskbar.py
+!/tests/test_unlock.py
+!/tests/test_unlock_ui.py
 !/tests/test_updates.py
 !/tests/test_wait_ui.py
 !/tests/test_wifi_address.py

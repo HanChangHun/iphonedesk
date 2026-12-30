@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 import av
-from av.video.reformatter import Interpolation
+from av.video.reformatter import Interpolation, VideoReformatter
 
 # Keep very large windows from turning a small stream into an unbounded allocation.
 MAX_OUTPUT_PIXELS = 4_500_000
@@ -53,6 +53,17 @@ def scale_rgb(source, pixels, scaler=None):
         interpolation=Interpolation.LANCZOS,
         threads=3,
     )
+
+
+def shades(frame):
+    """A 24 by 52 grey copy of a shared picture, enough to tell one screen from another."""
+    video = frame.original if isinstance(frame, Picture) else frame
+    # The window may be scaling the same frame, so never use the frame's own scaler here. One thread,
+    # because starting one per processor takes up to a second on a busy PC.
+    small = VideoReformatter().reformat(video, 24, 52, "gray", interpolation=Interpolation.AREA, threads=1)
+    plane = small.planes[0]
+    data, stride = bytes(plane), plane.line_size
+    return b"".join(data[y * stride : y * stride + small.width] for y in range(small.height))
 
 
 def annex_b(data):

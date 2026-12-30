@@ -55,6 +55,16 @@ SHIFTED = dict(
 )
 
 
+def ascii_usages(char):
+    """The keys for one printable ASCII character as a buffer that can be overwritten, or None."""
+    if char in SHIFTED:
+        return bytearray((225, SHIFTED[char]))
+    code = USAGE.get(ord(char.upper())) if char.isascii() and char.isprintable() else None
+    if code is None:
+        return None
+    return bytearray((225, code) if char.isupper() else (code,))
+
+
 def key_usages(key, mods, text):
     shift = bool(mods & SHIFT)
     code = USAGE.get(key)
@@ -121,6 +131,7 @@ class PCKeyboard(QLineEdit):
         self.win = win
         self.setObjectName("PCKeyboard")
         self.waiting_commit = False
+        self.composing = True
         self.update_labels()
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(36)
@@ -136,6 +147,18 @@ class PCKeyboard(QLineEdit):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.auto_send)
         self.textEdited.connect(self.schedule)
+
+    def set_composing(self, enabled):
+        """On the Lock Screen every key is meant for the passcode, which has no Hangul."""
+        if self.composing != enabled:
+            self.composing = enabled
+            if self.hasFocus():
+                QGuiApplication.inputMethod().update(Qt.InputMethodQuery.ImEnabled)
+
+    def inputMethodQuery(self, query):
+        if query == Qt.InputMethodQuery.ImEnabled and not self.composing:
+            return False
+        return super().inputMethodQuery(query)
 
     def update_labels(self):
         ui = self.win.ui
@@ -323,7 +346,7 @@ class PCKeyboard(QLineEdit):
         if not self.win.engine.running or self.win.isMinimized():
             return
         k, mods = ev.key(), ev.modifiers()
-        if self._handle_shortcut(ev, k, mods):
+        if self._handle_shortcut(ev, k, mods) or self.win.passcode.take(ev):
             return
         pending = bool(self.text() or self.preedit)
         if k == K.Key_Escape and pending:

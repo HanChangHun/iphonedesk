@@ -438,7 +438,7 @@ class PickerTests(InputWindowTestCase):
     def test_english_picker_preserves_names_selection_and_fits_small_window(self):
         phone = wireless.Phone(device_hash("first"), "보기 전용", True, True)
         self.window.picker.show_phones(self.engine.generation, [phone], "")
-        self.window.picker.show_hint("iPhone에서 잠금을 풀어 주세요.")
+        self.window.picker.show_hint("iPhone의 잠금을 먼저 풀어 주세요.")
         self.window.resize(322, 442)
         self.window.set_language("en")
         self.app.processEvents()

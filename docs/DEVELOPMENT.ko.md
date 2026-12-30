@@ -122,7 +122,7 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 | 위치 | 내용 |
 | --- | --- |
 | [app/](../app/) | 앱 `desk.py`, CLI `deskctl.py`, 상태 조회 `probe.py`, 버전과 배포 파일 목록 `support.py` |
-| [app/iphonedesk/](../app/iphonedesk/) | 연결 `connection.py`, 공유 `engine.py`, 입력 대기열 `inputs.py`, 영상 수신 `video.py`, 업데이트 `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
+| [app/iphonedesk/](../app/iphonedesk/) | 연결 `connection.py`, 공유 `engine.py`, 입력 대기열 `inputs.py`, 암호로 잠금 해제 `unlock.py`, 영상 수신 `video.py`, 업데이트 `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
 | [app/iphonedesk/ui/](../app/iphonedesk/ui/) | 기본 창 `window.py`, 기기 선택 `picker.py`, 화면과 마우스 `screen.py`, 키보드 `keyboard.py`, 메뉴 언어 `language.py`, AI 대화창 `chat.py` |
 | [app/iphonedesk/device/](../app/iphonedesk/device/) | USB와 화면 공유 `link.py`, Wi-Fi 검색 `wireless.py`, Wi-Fi 등록과 복구 `pairing.py`, 클립보드 `clipboard.py`, 영상 디코딩 `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI와 MCP `cli.py`, 로컬 파이프 `local_pipe.py`, 권한 확인 `control.py`, AI 대화용 도구 `chat.py` |
@@ -142,6 +142,7 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 - Codex와 Claude Code는 현재 대화에 발급한 권한으로만 iPhone에 접근합니다. 모델 목록을 조회하는 프로세스에는 대화 내용을 보내지 않습니다.
 - AI 대화에서 글 입력과 리턴 키, 글 입력 후 같은 작업의 탭과 쓸어 넘기기는 매번 승인받습니다. 대화에서 계속 허용한 동작과 **전체 허용**은 승인 없이 실행합니다. 계속 허용한 동작은 저장하지 않습니다. 확인 중 화면이나 권한이 바뀌면 요청을 취소합니다. (`commands/chat.py`, `ui/chat_review.py`)
 - PC 클립보드는 사용자가 복사나 붙여넣기를 실행할 때만 읽습니다. 자동 복사를 켜도 도구에 조작 권한이 있는 동안에는 수신을 멈춥니다. 권한을 해제한 뒤에는 새로 복사한 내용만 받습니다. (`clipboard.py`, `engine.py`)
+- 잠금 해제는 암호 입력창에서만 시작합니다. 키를 보낼 때마다 같은 공유인지, iPhone이 아직 잠겨 있는지 iPhone에 확인하고 자동으로 다시 시도하지 않습니다. 암호는 파일, 로그, 오류 문구에 넣지 않습니다. (`unlock.py`, `ui/passcode.py`)
 - 녹화와 진단 로그는 같은 밀리초 시계를 씁니다. `timeline.jsonl`의 `ms`는 영상이 시작된 뒤 지난 시간, `fps`와 `preview_skipped`는 직전 1초 동안 디코딩한 화면 수와 표시하지 못한 화면 수입니다. (`media/`)
 - 업데이트 서명, Windows 자격 증명, 로컬 명령에 쓰는 식별자는 바꾸지 않습니다. 1.x에서 업데이트한 PC의 설치 경로와 실행 파일도 유지합니다.
 

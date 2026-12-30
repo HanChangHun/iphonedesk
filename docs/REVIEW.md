@@ -12,7 +12,7 @@ A hands-on checklist for the installed and portable builds. Only one copy runs a
 | Portable | [Verify the ZIP](SECURITY.md#verify-the-first-download), extract it into a new folder and run `iPhoneDesk.exe`. |
 | Source | With 64-bit Python 3.13, run `app\Setup.cmd`, then `app\iPhoneDesk.cmd`. |
 
-Press `F1` to see the version. Use a test account and screens without personal information. No check needs a password or payment.
+Press `F1` to see the version. Use a test account and screens without personal information. Only the **Unlock with passcode** checks need the iPhone's passcode. Use a test iPhone or a temporary passcode if you can. No check needs a payment.
 
 ## Startup and updates
 
@@ -92,6 +92,14 @@ Follow the [local command guide](COMMANDS.md) for these.
 | Try both `Ctrl + H` and the Home button before and after Face ID recognizes you. | Each press swipes up once from the bottom edge. The iPhone requests authentication if needed. The Lock Screen closes only after authentication. |
 | While sharing, lock the iPhone and unlock it with Face ID. Then let the display sleep, wake it and unlock again. Tap and drag right after each unlock. | Both times, the first tap and drag work right away without pressing `F5`. |
 | Raise and lower the volume on the Lock Screen and in Notification Center. Double-click the lock on the Lock Screen. | The volume changes without dismissing the screen or showing a typing hint. The display stays off after the double-click. |
+| Cover the front camera. On USB and Wi-Fi, click **Unlock with passcode** with the display off, then on the Lock Screen, then after opening the passcode screen with `Ctrl + H`, then after opening it on the iPhone and entering two digits there. Repeat with a dark wallpaper. | You're asked for permission only once. Each time, one entry unlocks the iPhone and the box closes. A display that is on stays on. Nothing is typed into an app or the Home Screen, and the picture and window keep their size. |
+| Before and after allowing it, press `Ctrl + H` on the Lock Screen and wait. Also drag up from the bottom edge with the mouse and hold still for a moment before letting go. Then start typing the passcode with the display off and on the Lock Screen. Also press Space first. | Before, only a hint to click **Unlock with passcode** appears. After, the box opens and takes the first character too. With a very dark wallpaper, `Ctrl + H` alone doesn't open it. The passcode is never visible as text. |
+| Do the same with a four-digit passcode, a six-digit one, and one with upper and lower case letters and symbols. Then type with the Korean input method on. | Each passcode unlocks the iPhone. With the Korean input method on, the box still takes English letters. |
+| Enter a wrong passcode once. Then unlock the iPhone, lock it again and enter a wrong passcode three times. Unlock it on the iPhone. | Each entry is tried once and the field is empty afterward. After the third, the button says **Unlock on the iPhone**. It works again after you unlock the iPhone. You can type a passcode on the iPhone as usual. |
+| While typing in the passcode box, unlock the iPhone with Face ID and keep typing. Repeat with the cursor in the AI chat before you open the box. | The box closes. The rest isn't typed into the iPhone, the AI chat or the text editor. Click the picture to type again. |
+| While the passcode is being entered, show your face to the iPhone. Repeat and click **Cancel**, unplug the cable or lock Windows instead. | Typing stops. The box closes and doesn't keep the passcode. |
+| Open Notification Center over an app. Share in **View only** and lock the iPhone. | **Unlock with passcode** doesn't appear. |
+| With the passcode box open, take a Windows screenshot and record the PC's screen. | The box isn't in the image or the video. |
 | Turn **Play iPhone audio** on and off while media plays. | Sound and picture match. |
 | Turn on auto-reconnect and briefly interrupt USB or Wi-Fi. Cancel during a retry. | It returns only to the same iPhone over the same connection. View only stays on and local command access is off. Canceling stops the retries. |
 | On iOS 27.2 or later, open and close the camera on the iPhone while sharing over USB and then Wi-Fi. Repeat with the front camera and in View only. Also connect while the camera is already open. | The iPhone screen disappears, **Camera or mic in use** appears and the camera works. After you close it, sharing returns by itself over the same connection. View only stays on and local command access is off. |

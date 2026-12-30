@@ -84,7 +84,7 @@ COVER_BUTTONS = ("home", "switcher", "notifications")
 # Manual controls only. The side buttons must never dispatch a cover swipe.
 LOCK_SCREEN_ACTIONS = ("cover_touch", "cover_scroll", "cover_home", "volume_up", "volume_down", "lock")
 COVER_ACTIONS = LOCK_SCREEN_ACTIONS + COVER_BUTTONS + ("down", "scroll", "gesture")
-UNLOCK_HINT = "iPhone에서 잠금을 풀어 주세요."
+UNLOCK_HINT = "iPhone의 잠금을 먼저 풀어 주세요."
 UNKNOWN_LOCK = "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요."
 WAKE_FAILED = "화면을 깨울 수 없습니다. iPhone에서 화면을 켜 주세요."
 SLEEP_STATES = ("off", "alwaysOn")
@@ -336,6 +336,22 @@ async def quietly(task, timeout=2):
         await asyncio.wait_for(task, timeout)
 
 
+async def ask_protected(rsd, seconds=0.8):
+    """Ask the iPhone whether it is locked. None means that no clear answer came in time.
+
+    Cancelling a request closes this connection for the rest of the share, so a late one runs on.
+    """
+    request = asyncio.ensure_future(rsd.get_value(key="PasswordProtected"))
+    request.add_done_callback(lambda done: done.cancelled() or done.exception())
+    await asyncio.wait({request}, timeout=seconds)
+    if not request.done():
+        return None
+    try:
+        return request.result()
+    except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError, KeyError, ValueError):
+        return None
+
+
 class CoverState:
     """The iOS cover sheet is shared by Notification Center and the Lock Screen."""
 
@@ -344,6 +360,8 @@ class CoverState:
         self.standby = False
         self.from_app = False
         self.revision = 0
+        # The cover for which the iPhone itself last reported that it is not locked.
+        self.open_revision = None
         self.changed_at = 0.0
         self.on_change = None
         self.on_media = None
@@ -369,6 +387,26 @@ class CoverState:
     @property
     def can_wake(self):
         return self.can_check_wake and self.sleeping_panel(self.backlight)
+
+    @property
+    def can_unlock(self):
+        """Whether a passcode may be offered. Notification Center over an unlocked app also sets `visible`."""
+        return self.can_wake or (
+            self.visible is True
+            and not self.from_app
+            and self.open_revision != self.revision
+            and self.awake
+            and self.wake_confirmed
+            and not self.standby
+        )
+
+    @property
+    def locked(self):
+        return self.visible is True and self.awake and not self.standby
+
+    @property
+    def unlocked(self):
+        return self.visible is False and self.awake and not self.standby
 
     def changed(self):
         self.revision += 1
@@ -445,10 +483,7 @@ class CoverState:
         # Notification Center also sets lockScreenVisible. Always read
         # protection from the device for this action, even after a denial.
         revision = self.revision
-        try:
-            protected = await asyncio.wait_for(rsd.get_value(key="PasswordProtected"), 0.8)
-        except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError, KeyError, ValueError):
-            protected = None
+        protected = await ask_protected(rsd)
         if revision != self.revision:
             raise NotReady("화면이 바뀌었습니다. 다시 시도해 주세요.")
         if protected is True:
@@ -461,6 +496,7 @@ class CoverState:
             return "browse" if action == "cover_scroll" else None
         if protected is not False:
             raise NotReady(UNKNOWN_LOCK)
+        self.open_revision = revision
 
 
 class VideoReports:
@@ -781,10 +817,7 @@ class Mirror:
                 contextlib.aclosing(info.standby_state_updates()) as states,
             ):
                 state = await anext(states)
-                if (
-                    state.get("lockScreenVisible") is False
-                    and await self.s._rsd.get_value(key="PasswordProtected") is not False
-                ):
+                if state.get("lockScreenVisible") is False and await ask_protected(self.s._rsd) is not False:
                     return
                 if revision == self.cover.revision and self.cover.visible is None:
                     self.cover.update(state)

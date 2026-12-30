@@ -122,7 +122,7 @@ If you have more than one iPhone, select the phone in the app and click **Check 
 | Location | Contents |
 | --- | --- |
 | [app/](../app/) | App `desk.py`, CLI `deskctl.py`, status probe `probe.py`, version and list of shipped files `support.py` |
-| [app/iphonedesk/](../app/iphonedesk/) | Connection `connection.py`, sharing `engine.py`, input queue `inputs.py`, incoming video `video.py`, updates `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
+| [app/iphonedesk/](../app/iphonedesk/) | Connection `connection.py`, sharing `engine.py`, input queue `inputs.py`, unlocking with a passcode `unlock.py`, incoming video `video.py`, updates `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
 | [app/iphonedesk/ui/](../app/iphonedesk/ui/) | Main window `window.py`, device picker `picker.py`, screen and mouse `screen.py`, keyboard `keyboard.py`, menu language `language.py`, chat panel `chat.py` |
 | [app/iphonedesk/device/](../app/iphonedesk/device/) | USB and screen sharing `link.py`, Wi-Fi discovery `wireless.py`, Wi-Fi registration and recovery `pairing.py`, clipboard `clipboard.py`, video decoding `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI and MCP `cli.py`, local pipe `local_pipe.py`, permission checks `control.py`, tools for AI chat `chat.py` |
@@ -142,6 +142,7 @@ If you have more than one iPhone, select the phone in the app and click **Check 
 - Codex and Claude Code may reach the iPhone only with the permission issued to the current chat. The process that looks up models never receives chat content.
 - AI chat requires individual approval for typing, Return, and every tap or swipe after typing in the same task, unless the user allowed that action for the chat or chose **Allow full access**. Per-chat choices are never saved. Cancel the request if the screen or permission changes during review. (`commands/chat.py`, `ui/chat_review.py`)
 - Read the PC clipboard only when the user copies or pastes. Pause auto-copy while a tool has control permission and accept only new copies after control ends. (`clipboard.py`, `engine.py`)
+- Only the passcode sheet may start an unlock. Before every key, check that it's the same share and ask the iPhone if it's still locked, and never retry. Keep the passcode out of files, logs and error text. (`unlock.py`, `ui/passcode.py`)
 - Recordings and diagnostic logs share one millisecond clock. In `timeline.jsonl`, `ms` is the time since the video started, and `fps` and `preview_skipped` count the pictures decoded and skipped in the previous second. (`media/`)
 - Don't change the identifiers used for update signatures, Windows credentials or local commands. PCs upgraded from 1.x also keep their install path and launcher.
 

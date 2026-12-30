@@ -162,6 +162,11 @@ def icon(symbol, color=FG):
         line((17, 7.5), (17, 10))
         box(4, 10, 16, 11.5, 2.5)
         line((12, 14.5), (12, 17))
+    elif symbol == "unlock":
+        p.drawArc(QRectF(7, 1.8, 10, 10), 12 * 16, 168 * 16)
+        line((7, 6.8), (7, 10))
+        box(4, 10, 16, 11.5, 2.5)
+        line((12, 14.5), (12, 17))
     elif symbol == "wake":
         p.translate(12, 12)
         p.drawEllipse(QPointF(0, 0), 4.6, 4.6)
@@ -226,7 +231,7 @@ def icon(symbol, color=FG):
         line((9, 9), (4, 14), (9, 19))
     p.end()
     result = QIcon(canvas)
-    if symbol in ("camera", "record", "recordStop", "volume_up", "volume_down", "lock"):
+    if symbol in ("camera", "record", "recordStop", "volume_up", "volume_down", "lock", "unlock", "home"):
         p = QPainter(canvas)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
         p.fillRect(canvas.rect(), QColor("#797188"))
@@ -271,6 +276,13 @@ QPushButton#stopSharing:pressed {background:#7c2f4b;}
 QPushButton#home {background:#352751; border-radius:16px;}
 QPushButton#home:hover {background:#513679;}
 QPushButton#home:pressed {background:#654594;}
+QPushButton#home:disabled {background:#262131;}
+QPushButton#unlock {background:#352751;border-radius:15px;padding:0 10px;font-size:12px;font-weight:600;color:#ece1ff;}
+QPushButton#sideUnlock {background:#352751;}
+QPushButton#unlock:hover, QPushButton#sideUnlock:hover {background:#513679;}
+QPushButton#unlock:pressed, QPushButton#sideUnlock:pressed {background:#654594;}
+QPushButton#unlock:disabled {background:#262131;color:#b8aec9;font-weight:400;}
+QPushButton#sideUnlock:disabled {background:#262131;}
 QLineEdit {
     border-radius:9px; background:#262131; border:1px solid #423953; padding:6px 10px;
     selection-background-color:#7251af;
@@ -372,5 +384,9 @@ QWidget#sheet > QPushButton#approve[destructive="true"] {background:#b42b49;}
 QWidget#sheet > QPushButton#approve[destructive="true"]:hover {background:#c33252;}
 QWidget#sheet > QPushButton#approve[destructive="true"]:pressed {background:#96243f;}
 QWidget#sheet > QPushButton#approve:disabled {background:#373045;color:#b8aec9;}
+QLineEdit#passcode {font-size:16px;}
+QLineEdit#passcode:disabled {color:#837a92;background:#211c2b;border-color:#332b41;}
+QLabel#passcodeStatus {color:#ccc5da;}
+QLabel#passcodeStatus[failed="true"] {color:#ffabb9;}
 QLabel#toast {background:rgba(39,32,53,246);border-radius:10px;padding:10px 12px;color:#f2ebff;border:1px solid #54456c;}
 """

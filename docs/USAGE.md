@@ -57,8 +57,20 @@ When a connected iPhone goes to sleep, a **sun button** replaces the lock in the
 
 - While locked, scroll down for older notifications. Hold `Shift` and scroll up to open the widget view or down to go back. Your iPhone’s Lock Screen settings determine which views you can access.
 - Use the left mouse button to click or drag widgets and notifications while locked. Use the **+** and **−** speaker buttons in the sidebar to adjust the volume, or click the lock to turn off the display.
-- Click Home or press `Ctrl + H` to swipe up once from the bottom edge. If you've already authenticated, the Lock Screen closes. If prompted, use Face ID or enter your passcode on the iPhone.
-- Enter your passcode on the iPhone. Keyboard input, paste and local commands require the Home Screen or an app.
+- Click Home or press `Ctrl + H` to swipe up once from the bottom edge. If you've already authenticated, the Lock Screen closes. If prompted, use Face ID or your passcode.
+- Keyboard input, paste, the AI's iPhone access and local commands require the Home Screen or an app.
+
+### Unlock with passcode
+
+While the iPhone is asleep or locked, click **Unlock** below the shared screen and type the passcode. In a wide window the button says **Unlock with passcode**. If you hid all bottom buttons, click the open padlock in the sidebar. iPhoneDesk wakes the iPhone, enters the passcode and closes the box when it unlocks.
+
+- Once allowed, the box also opens when you drag up from the bottom of the shared screen or press `Ctrl + H`. You can also just start typing on the Lock Screen.
+- With a very dark wallpaper the box doesn't open after a swipe. Click the **Unlock** button.
+- After a failed try, the display turns off and on once first.
+- The first time, you're asked to allow this for that iPhone. Turn it off under **⋯ → Settings → Input → Unlock with passcode** while sharing.
+- Each time you click **Unlock** in the box, the passcode is entered once. After three failed tries in a row, unlock the iPhone on the device itself.
+- The passcode can have up to 64 English letters, digits and symbols. If the iPhone uses a different hardware keyboard layout, letters and symbols may come out wrong.
+- It isn't available in **View only**.
 
 ## Clipboard
 
@@ -140,7 +152,7 @@ To unpair it, open **Settings → Privacy & Security → Safety Check → Manage
 | The app can't confirm that the last session ended. | Select the same iPhone and click **Check sharing**. |
 | Clicks do nothing. | If the title bar says **View only**, clear the checkbox and reconnect. Otherwise press `F5`. Some apps don't accept input from the PC. |
 | Text doesn't go in. | Close Notification Center. If that doesn't help, copy some plain text on the iPhone and try again. |
-| The screen is black or shows the Lock Screen. | Press `Ctrl + Shift + H` to wake a sleeping display. On the [Lock Screen](#lock-screen), press `Ctrl + H` to swipe up and authenticate on the iPhone if prompted. |
+| The screen is black or shows the Lock Screen. | Press `Ctrl + Shift + H` to wake a sleeping display. On the [Lock Screen](#lock-screen), click **Unlock with passcode**, or press `Ctrl + H` to swipe up and use Face ID. |
 | The camera or microphone won't work. | Press `Ctrl + Shift + C` to [pause sharing](#camera-and-microphone). |
 | An AI tool is missing from the list. | Choose **Rescan installed AI tools** in the menu at the top of the chat. |
 
@@ -191,6 +203,8 @@ If you registered iPhoneDesk in Codex, run `codex mcp remove iphonedesk` too.
 
 ## Privacy
 
-When you can, stop sharing and enter passwords or pay on the iPhone itself. The `%LOCALAPPDATA%\iPhoneDesk` folder holds iPhone names, IP addresses, AI chats and Wi-Fi keys protected by your Windows account. Keys from older versions may remain in `%USERPROFILE%\.pymobiledevice3`. Don't share either folder with anyone. If you run from source, keep the `wifi-*.dpapi` files in the project folder private too.
+When you can, stop sharing and enter passwords or pay on the iPhone itself. A passcode typed for [Unlock with passcode](#unlock-with-passcode) goes only to the iPhone and isn't stored or logged. AI chat and local commands can't use or see it.
+
+The `%LOCALAPPDATA%\iPhoneDesk` folder holds iPhone names, IP addresses, AI chats and Wi-Fi keys protected by your Windows account. Keys from older versions may remain in `%USERPROFILE%\.pymobiledevice3`. Don't share either folder with anyone. If you run from source, keep the `wifi-*.dpapi` files in the project folder private too.
 
 [Usage statistics](CONNECTION_STATS.md) are sent only if you agree. Once a day, the app sends its version and whether you used it on three or more of the last seven days. You can turn this off under **⋯ → Settings → Connection settings → Share usage statistics**.

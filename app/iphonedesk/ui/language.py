@@ -350,9 +350,42 @@ ENGLISH = {
     "Siri 호출": "Activate Siri",
     "iPhone 잠그기": "Lock iPhone",
     "iPhone 화면 깨우기": "Wake iPhone",
-    "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다.": (
+    "암호로 잠금 해제": "Unlock with passcode",
+    "iPhone에서 잠금을 푸세요": "Unlock on the iPhone",
+    "iPhone에서\n잠금 해제": "Unlock on\nthe iPhone",
+    "이 iPhone의 암호를 PC에서 입력할까요?": "Enter this iPhone’s passcode on the PC?",
+    "허용하면 이 PC를 쓰는 사람이 여기에 암호를 입력해 iPhone의 잠금을 풀 수 있습니다.": (
+        "Whoever uses this PC can then unlock the iPhone by typing its passcode here."
+    ),
+    "암호는 저장하지 않습니다. 설정에서 끌 수 있습니다.": (
+        "The passcode isn’t stored. You can turn this off in Settings."
+    ),
+    "암호는 저장하지 않습니다.": "The passcode isn’t stored.",
+    "iPhone 화면을 클릭하면 다시 입력할 수 있습니다.": "Click the iPhone screen to type again.",
+    "잠금 해제를 누르면 PC에서 암호를 입력할 수 있습니다.": "Click Unlock to type the passcode on the PC.",
+    "허용": "Allow",
+    "iPhone 암호": "iPhone passcode",
+    "잠금 해제": "Unlock",
+    "화면을 켜는 중…": "Waking the display…",
+    "암호 화면을 여는 중…": "Opening the passcode screen…",
+    "암호를 입력하는 중…": "Typing the passcode…",
+    "잠금 해제를 확인하는 중…": "Checking…",
+    "잠금이 풀리지 않았습니다. 암호를 확인하고 다시 입력하세요.": (
+        "The iPhone didn’t unlock. Check the passcode and try again."
+    ),
+    "입력이 중간에 끊겼습니다. 처음부터 다시 입력하세요.": (
+        "Typing was interrupted. Enter the whole passcode again."
+    ),
+    "암호를 보내지 못했습니다. 다시 시도하세요.": "Couldn’t send the passcode. Try again.",
+    "세 번 실패했습니다. iPhone에서 잠금을 푸세요.": "3 tries failed. Unlock it on the iPhone.",
+    "영문, 숫자, 기호만 입력할 수 있습니다. 한/영 키를 확인하세요.": (
+        "Use only English letters, digits and symbols. Check your input language."
+    ),
+    "암호는 64자까지 입력할 수 있습니다.": "A passcode can have up to 64 characters.",
+    "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다. 암호로 잠금 해제를 누르면 PC에서 암호를 입력할 수 있습니다.": (
         "On the Lock Screen, click or drag with the left mouse button. "
-        "Scroll for notifications or Shift+scroll for widgets."
+        "Scroll for notifications or Shift+scroll for widgets. "
+        "Click Unlock with passcode to type the passcode on the PC."
     ),
     "iPhone 화면 깨우기  ·  Ctrl+Shift+H": "Wake iPhone  ·  Ctrl+Shift+H",
     "화면을 깨울 수 없습니다. iPhone에서 화면을 켜 주세요.": "Couldn't wake your iPhone. Wake it on the device.",
@@ -691,7 +724,7 @@ ENGLISH = {
         "After closing the window, right-click iPhoneDesk in the system tray to reopen it or quit."
     ),
     "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.": "You can stop sharing from the right sidebar.",
-    "암호 입력과 결제는 되도록 iPhone에서 직접 하세요.": "Enter passwords and pay on your iPhone when you can.",
+    "앱 비밀번호 입력과 결제는 되도록 iPhone에서 직접 하세요.": "Enter passwords and pay on your iPhone when you can.",
     "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.": (
         "USB and Wi-Fi require Developer Mode. This PC may appear as a Mac."
     ),
@@ -793,7 +826,7 @@ ENGLISH = {
     "iPhone 화면 상태를 확인하지 못했습니다. 다시 연결해 주세요.": "Couldn’t check the iPhone display. Please reconnect.",
     "iPhone 화면을 켜고 잠금을 풀어 주세요.": "Wake and unlock your iPhone.",
     "화면이 바뀌었습니다. 다시 시도해 주세요.": "The screen changed. Try again.",
-    "iPhone에서 잠금을 풀어 주세요.": "Unlock your iPhone.",
+    "iPhone의 잠금을 먼저 풀어 주세요.": "Unlock your iPhone.",
     "잠금 상태를 확인하지 못했습니다. iPhone에서 화면을 확인해 주세요.": "Couldn’t check the lock status. Look at your iPhone.",
     "화면 공유 상태가 바뀌어 입력을 취소했습니다.": "Input canceled because screen sharing changed.",
     "화면이 바뀌어 입력을 취소했습니다. 다시 시도하세요.": "Input canceled because the screen changed. Try again.",
@@ -909,6 +942,18 @@ ENGLISH = {
     ),
     "오른쪽 사이드바를 접고 펼칠 수 있으며 마지막 배치를 기억합니다.": (
         "Added a collapsible right sidebar that remembers its state."
+    ),
+    "iPhone이 잠겨 있을 때 PC에서 암호를 입력해 잠금을 풀 수 있습니다. iPhone마다 처음 한 번 허용하면 됩니다.": (
+        "Unlock a locked iPhone by typing its passcode on the PC. You allow it once for each iPhone."
+    ),
+    "잠금 화면에서 위로 끌어 올리거나 Ctrl+H를 누르거나 암호를 바로 치기 시작하면 입력창이 열립니다.": (
+        "The passcode box opens when you drag up on the Lock Screen, press Ctrl+H or just start typing."
+    ),
+    "암호는 저장하지 않으며 AI 대화와 로컬 명령은 이 기능을 쓸 수 없습니다.": (
+        "The passcode isn’t stored, and AI chat and local commands can’t use this feature."
+    ),
+    "iPhone의 응답이 한 번 늦어지면 다시 연결할 때까지 잠금 화면을 조작할 수 없던 문제를 고쳤습니다.": (
+        "Fixed Lock Screen controls that stopped working until you reconnected after one slow reply from the iPhone."
     ),
     "직접 요청하거나 확인하면 AI가 메시지 전송, 삭제, 결제, 비밀번호 입력도 대신할 수 있습니다.": (
         "The AI can now send messages, delete items, pay or enter passwords when you ask for it or confirm it."

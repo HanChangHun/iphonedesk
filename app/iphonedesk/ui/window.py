@@ -31,6 +31,7 @@ from iphonedesk.ui.chat import ChatPanel
 from iphonedesk.ui.keyboard import EDITOR_LIMIT, K, PCKeyboard
 from iphonedesk.ui.language import Language
 from iphonedesk.ui.media import WAKE_TIP, MediaControls, check, title
+from iphonedesk.ui.passcode import UNLOCK, PasscodeUnlock
 from iphonedesk.ui.picker import PhonePicker
 from iphonedesk.ui.preferences import DEFAULT_BOTTOM, Preferences
 from iphonedesk.ui.releases import ReleaseNotes, should_show_after_update
@@ -116,6 +117,7 @@ class Window(QWidget):
         self.chat = None
         self.build()
         self.media_ui = MediaControls(self)
+        self.passcode = PasscodeUnlock(self)
         self._restore_geometry()
         self._connect_engine()
         self._start_timers()
@@ -215,6 +217,7 @@ class Window(QWidget):
         self.sync_connection()
         self.update_brand()
         self.media_ui.update()
+        self.passcode.update_labels()
         self.view.update()
         if self.chat:
             self.chat.update_labels()
@@ -461,6 +464,10 @@ class Window(QWidget):
         }
         for control in self.bottom_buttons.values():
             control.setParent(self.navigation)
+            # The unlock button hides some of them. The others stay in place.
+            policy = control.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            control.setSizePolicy(policy)
         saved = self.settings.value("bottomButtons")
         order = tuple(saved.split(",")) if isinstance(saved, str) else ()
         visible = [key for key in order if key != "hidden"]
@@ -557,6 +564,9 @@ class Window(QWidget):
             self.view.setFocusProxy(target)
         # Keep the IME target focused at zero height so Windows can start the
         # next composition. An empty preview must not obscure the home indicator.
+        if not automatic and self.focusWidget() is self.pc:
+            # Otherwise Qt moves the focus into the docked chat.
+            self.view.setFocus()
         self.pc.setVisible(automatic)
         pending = automatic and bool(self.pc.text() or self.pc.preedit)
         height = 38 if manual or pending else 0
@@ -633,7 +643,7 @@ class Window(QWidget):
         view_only = self.engine.view_only if live else self.picker.view_check.isChecked()
         wake = live and not view_only and self.engine.can_wake()
         ready = live and not self.engine.paused and not wake
-        for item in (self.capture_btn, self.record_btn, self.stop_divider, self.stop_btn):
+        for item in (self.capture_btn, self.stop_divider, self.stop_btn):
             item.setVisible(live)
         self.capture_btn.setEnabled(ready)
         self.record_btn.setEnabled(ready)
@@ -643,14 +653,19 @@ class Window(QWidget):
         self.wake_btn.setVisible(wake)
         self.wake_btn.setEnabled(wake)
         has_buttons = self.navigation.layout().count() > 0
+        locked = live and bool(self.passcode.offer)
+        side = locked and not has_buttons and not self.sidebar.isHidden()
+        self.passcode.side_btn.setVisible(side)
+        self.record_btn.setVisible(live and not side)
         height = self.bottom.height() if has_buttons and not view_only and self.state != "wait" else 0
         self.navigation_space.changeSize(0, height, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Maximum)
         self.content.invalidate()
         navigate = ready and not view_only and has_buttons
         self.navigation.setEnabled(navigate)
-        self.navigation.setVisible(navigate)
+        self.navigation.setVisible(navigate or (locked and has_buttons))
+        self.passcode.show_row(locked and not side)
         self.show_sidebar_btn.setVisible(self.sidebar.isHidden())
-        self.bottom.setVisible(navigate or self.sidebar.isHidden())
+        self.bottom.setVisible(navigate or (locked and not side) or self.sidebar.isHidden())
 
     def _show_session(self, message, preview):
         target = self.engine.target
@@ -674,6 +689,8 @@ class Window(QWidget):
 
     def _end_session(self):
         """Clear the last picture, any unsent input and the media controls."""
+        self.passcode.close()
+        self.passcode.set_offer("")
         self.media_ui.reset()
         if self.started:
             self.last_session = self.started + " ~ " + time.strftime("%H:%M:%S")
@@ -817,6 +834,7 @@ class Window(QWidget):
             self.close_menu()
             self.update_controls()
             self.media_ui.update()
+        self.passcode.sync()
         if self.engine.paused:
             return
         if self.engine.running and self.engine.frames:
@@ -991,10 +1009,22 @@ class Window(QWidget):
         self.field.setFocus()
 
     def hide_editor(self):
+        # Hiding the focused line can move the focus into the chat, so look first.
+        elsewhere = self.focusWidget() is self or (self.chat and self.chat.has_focus())
         self.composer.hide()
         self.update_composition()
-        if not (self.chat and self.chat.has_focus()):
+        if not elsewhere:
             self.view.setFocus()
+
+    def keyPressEvent(self, event):
+        if self.focusWidget() is self and self.state == "live" and event.text().isprintable():
+            if self.passcode.take(event):
+                return
+            # The passcode sheet has closed by itself, and the rest of the passcode must go nowhere.
+            if event.text():
+                self.toast("iPhone 화면을 클릭하면 다시 입력할 수 있습니다.")
+            return
+        super().keyPressEvent(event)
 
     def paste(self):
         self.transfer_pc("clipboard")
@@ -1280,8 +1310,11 @@ class Window(QWidget):
                     ui("iPhone 화면 깨우기") + "\tCtrl+Shift+H",
                     lambda: self.media_ui.side_button(gen, "wake"),
                 )
+            if self.passcode.state() == "ready":
+                menu.addAction(ui(UNLOCK), self.passcode.start)
+            if not menu.isEmpty():
                 menu.addSeparator()
-            elif interactive:
+            if interactive:
                 self._add_access_actions(menu)
             self.media_ui.add_capture(menu)
             menu.addSeparator()
@@ -1367,9 +1400,12 @@ class Window(QWidget):
             label = "iPhone → PC 자동 복사 (일시 중지)" if suspended else "iPhone → PC 자동 복사"
             check(settings, ui(label), receiving, self.set_receiving).setEnabled(bool(self.engine.target))
             check(settings, ui("홈 바 클릭과 더블클릭"), self.media_ui.home_bar, self.media_ui.set_home_bar)
-            if not control or not control.enabled or self.chat_active:
-                commands = settings.addAction(ui("로컬 명령 허용 · MCP"), lambda: self.set_commands(True))
-                commands.setEnabled(control is not None and not self.chat_active)
+        if live and not self.engine.view_only and self.passcode.target:
+            # Also while the iPhone sleeps, so that the permission can always be withdrawn.
+            check(settings, ui(UNLOCK), self.passcode.allowed, self.passcode.set_allowed)
+        if interactive and (not control or not control.enabled or self.chat_active):
+            commands = settings.addAction(ui("로컬 명령 허용 · MCP"), lambda: self.set_commands(True))
+            commands.setEnabled(control is not None and not self.chat_active)
         settings.input_actions = settings.actions()
         self.media_ui.add_capture_settings(settings, live)
         connection = settings.addMenu(ui("연결 설정"))
@@ -1422,14 +1458,14 @@ class Window(QWidget):
                 "창을 닫은 뒤에는 시스템 트레이의 iPhoneDesk 아이콘을 우클릭해 열거나 종료할 수 있습니다."
                 if self.tray is not None
                 else "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.",
-                "암호 입력과 결제는 되도록 iPhone에서 직접 하세요.",
+                "앱 비밀번호 입력과 결제는 되도록 iPhone에서 직접 하세요.",
                 f"{APP_NAME}  {VERSION}",
             ],
             details=[
                 "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.",
                 "화면만 보려면 연결 전에 보기 전용을 켜세요. 조작하려면 끄고 다시 연결하세요.",
                 "iOS 27.2 이상에서는 iPhone에서 카메라를 열면 공유가 잠시 멈추고 끝나면 돌아옵니다. 마이크를 쓰려면 ⋯ → 카메라·마이크 사용을 선택하세요.",
-                "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다.",
+                "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다. 암호로 잠금 해제를 누르면 PC에서 암호를 입력할 수 있습니다.",
                 "iPhone 입력란을 클릭하고 PC로 입력하세요. 잠시 멈추면 iPhone 클립보드를 통해 붙여넣습니다.",
                 "로컬 명령은 ⋯ 메뉴에서 확인 번호를 대조한 뒤 허용하세요. 5분간 입력이 없으면 꺼집니다.",
             ],
@@ -1526,6 +1562,7 @@ class Window(QWidget):
 
     def revoke_session(self):
         self.session_change += 1
+        self.passcode.close()
         self.deactivate(defer_ui=True)
         if self.chat:
             self.chat.suspend()
@@ -1582,6 +1619,7 @@ class Window(QWidget):
         if self.closing:
             return
         self.session_change += 1
+        self.passcode.close()
         generation = self.engine.generation
         self.engine.set_minimized(True)
         if self.chat:
@@ -1653,6 +1691,7 @@ class Window(QWidget):
         # Revoke the session before any potentially slow preference or media writes.
         self.closing = True
         self.engine.closing = True
+        self.passcode.close()
         self.engine.change(False)
         if self.preferences is not None:
             self.preferences.close()

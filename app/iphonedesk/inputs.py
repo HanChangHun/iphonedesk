@@ -41,6 +41,11 @@ class InputQueue:
         self.move_after = 0.0
         self.last_power = float("-inf")
         self._unlock_handle = None
+        self.passcode_left = False
+        # A small copy of the open passcode screen, and the task that looks for it after a swipe.
+        self.passcode_screen = self._passcode_watch = self._before_swipe = None
+        # The cover on which it is open, as far as we know. Any new swipe may close it.
+        self.passcode_revision = None
         self._last_touch_frame = -1
         self._last_auto_recover = float("-inf")
         self.clear_touch_history()
@@ -51,8 +56,7 @@ class InputQueue:
         self._unresponsive_touches = 0
 
     def _unlocked(self):
-        cover = self.mirror.cover
-        return cover.visible is False and not cover.standby and cover.awake
+        return self.mirror.cover.unlocked
 
     def _cancel_unlock_prime(self):
         if self._unlock_handle is not None:
@@ -60,6 +64,8 @@ class InputQueue:
             self._unlock_handle = None
 
     def schedule_unlock_prime(self):
+        # An unlocked iPhone has no old digits.
+        self.passcode_left = False
         if not self.active() or self.engine.loop is None:
             return
         self._cancel_unlock_prime()
@@ -127,8 +133,20 @@ class InputQueue:
         self.pending.append(("command", (job,), time.monotonic()))
         self.available.set()
 
+    def unlock(self, passcode):
+        """The only entry for this action. `enqueue` refuses it, so no other input can start it."""
+        if not self.active() or self.engine.minimized:
+            self._drop(passcode)
+            return
+        self.pending.append(("unlock", (passcode,), time.monotonic()))
+        self.available.set()
+
+    def _drop(self, passcode):
+        passcode.wipe()
+        self.engine.unlock_changed.emit(passcode, "stopped")
+
     def enqueue(self, action, args, stamp):
-        if not self.active():
+        if not self.active() or action == "unlock":
             return
         if self.engine.minimized or stamp <= self.engine.input_cutoff:
             if action in TRANSFER_ACTIONS:
@@ -166,6 +184,8 @@ class InputQueue:
             action, args, _stamp = self.pending.popleft()
             if action == "command":
                 args[0].cancel()
+            elif action == "unlock":
+                self._drop(args[0])
             elif action in TRANSFER_ACTIONS:
                 self.result(action, False, RESET_QUEUE)
 
@@ -219,8 +239,9 @@ class InputQueue:
         if action == "down" and self.cover_contact is not None:
             # Commands use prepare_input("down") directly and never get this exception.
             action = "cover_touch"
-        elif action == "home" and m.cover.visible:
-            # Request the normal swipe to authenticate. iOS decides whether to open.
+        elif action in ("home", "switcher") and m.cover.visible:
+            # Request the normal swipe to authenticate. iOS decides whether to open. There is no app
+            # switcher over the Lock Screen, and `_send` swipes up for both.
             action = "cover_home"
         if action == "down" and self._unlocked():
             if m.need_refresh or m.cover.slept:
@@ -320,7 +341,10 @@ class InputQueue:
         elif action == "notifications" or (action in COVER_BUTTONS and m.cover.visible):
             # A manual Home swipe can also bring up the iPhone's own authentication UI.
             if m.point is None:
-                await m.swipe_cover(opening=not m.cover.visible)
+                opening = not m.cover.visible
+                plain = None if opening else self._lock_picture()
+                await m.swipe_cover(opening=opening)
+                self._watch_passcode(plain)
         elif action == "home":
             await m.home()
         elif action == "switcher" and m.point is None:
@@ -437,6 +461,36 @@ class InputQueue:
         except Exception as exc:  # noqa: BLE001 - isolate service failures without logging payloads
             await self._recover(action, exc)
 
+    async def _unlock(self, passcode):
+        from iphonedesk.unlock import Unlock
+
+        self._watch_passcode(None)
+        await Unlock(self, passcode).run()
+
+    def _lock_picture(self):
+        from iphonedesk.unlock import lock_picture
+
+        return lock_picture(self) if self.mirror.cover.can_unlock else None
+
+    def found_passcode_screen(self, picture):
+        self.passcode_screen, self.passcode_revision = picture, self.mirror.cover.revision
+
+    def _watch_passcode(self, before):
+        """Look for the passcode screen after a swipe up. None only ends the search."""
+        from iphonedesk.unlock import opened, watch
+
+        if before is not None:
+            self.passcode_revision = None
+        running, self._passcode_watch = self._passcode_watch, None
+        if running is not None and not running.done():
+            running.cancel()
+            if before is not None and opened(self._before_swipe, before):
+                # The first swipe has already opened it. Compare with the Lock Screen before both.
+                before = self._before_swipe
+        self._before_swipe = before
+        if before is not None:
+            self._passcode_watch = asyncio.create_task(watch(self, before))
+
     async def run(self):
         try:
             while self.engine.current(self.generation) and not self.engine.view_only:
@@ -457,10 +511,13 @@ class InputQueue:
                             await job.session.perform(job, stamp)
                         else:
                             job.cancel()
+                    elif action == "unlock":
+                        await self._unlock(*args)
                     else:
                         await self._manual(action, args, stamp)
                 finally:
                     self.processing = False
         finally:
             self._cancel_unlock_prime()
+            self._watch_passcode(None)
             self.discard()
