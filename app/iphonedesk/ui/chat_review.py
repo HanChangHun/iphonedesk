@@ -5,10 +5,17 @@ from math import ceil
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTransform
-from PySide6.QtWidgets import QLabel, QPlainTextEdit
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton
 
-from iphonedesk.commands.chat import top_edge_pull
+from iphonedesk.commands.chat import review_kind, top_edge_pull
 from iphonedesk.ui.widgets import DeskDialog
+
+ALWAYS = {
+    "type": "이 대화에서 글 입력 계속 허용",
+    "return": "이 대화에서 리턴 키 계속 허용",
+    "touch": "이 대화에서 입력 후 탭·쓸기 계속 허용",
+    "pull": "이 대화에서 상단 쓸어 내리기 계속 허용",
+}
 
 
 def _preview(text):
@@ -52,6 +59,8 @@ def _gesture(screen, view, args):
 
 
 class InputReview(DeskDialog):
+    remember = False
+
     @classmethod
     def create(cls, panel, op, args, view):
         ui = panel.ui
@@ -97,12 +106,14 @@ class InputReview(DeskDialog):
         else:
             return None
         dialog = cls(panel, title, [tip], accept=accept, decline="작업 중단", extra=extra)
+        dialog._add_always(ui(ALWAYS[review_kind(op, args, view)]))
         if op == "type":
             bar = extra.verticalScrollBar()
 
             def check_end():
                 enabled = bar.value() == bar.maximum()
                 dialog.approve.setEnabled(enabled)
+                dialog.always.setEnabled(enabled)
                 dialog.approve.setText(ui(accept if enabled else "끝까지 확인해 주세요"))
 
             bar.rangeChanged.connect(check_end)
@@ -110,13 +121,27 @@ class InputReview(DeskDialog):
             check_end()
         return dialog
 
+    def _add_always(self, text):
+        self.always = QPushButton(text)
+        self.always.setAutoDefault(False)
+        self.always.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.always.clicked.connect(self._accept_always)
+        line = QHBoxLayout()
+        line.setContentsMargins(19, 8, 19, 0)
+        line.addWidget(self.always)
+        self.stack.insertLayout(self.stack.count() - 1, line)
+
+    def _accept_always(self):
+        self.remember = True
+        self.accept()
+
     def show_until(self, expires, active):
         self.expires = expires
         self.active = active
         self.remaining = QLabel()
         self.remaining.setObjectName("description")
         self.remaining.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.stack.insertWidget(self.stack.count() - 1, self.remaining)
+        self.stack.insertWidget(self.stack.count() - 2, self.remaining)
         if self.refresh():
             self.adjustSize()
             self.open()

@@ -229,6 +229,122 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("notification", cli.SCREEN_WARNING.lower())
         self.assertIn("banner", cli.SCREEN_WARNING.lower())
 
+    async def test_an_action_allowed_for_the_chat_is_not_asked_again_until_reset(self):
+        self.e.target = "a" * 64
+        self.assertTrue(self.access.grant("control"))
+        decisions = []
+
+        def review(op, args, view, expires, approve):
+            decisions.append(op)
+            approve(remember=True)
+
+        self.access.review = review
+
+        async def act(name, access=self.access, **args):
+            view = metadata(await self.call("iphone_screen", access=access))["view"]
+            self.assertTrue((await self.call(name, access=access, view=view, **args))["success"])
+
+        async def task(access=self.access):
+            await act("iphone_swipe", access, x=120, y=10, to_x=120, to_y=200, ms=200)
+            await act("iphone_type", access, text="text")
+            await act("iphone_tap", access, x=5, y=70)
+            await act("iphone_swipe", access, x=5, y=70, to_x=5, to_y=60, ms=100)
+            await act("iphone_button", access, button="return")
+
+        every = ["swipe", "type", "tap", "button"]
+        await task()
+        self.assertEqual(decisions, every)
+        # The choice outlives a task, a stop and a renewed grant, but not another phone.
+        self.access.end_turn()
+        await task()
+        self.access.revoke()
+        self.assertTrue(self.access.grant("control"))
+        await task()
+        self.assertEqual(decisions, every)
+        self.e.target = "b" * 64
+        await task()
+        self.assertEqual(decisions, every * 2)
+        self.access.end_turn()
+        self.access.forget()
+        await task()
+        self.assertEqual(decisions, every * 3)
+        other = chat.PhoneAccess(self.e)
+        other.review = review
+        self.assertTrue(self.access.transfer_to(other))
+        await task(other)
+        self.assertEqual(decisions, every * 4)
+        other.revoke()
+
+    async def test_allowing_one_kind_keeps_asking_about_the_others(self):
+        self.assertTrue(self.access.grant("control"))
+        decisions = []
+
+        def review(op, args, view, expires, approve):
+            decisions.append(op)
+            approve(remember=op == "type")
+
+        self.access.review = review
+        for _ in range(2):
+            for name, args in (
+                ("iphone_type", {"text": "text"}),
+                ("iphone_tap", {"x": 5, "y": 70}),
+                ("iphone_button", {"button": "return"}),
+            ):
+                view = metadata(await self.call("iphone_screen"))["view"]
+                self.assertTrue((await self.call(name, view=view, **args))["success"])
+        self.assertEqual(decisions, ["type", "tap", "button", "tap", "button"])
+
+        # An approval that went stale is neither carried out nor remembered.
+        requests, results = [], []
+        self.access.review = lambda *parts: requests.append(parts)
+        view = metadata(await self.call("iphone_screen"))["view"]
+        self.access.begin("iphone_button", {"view": view, "button": "return"}, results.append)
+        self.c.changed()
+        requests[0][-1](remember=True)
+        self.assertFalse(results[0]["success"])
+        view = metadata(await self.call("iphone_screen"))["view"]
+        self.access.begin("iphone_button", {"view": view, "button": "return"}, results.append)
+        self.assertEqual(len(requests), 2)
+
+    async def test_full_access_never_reviews_but_leaving_it_mid_task_does(self):
+        self.assertTrue(self.access.grant("full"))
+        self.assertEqual((self.access.choice, self.access.mode), ("full", "control"))
+        self.access.review = lambda *_: self.fail("full access must not ask")
+
+        async def act(access, name, **args):
+            view = metadata(await self.call("iphone_screen", access=access))["view"]
+            return (await self.call(name, access=access, view=view, **args))["success"]
+
+        self.assertTrue(await act(self.access, "iphone_swipe", x=120, y=10, to_x=120, to_y=200, ms=200))
+        self.assertTrue(await act(self.access, "iphone_type", text="text"))
+        self.assertTrue(await act(self.access, "iphone_tap", x=5, y=7))
+        self.assertTrue(await act(self.access, "iphone_button", button="return"))
+        self.m.transfer.assert_awaited_once_with("text", restore=True, typing=True)
+        self.m.key.assert_awaited_once_with(40)
+        # A view still works only once.
+        view = metadata(await self.call("iphone_screen"))["view"]
+        self.assertTrue((await self.call("iphone_button", view=view, button="home"))["success"])
+        self.assertFalse((await self.call("iphone_type", view=view, text="again"))["success"])
+
+        decisions = []
+        self.access.review = lambda op, args, view, expires, approve: (decisions.append(op), approve())
+        self.assertTrue(self.access.grant("control"))
+        self.assertEqual(self.access.choice, "control")
+        self.assertTrue(await act(self.access, "iphone_tap", x=5, y=7))
+        self.assertEqual(decisions, ["tap"])
+
+        self.assertTrue(self.access.grant("full"))
+        other = chat.PhoneAccess(self.e)
+        self.assertTrue(self.access.transfer_to(other))
+        self.assertEqual((self.access.choice, other.choice), ("off", "full"))
+        self.assertTrue(await act(other, "iphone_button", button="return"))
+        other.revoke()
+        self.assertEqual(other.choice, "off")
+        self.assertTrue(other.grant("screen"))
+        self.assertEqual(other.choice, "screen")
+        self.assertFalse((await self.call("iphone_type", access=other, view="a" * 32, text="no"))["success"])
+        other.revoke()
+
     async def test_stale_or_invalidated_approval_cannot_type_or_press_return(self):
         requests, results = [], []
         self.access.review = lambda *parts: requests.append(parts)

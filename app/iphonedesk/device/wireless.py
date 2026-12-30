@@ -42,7 +42,7 @@ from iphonedesk.device.link import (
 from iphonedesk.device.profile import OFFLINE, USB_HINTS, WIFI_TARGET, display_name
 from iphonedesk.diagnostics import Code, Scan
 
-SETUP_REQUIRED = "Wi-Fi 관리에서 등록하거나 USB를 연결하세요."
+SETUP_REQUIRED = "USB로 연결한 뒤 Wi-Fi 등록을 누르세요."
 IMAGE_FAILED = "개발자 이미지를 받으려면 인터넷을 확인하거나 USB로 연결하세요."
 NO_ROUTE = "iPhone 잠금을 풀고 같은 네트워크에 연결하세요."
 PAIRING_MISSING = wifi_trust.MISSING

@@ -66,13 +66,11 @@ def failure_code(error):
 def status_for(e, transport="usb"):
     from pymobiledevice3.remote.core_device.display_service import is_media_in_use_error
 
-    from iphonedesk.device import pairing, wireless
+    from iphonedesk.device import wireless
     from iphonedesk.device.link import NotReady, pairing_issue
 
     if isinstance(e, NotReady):
         return str(e)
-    if transport == "pair":
-        return pairing.FAILED
     if is_media_in_use_error(e):
         return "카메라나 마이크 사용이 끝나면 다시 연결하세요."
     if transport in ("wifi", "check_wifi"):
@@ -90,8 +88,6 @@ class Engine(QObject):
     usb_ready = Signal(int, object)
     discovered = Signal(int, object, str)
     verified_name = Signal(str, str)
-    pairing_step = Signal(int, str, str)
-    paired = Signal(int, str, str)
     share_pending = Signal(str, bool)
     input_result = Signal(int, str, bool, str)
     finished = Signal()
@@ -145,8 +141,6 @@ class Engine(QObject):
         self.receive_token = None
         self._copy_epoch = object()
         self.scan_task = None
-        self._pairing_review = None
-        self._saved_pairing = None
         self.thread = threading.Thread(target=self.run, name="iPhoneDesk", daemon=True)
         self.wakeup = None
         self.last_status = None
@@ -154,47 +148,6 @@ class Engine(QObject):
 
     def current(self, gen):
         return gen == self.generation and self.enabled and not self.closing
-
-    async def review_pairing(self, gen, name):
-        """Wait for the PC to approve this exact phone after the iPhone accepted the code."""
-        decision = asyncio.get_running_loop().create_future()
-        self._pairing_review = decision
-        try:
-            self.pairing_step.emit(gen, "review", name)
-            await decision
-        finally:
-            self._pairing_review = None
-
-    def approve_pairing(self, gen):
-        def accept():
-            decision = self._pairing_review
-            if (
-                self.current(gen)
-                and self.transport == "pair"
-                and decision is not None
-                and not decision.done()
-            ):
-                decision.set_result(None)
-
-        if self.loop and self.current(gen):
-            with contextlib.suppress(RuntimeError):
-                self.loop.call_soon_threadsafe(accept)
-
-    def commit_pairing(self, gen, keep):
-        """Order the in-memory commit and its receipt against cancellation. All writes are done."""
-        with self._selection_lock:
-            if not self.current(gen) or self.transport != "pair":
-                return False
-            keep()
-            self._saved_pairing = gen
-            self._diagnostics.finish(gen, Code.OK)
-            return True
-
-    def take_late_pairing_notice(self):
-        """A selection change can discard the success signal after the record was committed."""
-        with self._selection_lock:
-            saved, self._saved_pairing = self._saved_pairing, None
-            return saved is not None and saved != self.generation
 
     def connection_report(self):
         with self._selection_lock:
@@ -942,7 +895,7 @@ class Engine(QObject):
                     self.reason = message
                     if request.transport in ("allow", "register"):
                         self._diagnostics.finish(gen, Code.OK)
-                    if request.transport in ("register", "pair"):
+                    if request.transport == "register":
                         self.transport = "wifi"
 
     async def _wait_for_change(self, gen):
@@ -968,7 +921,6 @@ class Engine(QObject):
         if interrupted:
             with self._selection_lock:
                 if gen == self.generation:
-                    self._saved_pairing = None
                     self.reason = notice
         if not self._manual_wait:
             self.say("pause", self.reason or READY, gen)

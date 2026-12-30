@@ -1035,7 +1035,10 @@ class Window(QWidget):
             dot = f"background:{color};border:1px solid #34254b;border-radius:4px;"
             if self.ai_dot.styleSheet() != dot:
                 self.ai_dot.setStyleSheet(dot)
-            tip += " · " + self.ui("화면과 조작 허용" if grant.control else "화면만 허용")
+            full = self.chat.client.access.choice == "full"
+            tip += " · " + self.ui(
+                "전체 허용" if full else "화면과 조작 허용" if grant.control else "화면만 허용"
+            )
         self.ai_btn.setToolTip(tip)
         self.ai_btn.setAccessibleName(tip)
         text = APP_NAME
@@ -1424,7 +1427,6 @@ class Window(QWidget):
             ],
             details=[
                 "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.",
-                "무선 등록은 기기 선택 화면의 ⋯ → Wi-Fi 관리 → 케이블 없이 등록에서 시작하세요.",
                 "화면만 보려면 연결 전에 보기 전용을 켜세요. 조작하려면 끄고 다시 연결하세요.",
                 "iOS 27.2 이상에서는 iPhone에서 카메라를 열면 공유가 잠시 멈추고 끝나면 돌아옵니다. 마이크를 쓰려면 ⋯ → 카메라·마이크 사용을 선택하세요.",
                 "잠금 화면에서도 왼쪽 버튼으로 클릭하거나 드래그할 수 있습니다. 휠로 알림을 보고 Shift+휠로 위젯을 봅니다.",
@@ -1613,8 +1615,6 @@ class Window(QWidget):
         # Revoke input before returning to Windows, even inside a modal dialog.
         self.engine.change(False)
         self.wait_settled = False
-        if self.engine.transport == "pair":
-            self.picker.clear_pairing()
         generation = self.engine.generation
         if defer_ui:
             QTimer.singleShot(0, lambda: self.show_stopping(generation))
@@ -1630,7 +1630,7 @@ class Window(QWidget):
             self.wait_settled = False
             self._show_wait("manual")
         elif self.state in ("live", "loading"):
-            self.status("off", "등록 취소 중…" if self.engine.transport == "pair" else "화면 공유 종료 중…")
+            self.status("off", "화면 공유 종료 중…")
 
     def closeEvent(self, event):
         if QApplication.instance().isSavingSession():
@@ -1662,7 +1662,6 @@ class Window(QWidget):
             self.chat.shutdown()
         if self.tray is not None:
             self.tray.hide()
-        self.picker.clear_pairing()
         if not self.isFullScreen() and not self.isMinimized() and not (self.chat and self.chat.expanded):
             self.settings.setValue("geometry", self.saveGeometry())
             self.settings.sync()

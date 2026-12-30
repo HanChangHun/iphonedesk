@@ -167,29 +167,16 @@ class PickerTests(InputWindowTestCase):
         self.assertTrue(self.window.view.isHidden())
         self.assertEqual(self.events, [])
 
-    def test_worker_preparation_blocks_pairing_and_refresh_until_the_first_pause(self):
-        from PySide6.QtWidgets import QMenu
-
+    def test_worker_preparation_blocks_refresh_until_the_first_pause(self):
         picker = self.window.picker
         picker.prepare_search()
         self.assertFalse(picker.find_btn.isEnabled())
-        self.assertFalse(picker.pair_btn.isEnabled())
-        menu = QMenu(self.window)
-        picker.add_wifi_menu(menu)
-        self.assertFalse(menu.actions()[0].menu().actions()[-1].isEnabled())
-        with (
-            patch("iphonedesk.device.pairing.sources") as sources,
-            patch.object(self.engine, "request_scan", return_value=True) as scan,
-        ):
-            picker.start_pairing()
+        with patch.object(self.engine, "request_scan", return_value=True) as scan:
             self.window.reset_input()
-            sources.assert_not_called()
             scan.assert_not_called()
             self.engine.status.emit(self.engine.generation, "pause", engine.READY)
             scan.assert_called_once()
-            self.assertFalse(picker.preparing)
             self.assertTrue(picker.scanning)
-            self.assertTrue(picker.pair_btn.isEnabled())
             self.engine.discovered.emit(self.engine.generation, [], "")
             self.assertTrue(picker.find_btn.isEnabled())
 
@@ -228,6 +215,7 @@ class PickerTests(InputWindowTestCase):
             self.window.set_language(lang)
             picker.show_phones(0, [], wireless.USB_HINTS[Code.TRUST])
             self.app.processEvents()
+            self.app.processEvents()  # Newly wrapped steps settle on the next layout pass.
             self.assertTrue(picker.find_btn.property("primary"))
             self.assertIn(picker.find_btn.text(), picker.intro.steps[-1].text())
             self.assertIn("F5", picker.description.text())
@@ -240,7 +228,7 @@ class PickerTests(InputWindowTestCase):
             )
             self.assertFalse(self.engine.enabled)
 
-    def test_first_use_offers_explicit_wireless_setup_and_a_separate_usb_refresh(self):
+    def test_first_use_starts_with_usb(self):
         with patch("iphonedesk.device.profile.registered", return_value=False):
             for lang in ("ko", "en"):
                 self.window.set_language(lang)
@@ -252,8 +240,8 @@ class PickerTests(InputWindowTestCase):
                 )
                 self.assertIn("https://apps.microsoft.com/detail/", self.window.picker.intro.usb_help.text())
                 self.assertIn("USB", self.window.picker.intro.usb_help.text())
-                self.assertIn(self.window.picker.pair_btn.text(), self.window.picker.intro.steps[2].text())
-                self.assertTrue(self.window.picker.pair_btn.isVisible())
+                self.assertIn(self.window.picker.find_btn.text(), self.window.picker.intro.steps[2].text())
+                self.assertTrue(self.window.picker.find_btn.property("primary"))
                 self.assertTrue(
                     self.window.picker.connect_btn.isHidden() and self.window.picker.wifi_btn.isHidden()
                 )

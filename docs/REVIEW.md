@@ -33,9 +33,11 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Without an iPhone, pick a model, Effort and Fast, then restart the app. Start a new chat, then open one you've sent a message in. | Your choices are still there. New chats use your last settings, and earlier chats keep their own. |
 | Allow screen only and open another chat. Switch providers and phones separately, then switch back. | The menu shows your last choice for each iPhone and provider. New combinations start with access off. |
 | Allow control and wait five minutes. Restart the app, reconnect the same phone and send a message. | Control resumes when you send the message without another confirmation. |
-| Select **iPhone access off**, reconnect and ask about the screen. | The AI cannot see the screen. The access menu has only three choices. |
-| Allow control, ask for text in an empty note and decline. Ask again and approve. | Only the approved text appears. Return and any touches that follow need their own approval. |
+| Select **iPhone access off**, reconnect and ask about the screen. | The AI cannot see the screen. The access menu has only four choices. |
+| Choose **Allow screen and control**, ask for text in an empty note and decline. Ask again and approve. | Only the approved text appears. Return and any touches that follow need their own approval. |
 | Go to the Home Screen on the iPhone while reviewing text. Request another entry and let the countdown expire. | Both prompts close without typing. The chat explains why the task stopped. |
+| Click **Allow typing in this chat** in the typing prompt and ask for more text. Repeat in a new chat. | The same chat types without asking again but still asks before Return. The new chat asks before typing. |
+| Choose **Allow full access** and ask for two lines in an empty note. | You confirm access only the first time. Typing, Return and taps go through without a prompt. |
 
 ## Connection and controls
 

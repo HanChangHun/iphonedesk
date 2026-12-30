@@ -15,7 +15,7 @@ Windows에서 Wi-Fi나 USB로 iPhone을 연결하세요. PC의 마우스와 키�
 
 ## 시작하기
 
-Windows 11 x64와 iOS 27 이상이 필요합니다. 처음에는 USB 연결을 권장합니다. 개발자 모드가 이미 켜져 있다면 시험 기능인 [케이블 없이 등록하기](USAGE.ko.md#케이블-없이-등록하기)도 사용할 수 있습니다.
+Windows 11 x64와 iOS 27 이상이 필요합니다. 처음에는 USB 케이블로 연결합니다.
 
 1. [설치 파일을 확인](SECURITY.md#설치-파일-확인하기)한 뒤 PC에 iPhoneDesk와 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다.
 2. iPhone 잠금을 풀고 USB 데이터 케이블로 연결한 뒤 **신뢰**를 누릅니다.

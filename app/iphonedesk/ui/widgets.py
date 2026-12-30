@@ -351,16 +351,11 @@ class SetupSteps(QWidget):
         self.usb_help.setObjectName("step")
         first.addWidget(self.usb_help)
 
-    def update_labels(self, ui, *, usb):
+    def update_labels(self, ui):
         # Only the bundled Store URL is a link. All phone-provided text stays plain.
-        if usb:
-            self.steps[0].setText(ui("잠금을 풀고 USB로 연결하세요."))
-            self.steps[1].setText(ui("Apple 기기 앱을 확인하세요."))
-            self.steps[2].setText(ui("USB 찾기를 누르세요."))
-        else:
-            self.steps[0].setText(ui("PC와 iPhone을 같은 네트워크에 연결하세요."))
-            self.steps[1].setText(ui("iPhone의 설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요."))
-            self.steps[2].setText(ui("무선 등록을 누르세요."))
+        self.steps[0].setText(ui("잠금을 풀고 USB로 연결하세요."))
+        self.steps[1].setText(ui("Apple 기기 앱을 확인하세요."))
+        self.steps[2].setText(ui("USB 찾기를 누르세요."))
         self.usb_help.setText(
             '<a style="color:#d9bcff" href="https://apps.microsoft.com/detail/9np83lwlpz9k">'
             + ui("USB 연결용 Apple 기기 설치")

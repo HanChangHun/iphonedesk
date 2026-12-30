@@ -117,12 +117,6 @@ Follow [the setup guide](../README.md#get-started) and connect your own iPhone. 
 
 If you have more than one iPhone, select the phone in the app and click **Check sharing** instead. The [review guide](REVIEW.md) lists what to try by hand.
 
-Test [pairing without a cable](USAGE.md#pair-without-a-cable) on a test iPhone you own that has never been registered on this PC. Leave existing pairings in place.
-
-1. With USB unplugged, start pairing and cancel before entering the code. The PC should disappear from the list on the iPhone.
-2. Start again and finish pairing. Sharing should stay off until you click **Use Wi-Fi**.
-3. Restart the iPhone and check that it reconnects.
-
 ## Code
 
 | Location | Contents |
@@ -130,7 +124,7 @@ Test [pairing without a cable](USAGE.md#pair-without-a-cable) on a test iPhone y
 | [app/](../app/) | App `desk.py`, CLI `deskctl.py`, status probe `probe.py`, version and list of shipped files `support.py` |
 | [app/iphonedesk/](../app/iphonedesk/) | Connection `connection.py`, sharing `engine.py`, input queue `inputs.py`, incoming video `video.py`, updates `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
 | [app/iphonedesk/ui/](../app/iphonedesk/ui/) | Main window `window.py`, device picker `picker.py`, screen and mouse `screen.py`, keyboard `keyboard.py`, menu language `language.py`, chat panel `chat.py` |
-| [app/iphonedesk/device/](../app/iphonedesk/device/) | USB and screen sharing `link.py`, Wi-Fi discovery `wireless.py`, cable-free pairing `pairing.py`, clipboard `clipboard.py`, video decoding `picture.py` |
+| [app/iphonedesk/device/](../app/iphonedesk/device/) | USB and screen sharing `link.py`, Wi-Fi discovery `wireless.py`, Wi-Fi registration and recovery `pairing.py`, clipboard `clipboard.py`, video decoding `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI and MCP `cli.py`, local pipe `local_pipe.py`, permission checks `control.py`, tools for AI chat `chat.py` |
 | [app/iphonedesk/media/](../app/iphonedesk/media/) | Screenshots, recording, diagnostic log, sound |
 | [tests/](../tests/) | Offline tests. Mock windows and frames are in `fixtures.py`. |
@@ -142,11 +136,11 @@ Test [pairing without a cable](USAGE.md#pair-without-a-cable) on a test iPhone y
 - Each share gets a new input queue, and only the current queue may mark text as sent. (`inputs.py`)
 - A still screen and a dead stream aren't the same thing. If the last frame is old, accept input only when the sender's count matches what was received. (`video.py`)
 - Searching for devices never changes saved addresses or opens a tunnel. A Wi-Fi connection checks the device signature against the enrolled key, verifies the device identifier and never falls back to USB. (`wireless.py`, `wifi_trust.py`)
-- Protect Wi-Fi keys with DPAPI for the current Windows account. Pairing without a cable must never overwrite existing keys. If pairing is interrupted, remove only what that attempt added. (`pairing.py`)
+- Protect Wi-Fi keys with DPAPI for the current Windows account. A failed registration must leave the existing key in place. If registration is interrupted, remove only what that attempt added. (`pairing.py`)
 - Prepare the developer image only when the user starts a connection. (`connection.py`)
 - Every local command is checked again for its signature, approved tool, five-minute limit and sharing state. Input also needs control permission and a valid one-use screen ID, and it goes through the normal input queue. (`local_pipe.py`, `control.py`)
 - Codex and Claude Code may reach the iPhone only with the permission issued to the current chat. The process that looks up models never receives chat content.
-- AI chat requires individual approval for typing, Return, and every tap or swipe after typing in the same task. Cancel the request if the screen or permission changes during review. (`commands/chat.py`, `ui/chat_review.py`)
+- AI chat requires individual approval for typing, Return, and every tap or swipe after typing in the same task, unless the user allowed that action for the chat or chose **Allow full access**. Per-chat choices are never saved. Cancel the request if the screen or permission changes during review. (`commands/chat.py`, `ui/chat_review.py`)
 - Read the PC clipboard only when the user copies or pastes. Pause auto-copy while a tool has control permission and accept only new copies after control ends. (`clipboard.py`, `engine.py`)
 - Recordings and diagnostic logs share one millisecond clock. In `timeline.jsonl`, `ms` is the time since the video started, and `fps` and `preview_skipped` count the pictures decoded and skipped in the previous second. (`media/`)
 - Don't change the identifiers used for update signatures, Windows credentials or local commands. PCs upgraded from 1.x also keep their install path and launcher.

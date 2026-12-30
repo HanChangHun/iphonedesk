@@ -30,6 +30,7 @@ from iphonedesk.chat import Chat
 from iphonedesk.chat_history import History
 from iphonedesk.chat_options import PROVIDERS, Options
 from iphonedesk.claude import ClaudeChat
+from iphonedesk.commands.chat import LEVELS
 from iphonedesk.ui.chat_memory import MemoryDialog
 from iphonedesk.ui.chat_review import InputReview
 from iphonedesk.ui.chat_settings import ChatSettings, Dropdown
@@ -66,7 +67,13 @@ STATUS = {
     "offline": "iPhone을 조작할 수 있는 모드로 연결해 주세요.",
     "long": "메시지는 8,000자까지 보낼 수 있습니다.",
 }
-ACCESS = {"off": "iPhone 접근 꺼짐", "screen": "화면만 허용", "control": "화면과 조작 허용"}
+ACCESS = {
+    "off": "iPhone 접근 꺼짐",
+    "screen": "화면만 허용",
+    "control": "화면과 조작 허용",
+    "full": "전체 허용",
+}
+REVIEWS = {"control": "입력 전 확인", "full": "묻지 않음"}
 
 STYLE = """
 QWidget#chat {background:#17141f;border-left:1px solid #393045;}
@@ -863,35 +870,37 @@ class ChatPanel(QWidget):
         target = self.win.engine.target
         return f"chatPhoneAccess/{target}/{self.client.provider}" if target else None
 
+    def _agreed(self, key, mode):
+        """A confirmed choice also covers every narrower one, never a broader one."""
+        notice = self.win.settings.value(key + "/notice")
+        return notice in LEVELS and LEVELS.index(notice) >= LEVELS.index(mode)
+
     def _save_access(self, mode):
         key = self._access_key()
         if not key:
             return
         settings = self.win.settings
         settings.setValue(key + "/mode", mode)
-        if mode != "off" and settings.value(key + "/notice") != "control":
+        if mode != "off" and not self._agreed(key, mode):
             settings.setValue(key + "/notice", mode)
         settings.sync()
         if settings.status() in (QSettings.Status.AccessError, QSettings.Status.FormatError):
             self.win.toast("설정을 저장할 수 없습니다. 폴더 쓰기 권한을 확인하세요.")
 
     def _selected_access(self):
-        mode = self.client.access.mode
+        mode = self.client.access.choice
         if mode != "off" or self.win.state != "live" or self.win.engine.view_only:
             return mode
         key = self._access_key()
         if not key:
             return "off"
-        settings = self.win.settings
-        saved = settings.value(key + "/mode")
-        if saved in ("screen", "control") and settings.value(key + "/notice") in (saved, "control"):
-            return saved
-        return "off"
+        saved = self.win.settings.value(key + "/mode")
+        return saved if saved in LEVELS and self._agreed(key, saved) else "off"
 
     def sync_access(self):
         if self.input_review:
             self.input_review.refresh()
-        mode = self.client.access.mode
+        mode = self.client.access.choice
         if self.granted and mode == "off":
             self.granted = False
             self.client.stop()
@@ -922,7 +931,10 @@ class ChatPanel(QWidget):
                 self.authorize(mode)
 
         for mode, source in ACCESS.items():
-            item = menu.addAction(self.ui(source))
+            label = self.ui(source)
+            if mode in REVIEWS:
+                label += " · " + self.ui(REVIEWS[mode])
+            item = menu.addAction(label)
             item.setCheckable(True)
             item.setChecked(selected == mode)
             item.triggered.connect(lambda checked, m=mode: choose(m))
@@ -938,17 +950,18 @@ class ChatPanel(QWidget):
 
     def _confirm_access(self, mode):
         key = self._access_key()
-        previous = self.win.settings.value(key + "/notice") if key else None
-        if previous in (mode, "control"):
+        if key and self._agreed(key, mode):
             return True
         provider = PROVIDERS[self.client.provider]
         dialog = DeskDialog(
             self,
             "이 iPhone에 대한 권한을 기억할까요?",
             [
-                "공유 중에 이 도구가 화면을 보고 터치와 글 입력을 할 수 있습니다."
-                if mode == "control"
-                else "공유 중에 이 도구가 화면을 볼 수 있습니다. 터치와 글 입력은 차단됩니다.",
+                {
+                    "screen": "공유 중에 이 도구가 화면을 볼 수 있습니다. 터치와 글 입력은 차단됩니다.",
+                    "control": "공유 중에 이 도구가 화면을 보고 터치와 글 입력을 할 수 있습니다.",
+                    "full": "공유 중에 이 도구가 묻지 않고 화면을 보며 터치와 글 입력을 합니다. 메시지가 바로 전송될 수 있습니다.",
+                }[mode],
                 self._screen_notice(provider),
                 self.ui("이 PC에서 {provider}로 이 iPhone을 사용할 때 선택한 권한을 기억합니다.").format(
                     provider=provider
@@ -1005,7 +1018,7 @@ class ChatPanel(QWidget):
                 return
             self.input_review = None
             if result == QDialog.DialogCode.Accepted and dialog.approve.isEnabled() and active():
-                approve()
+                approve(remember=dialog.remember)
             elif client is self.client and client.busy:
                 if time.monotonic() >= expires:
                     client.stop("review_timeout")
@@ -1016,12 +1029,13 @@ class ChatPanel(QWidget):
         dialog.show_until(expires, active)
 
     def authorize(self, mode):
+        self.client.access.forget()  # Picking any menu item, even the current one, starts over.
         if mode == "off":
             self._save_access("off")
             self.suspend()
             self.win.update_brand()
             return
-        if self.client.access.mode != mode:
+        if self.client.access.choice != mode:
             self._grant_access(mode, remember=True)
 
     def _grant_access(self, mode, *, remember):
@@ -1029,7 +1043,7 @@ class ChatPanel(QWidget):
         control = win.engine.control
         key = self._access_key()
         if (
-            mode not in ("control", "screen")
+            mode not in LEVELS
             or win.state != "live"
             or not control
             or win.engine.view_only

@@ -11,7 +11,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from pymobiledevice3.exceptions import PairingError
 from pymobiledevice3.remote.pair_setup import PairingDataComponentTLV8 as Component
 from pymobiledevice3.remote.tunnel_service import (
     PEER_ALT_IRK_KEY,
@@ -22,7 +21,7 @@ from pymobiledevice3.remote.tunnel_service import (
 from iphonedesk.device import link, wifi_trust, wireless
 from iphonedesk.device.wifi_trust import TLV, Field
 from iphonedesk.diagnostics import Code
-from tests.test_pairing import DIGEST, SERIAL, mock_phone
+from tests.test_pairing import DIGEST, SERIAL
 
 
 def encode(*entries):
@@ -107,19 +106,6 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
                     await wifi_trust.provider(self.directory, SERIAL, ("192.0.2.2", 1234))
             connect.assert_not_called()
             browse.assert_not_called()
-
-    def test_enrollment_keeps_the_phone_key_from_authenticated_identity_only(self):
-        host = mock_phone()
-        host.decode_tlv([Component(Field.STATE, b"\x05"), Component(Field.PUBLIC_KEY, self.key)])
-        with self.assertRaises(link.NotReady):
-            host.sealed_record()
-        with self.assertRaises(PairingError):
-            host.decode_tlv([Component(Field.INFO, b"test")])
-        host.decode_tlv([Component(Field.INFO, b"test"), Component(Field.PUBLIC_KEY, self.key)])
-        self.path.write_bytes(host.sealed_record())
-        self.assertEqual(wifi_trust.load(self.directory, DIGEST)["peer_public_key"], self.key)
-        with self.assertRaises(PairingError):
-            host.save_pair_record()
 
     async def test_trusted_usb_registration_retains_decrypted_peer_key_without_plaintext_record(self):
         device = wifi_trust.USBPairing(Mock(), SERIAL)

@@ -189,6 +189,10 @@ ENGLISH = {
     "입력 후 이 위치를 탭할까요?": "Tap here after typing?",
     "입력 후 화면을 쓸어 넘길까요?": "Swipe after typing?",
     "한 번 허용": "Allow once",
+    "이 대화에서 글 입력 계속 허용": "Allow typing in this chat",
+    "이 대화에서 리턴 키 계속 허용": "Allow Return in this chat",
+    "이 대화에서 입력 후 탭·쓸기 계속 허용": "Allow taps and swipes after typing in this chat",
+    "이 대화에서 상단 쓸어 내리기 계속 허용": "Allow swiping down from the top in this chat",
     "노란 원에서 동작을 시작합니다. 메시지가 전송될 수 있으니 위치와 내용을 확인하세요.": (
         "The gesture starts at the yellow circle. It could send a message. Check the location and text."
     ),
@@ -259,8 +263,13 @@ ENGLISH = {
     "고정": "Pin",
     "복원": "Restore",
     "보관": "Archive",
-    "무선 등록이 중단됐습니다. iPhone의 페어링을 확인한 뒤 USB로 다시 등록하세요.": "Wireless setup was interrupted. Check pairing on your iPhone, then set up Wi-Fi again over USB.",
-    "무선 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요.": "Couldn’t finish pairing cleanup. Check other windows and the save folder, then reopen iPhoneDesk.",
+    "Wi-Fi 등록이 중단됐습니다. iPhone의 페어링을 확인한 뒤 USB로 다시 등록하세요.": (
+        "Wi-Fi setup was interrupted. Check pairing on your iPhone, then set up Wi-Fi again over USB."
+    ),
+    "Wi-Fi 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요.": (
+        "Couldn’t finish pairing cleanup. Check other windows and the save folder, then reopen iPhoneDesk."
+    ),
+    "Wi-Fi 기기를 확인하려면 USB로 재등록하세요.": "Pair again over USB to verify your iPhone for Wi-Fi.",
     "기기가 달라 재연결을 중단했습니다.": "Different iPhone detected. Reconnection stopped.",
     "이전 공유가 끝난 뒤 다시 연결하세요.": "Reconnect after the last sharing session ends.",
     "오디오 없이 화면 공유를 계속합니다.": "Audio unavailable. Screen sharing continues.",
@@ -426,71 +435,21 @@ ENGLISH = {
     "메뉴 열기": "Open menu",
     "창 작게 · 크게": "Smaller or larger window",
     "첫 연결 준비": "Set up your iPhone",
-    "PC와 iPhone을 같은 네트워크에 연결하세요.": "Connect your PC and iPhone to the same network.",
     "USB 연결용 Apple 기기 설치": "Install Apple Devices for USB",
-    "무선 등록을 누르세요.": "Select Wi-Fi setup.",
     "잠금을 풀고 USB로 연결하세요.": "Unlock your iPhone and connect it by USB.",
     "Apple 기기 앱을 확인하세요.": "Check your iPhone in Apple Devices.",
     "USB 찾기를 누르세요.": "Select Find USB.",
     "USB 찾기": "Find USB",
     "찾는 중…": "Searching…",
-    "무선 등록": "Wi-Fi setup",
-    "케이블 없이 등록…": "Pair without a cable…",
-    "시작": "Start",
     "등록": "Pair",
-    "무선 등록 준비 중…": "Preparing Wi-Fi setup…",
-    "등록 취소 중…": "Canceling setup…",
-    "iPhone 확인": "Confirm iPhone",
-    "iPhone에 인증번호 입력": "Enter on iPhone",
-    "PC의 네트워크 주소": "PC network address",
-    "iPhone과 같은 네트워크의 PC 주소를 선택하세요.": "Select the PC address on your iPhone’s network.",
-    "iOS 27 이상과 개발자 모드가 필요합니다. 개발자 메뉴가 없으면 USB로 연결하세요.": (
-        "Requires iOS 27 or later and Developer Mode. If Developer settings are missing, start with USB."
-    ),
-    "주변 기기에 이 PC가 최대 2분간 표시됩니다. 신뢰하는 네트워크에서만 시작하세요.": (
-        "Nearby devices can see this PC for up to 2 minutes. Start only on a trusted network."
-    ),
-    "등록하면 이 PC에서 iPhone 화면을 보고 조작할 수 있습니다.": (
-        "Pairing lets this PC view and control your iPhone."
-    ),
-    "iPhone에 이 PC가 Mac으로 표시될 수 있습니다.": "Your iPhone may list this PC as a Mac.",
-    "처음 연결할 때 Apple 개발자 이미지를 내려받을 수 있습니다.": (
-        "The first connection may download an Apple developer image."
-    ),
-    "iPhone에서 설정 → 개발자 → 페어링된 Mac을 여세요.\n2분 안에 위 이름을 선택하고 페어링을 누르세요.": (
-        "On iPhone, open Settings → Developer → Paired Macs.\nSelect the name above and tap Pair within 2 minutes."
-    ),
-    "본인 iPhone에만 입력하세요. 직접 시작하지 않았다면 취소하세요.\n입력 후에는 iPhone에 페어링 기록이 남을 수 있습니다.": (
-        "Use this code only on your iPhone. Cancel if you didn’t start pairing.\n"
-        "Your iPhone may retain the pairing after you enter the code."
-    ),
-    "번호를 입력한 iPhone이 맞으면 1분 안에 등록하세요. 화면 공유는 따로 시작합니다.": (
-        "If you entered the code on this iPhone, add it within 1 minute. Screen sharing stays off."
-    ),
-    "등록했습니다. iPhone을 선택하고 Wi-Fi 연결을 누르세요.": "Paired. Select your iPhone and choose Use Wi-Fi.",
-    "무선 등록이 이미 완료되었습니다. Wi-Fi 관리에서 확인하세요.": (
-        "Pairing had already finished. Check Manage Wi-Fi."
-    ),
-    "무선 등록에 필요한 사설 IPv4 주소가 없습니다.": "Wi-Fi setup requires a private IPv4 address on this PC.",
-    "PC의 네트워크와 방화벽을 확인한 뒤 다시 등록하세요.": "Check the PC network and firewall, then pair again.",
-    "등록 시간이 지났습니다. 개발자 설정을 확인하고 다시 시도하세요.": "Pairing timed out. Check Developer settings and retry.",
-    "등록하지 못했습니다. iPhone에서 페어링 상태를 확인하세요.": "Pairing failed. Check Paired Macs on your iPhone.",
-    "기기 정보를 확인할 수 없어 등록하지 않았습니다.": "Couldn’t verify the device. Pairing wasn’t saved.",
-    "기존 페어링을 유지했습니다. iPhone에서 새로 추가된 PC를 확인한 뒤 Wi-Fi로 연결하거나 USB로 재등록하세요.": (
-        "Existing pairing kept. Check the new entry on your iPhone, then use Wi-Fi or pair again over USB."
-    ),
     "PC에 저장하지 못했습니다. iPhone에서 페어링을 확인하세요.": "Couldn’t save on this PC. Check pairing on your iPhone.",
-    "Wi-Fi 관리에서 등록하거나 USB를 연결하세요.": "Pair in Manage Wi-Fi or connect by USB.",
+    "USB로 연결한 뒤 Wi-Fi 등록을 누르세요.": "Connect by USB, then select Set up Wi-Fi.",
     "개발자 이미지를 받으려면 인터넷을 확인하거나 USB로 연결하세요.": (
         "Check your internet connection or use USB to get the developer image."
     ),
     "선택한 iPhone이 바뀌어 연결을 중단했습니다.": "The selected iPhone changed. Connection stopped.",
     "개발자 이미지 준비 완료. Wi-Fi로 재연결 중…": "Developer image ready. Reconnecting over Wi-Fi…",
-    "무선 등록은 기기 선택 화면의 ⋯ → Wi-Fi 관리 → 케이블 없이 등록에서 시작하세요.": (
-        "In the device picker, choose ⋯ → Manage Wi-Fi → Pair without a cable."
-    ),
     "iPhone 찾기": "Find iPhone",
-    "iPhone의 설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜세요.": "On your iPhone, turn on Developer Mode in Settings → Privacy & Security.",
     "이미지를 읽을 수 없습니다.": "Couldn’t read the image.",
     "이미지가 너무 큽니다. 화면 일부를 복사해 주세요.": "This image is too large. Copy a smaller area.",
     "PNG로 변환할 수 없습니다.": "Couldn’t convert the image to PNG.",
@@ -598,6 +557,12 @@ ENGLISH = {
     "확인 번호": "Pairing code",
     "화면만 허용": "Allow screen only",
     "화면과 조작 허용": "Allow screen and control",
+    "전체 허용": "Allow full access",
+    "입력 전 확인": "asks before typing",
+    "묻지 않음": "never asks",
+    "공유 중에 이 도구가 묻지 않고 화면을 보며 터치와 글 입력을 합니다. 메시지가 바로 전송될 수 있습니다.": (
+        "While sharing, this tool can view your screen, tap and type without asking. It could send a message right away."
+    ),
     "요청 받기": "Listen for requests",
     "로컬 명령 요청을 받을까요?": "Listen for local commands?",
     "1분 안에 도구에서 iphone_status 또는 deskctl status를 실행하세요.": (
@@ -801,9 +766,6 @@ ENGLISH = {
         "If this is your PC, tap Trust on your iPhone and press F5."
     ),
     "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요.": "No USB device found. Check the Apple Devices app.",
-    "Wi-Fi 기기를 확인하려면 케이블 없이 다시 등록하거나 USB로 재등록하세요.": (
-        "Pair again without a cable or via USB to verify your iPhone for Wi-Fi."
-    ),
     "등록한 iPhone의 서명을 확인할 수 없어 Wi-Fi 연결을 중단했습니다.": (
         "Wi-Fi connection stopped. The paired iPhone’s signature could not be verified."
     ),
@@ -864,6 +826,15 @@ ENGLISH = {
     "현재 버전": "Current",
     "현재": "Current",
     "업데이트 시 이 창 표시": "Show this window after updates",
+    "AI 대화 권한에 확인 창 없이 조작하는 ‘전체 허용’을 추가했습니다.": (
+        "Added “Allow full access” for AI chat, which controls the iPhone without confirmation dialogs."
+    ),
+    "글 입력이나 탭을 확인할 때 같은 대화에서는 다시 묻지 않도록 선택할 수 있습니다.": (
+        "Added an option to stop asking about the same kind of action for the rest of a chat."
+    ),
+    "일부 iPhone에서 진행할 수 없던 케이블 없는 등록을 제거했습니다. USB로 한 번 등록하면 Wi-Fi로 계속 연결할 수 있습니다.": (
+        "Removed cable-free pairing, which some iPhones can’t complete. Pair once over USB to keep using Wi-Fi."
+    ),
     "잠금 해제 직후 입력 장치를 자동으로 다시 연결해 조작이 멈추는 현상을 줄였습니다.": (
         "Automatically reconnected input right after unlocking to prevent touch freezes."
     ),

@@ -117,12 +117,6 @@ py -3.13 -m fontTools.subset WantedSansVariable.ttf --unicodes="U+0020-007E,U+00
 
 iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 확인**을 누르세요. 직접 조작하며 확인할 항목은 [검수 안내](REVIEW.ko.md)에 있습니다.
 
-[케이블 없는 등록](USAGE.ko.md#케이블-없이-등록하기)은 이 PC에 등록한 적 없는 본인 소유의 테스트용 iPhone으로 확인합니다. 기존 페어링은 지우지 마세요.
-
-1. USB를 빼고 등록을 시작했다가 번호를 입력하기 전에 취소합니다. iPhone의 검색 목록에서 PC가 사라져야 합니다.
-2. 다시 시작해 등록을 마칩니다. **Wi-Fi 연결**을 누르기 전에는 화면 공유가 시작되지 않아야 합니다.
-3. iPhone을 재시동한 뒤 다시 연결되는지 봅니다.
-
 ## 코드 구성
 
 | 위치 | 내용 |
@@ -130,7 +124,7 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 | [app/](../app/) | 앱 `desk.py`, CLI `deskctl.py`, 상태 조회 `probe.py`, 버전과 배포 파일 목록 `support.py` |
 | [app/iphonedesk/](../app/iphonedesk/) | 연결 `connection.py`, 공유 `engine.py`, 입력 대기열 `inputs.py`, 영상 수신 `video.py`, 업데이트 `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
 | [app/iphonedesk/ui/](../app/iphonedesk/ui/) | 기본 창 `window.py`, 기기 선택 `picker.py`, 화면과 마우스 `screen.py`, 키보드 `keyboard.py`, 메뉴 언어 `language.py`, AI 대화창 `chat.py` |
-| [app/iphonedesk/device/](../app/iphonedesk/device/) | USB와 화면 공유 `link.py`, Wi-Fi 검색 `wireless.py`, 케이블 없는 등록 `pairing.py`, 클립보드 `clipboard.py`, 영상 디코딩 `picture.py` |
+| [app/iphonedesk/device/](../app/iphonedesk/device/) | USB와 화면 공유 `link.py`, Wi-Fi 검색 `wireless.py`, Wi-Fi 등록과 복구 `pairing.py`, 클립보드 `clipboard.py`, 영상 디코딩 `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI와 MCP `cli.py`, 로컬 파이프 `local_pipe.py`, 권한 확인 `control.py`, AI 대화용 도구 `chat.py` |
 | [app/iphonedesk/media/](../app/iphonedesk/media/) | 화면 캡처, 녹화, 진단 로그, 소리 재생 |
 | [tests/](../tests/) | 오프라인 테스트. 모의 창과 영상은 `fixtures.py`에 있습니다. |
@@ -142,11 +136,11 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 - 입력 대기열은 공유할 때마다 새로 만들고, 현재 대기열만 글 전송을 완료로 처리할 수 있습니다. (`inputs.py`)
 - 화면에 변화가 없는 것과 영상이 끊긴 것을 구분합니다. 마지막 화면이 오래됐다면 송신 기록과 수신 기록이 일치할 때만 입력을 받습니다. (`video.py`)
 - 기기를 검색하는 동안에는 저장한 주소를 바꾸거나 터널을 열지 않습니다. Wi-Fi 연결은 등록한 키로 기기 서명을 확인하고 기기 식별자도 대조합니다. 실패해도 USB로 넘어가지 않습니다. (`wireless.py`, `wifi_trust.py`)
-- Wi-Fi 키는 Windows 계정별로 DPAPI를 사용해 보호합니다. 케이블 없이 등록할 때 기존 키를 덮어쓰지 않습니다. 등록이 중단되면 해당 작업이 추가한 정보만 지웁니다. (`pairing.py`)
+- Wi-Fi 키는 Windows 계정별로 DPAPI를 사용해 보호합니다. 등록에 실패하면 기존 키를 그대로 둡니다. 등록이 중단되면 해당 작업이 추가한 정보만 지웁니다. (`pairing.py`)
 - 개발자 이미지는 사용자가 직접 연결을 시작했을 때만 준비합니다. (`connection.py`)
 - 로컬 명령은 요청마다 서명, 승인한 도구, 5분 제한, 공유 상태를 다시 확인합니다. 조작은 조작 권한과 일회용 화면 ID까지 맞아야 하고 기존 입력 대기열을 거칩니다. (`local_pipe.py`, `control.py`)
 - Codex와 Claude Code는 현재 대화에 발급한 권한으로만 iPhone에 접근합니다. 모델 목록을 조회하는 프로세스에는 대화 내용을 보내지 않습니다.
-- AI 대화에서 글 입력과 리턴 키, 글 입력 후 같은 작업의 탭과 쓸어 넘기기는 매번 승인받습니다. 확인 중 화면이나 권한이 바뀌면 요청을 취소합니다. (`commands/chat.py`, `ui/chat_review.py`)
+- AI 대화에서 글 입력과 리턴 키, 글 입력 후 같은 작업의 탭과 쓸어 넘기기는 매번 승인받습니다. 대화에서 계속 허용한 동작과 **전체 허용**은 승인 없이 실행합니다. 계속 허용한 동작은 저장하지 않습니다. 확인 중 화면이나 권한이 바뀌면 요청을 취소합니다. (`commands/chat.py`, `ui/chat_review.py`)
 - PC 클립보드는 사용자가 복사나 붙여넣기를 실행할 때만 읽습니다. 자동 복사를 켜도 도구에 조작 권한이 있는 동안에는 수신을 멈춥니다. 권한을 해제한 뒤에는 새로 복사한 내용만 받습니다. (`clipboard.py`, `engine.py`)
 - 녹화와 진단 로그는 같은 밀리초 시계를 씁니다. `timeline.jsonl`의 `ms`는 영상이 시작된 뒤 지난 시간, `fps`와 `preview_skipped`는 직전 1초 동안 디코딩한 화면 수와 표시하지 못한 화면 수입니다. (`media/`)
 - 업데이트 서명, Windows 자격 증명, 로컬 명령에 쓰는 식별자는 바꾸지 않습니다. 1.x에서 업데이트한 PC의 설치 경로와 실행 파일도 유지합니다.

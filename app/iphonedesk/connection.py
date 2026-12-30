@@ -7,7 +7,7 @@ import time
 from pymobiledevice3.services.cryptexd import CryptexdService
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 
-from iphonedesk.device import pairing, wireless
+from iphonedesk.device import wireless
 from iphonedesk.device.link import (
     DisplayService,
     NotReady,
@@ -52,7 +52,6 @@ class ConnectionAttempt:
             "address": self.set_address,
             "allow": self.allow,
             "register": self.register,
-            "pair": self.pair,
             "wifi": self.wifi,
             "usb": self.usb,
         }
@@ -104,27 +103,6 @@ class ConnectionAttempt:
         if name:
             self.engine.verified_name.emit(self.target, name)
         return "등록했습니다. 이제 Wi-Fi로 연결할 수 있습니다."
-
-    async def pair(self):
-        def notify(step, value):
-            self.check()
-            # The transient code must never enter status history or a diagnostic report.
-            self.engine.pairing_step.emit(self.generation, step, value)
-
-        async def confirm(name):
-            self.check()
-            await self.engine.review_pairing(self.generation, name)
-            self.check()
-
-        def commit(keep):
-            if not self.engine.commit_pairing(self.generation, keep):
-                raise _Superseded
-
-        self.loading("무선 등록 준비 중…")
-        digest, name = await pairing.register(self.address, notify, confirm, check=self.check, commit=commit)
-        if self.engine.current(self.generation):
-            self.engine.paired.emit(self.generation, digest, name)
-        return "등록했습니다. iPhone을 선택하고 Wi-Fi 연결을 누르세요."
 
     async def prepare_image(self, rsd):
         self.check()

@@ -8,9 +8,8 @@ NO_WIFI = "# No Wi-Fi registrations"
 PIN_REQUIRED = TARGET.is_file() or (STATE / "require-device-pin").is_file()
 WIFI_TARGET = STATE / "wifi.sha256"
 OFFLINE = "잠금을 풀고 PC와 같은 네트워크에 연결하세요. IP로 찾으려면 ⋯ → Wi-Fi 관리를 여세요."
-NO_LAN = "무선 등록에 필요한 사설 IPv4 주소가 없습니다."
-INTERRUPTED = "무선 등록이 중단됐습니다. iPhone의 페어링을 확인한 뒤 USB로 다시 등록하세요."
-RECOVERY_FAILED = "무선 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요."
+INTERRUPTED = "Wi-Fi 등록이 중단됐습니다. iPhone의 페어링을 확인한 뒤 USB로 다시 등록하세요."
+RECOVERY_FAILED = "Wi-Fi 등록을 정리하지 못했습니다. 다른 창과 저장 폴더를 확인한 뒤 다시 여세요."
 USB_HINTS = {
     Code.TRUST: "본인 PC라면 iPhone에서 ‘신뢰’를 누르고 F5로 다시 찾으세요.",
     Code.LOCKED: "iPhone 잠금을 풀고 다시 시도하세요.",

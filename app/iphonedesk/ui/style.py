@@ -308,10 +308,8 @@ QPushButton#installUpdate:hover {background:#dbc4ff;}
 QPushButton#installUpdate:pressed {background:#b88bf3;}
 QPushButton#installUpdate:disabled {background:#493660;color:#ebdfff;}
 QLabel#description {color:#ccc5da;font-size:13px;}
-QLabel#pairValue, QLineEdit#pairName {color:#f6eeff;background:#302145;border:1px solid #63458d;border-radius:12px;padding:12px;font-size:17px;font-weight:600;}
-QLabel#pairValue[code="true"] {font-family:Consolas;font-size:32px;letter-spacing:4px;}
 QComboBox {background:#262131;border:1px solid #675388;color:#faf7ff;padding:0 10px;border-radius:8px;}
-QComboBox:focus, QLineEdit#pairName:focus {border-color:#d8baff;}
+QComboBox:focus {border-color:#d8baff;}
 QComboBox::drop-down {border:0;width:32px;}
 QComboBox::down-arrow {width:0;height:0;}
 QComboBox QAbstractItemView {
@@ -366,6 +364,7 @@ QLabel#connectionReport {
 QPushButton#reportAction, QWidget#sheet > QPushButton {height:34px;padding:0 12px;background:#393048;}
 QPushButton#reportAction:hover, QWidget#sheet > QPushButton:hover {background:#483a5d;}
 QWidget#sheet > QPushButton {min-width:70px;}
+QWidget#sheet > QPushButton:disabled {background:#2a2437;color:#837a92;}
 QWidget#sheet > QPushButton#approve {background:#783ad7;font-weight:600;}
 QWidget#sheet > QPushButton#approve:hover {background:#8545df;}
 QWidget#sheet > QPushButton#approve:pressed {background:#632cb8;}

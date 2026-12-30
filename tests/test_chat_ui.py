@@ -644,6 +644,39 @@ class ChatWindowTests(WindowTestCase):
         self.assertFalse(server.closed)
         self.assertEqual(p.client.access.mode, "control")
 
+    def test_allow_in_this_chat_skips_the_next_review_until_access_is_chosen_again(self):
+        p, server, call = self.input_request("긴 문구 " * 200)
+        dialog = p.input_review
+        self.assertEqual(dialog.always.text(), "이 대화에서 글 입력 계속 허용")
+        self.assertFalse(dialog.always.isEnabled() or dialog.always.isDefault())
+        bar = dialog.findChild(QPlainTextEdit).verticalScrollBar()
+        bar.setValue(bar.maximum())
+        self.assertLess(dialog.remaining.geometry().bottom(), dialog.always.geometry().top())
+        self.assertLess(dialog.always.geometry().bottom(), dialog.approve.geometry().top())
+        dialog.always.click()
+        self.assertIsNone(p.input_review)
+        call.assert_called_once()
+
+        ids = iter(range(200, 210))
+
+        def request(tool, **args):
+            c = self.engine.control
+            c.view = View("b" * 32, c.epoch, c.revision, 0, 240, 480, time.monotonic() + 45)
+            with patch.object(self.engine, "loop", NS(is_running=lambda: True)):
+                server.tool(next(ids), tool=tool, arguments={"view": "b" * 32, **args})
+            self.app.processEvents()
+
+        request("iphone_type", text="다음 문구")
+        self.assertIsNone(p.input_review)
+        self.assertEqual(call.call_count, 2)
+        # Choosing the same menu item again is how the user returns to being asked.
+        with patch.object(DeskDialog, "exec", side_effect=AssertionError("already confirmed")):
+            p.authorize("control")
+        request("iphone_type", text="또 다른 문구")
+        self.assertIsNotNone(p.input_review)
+        self.assertEqual(call.call_count, 2)
+        p.dismiss()
+
     def test_return_decline_timeout_and_session_change_never_reach_input_queue(self):
         for reason in ("escape", "timeout", "lock", "finish", "dismiss"):
             with self.subTest(reason=reason):
@@ -888,7 +921,7 @@ class ChatWindowTests(WindowTestCase):
         settle()
         self.assertEqual(bar.value(), 20)
 
-    def test_access_menu_has_three_choices_and_old_notices_never_grant_access(self):
+    def test_access_menu_has_four_choices_and_old_notices_never_grant_access(self):
         self.live()
         p = self.open_chat()
         saved = {"chatAccessNotice/codex": "control", "chatShareNotice/codex": "control"}
@@ -940,9 +973,15 @@ class ChatWindowTests(WindowTestCase):
                 p.access_btn.click()
             actions = p.findChildren(QMenu)[-1].actions()
             self.assertEqual(
-                [a.text() for a in actions], ["iPhone 접근 꺼짐", "화면만 허용", "화면과 조작 허용"]
+                [a.text() for a in actions],
+                [
+                    "iPhone 접근 꺼짐",
+                    "화면만 허용",
+                    "화면과 조작 허용 · 입력 전 확인",
+                    "전체 허용 · 묻지 않음",
+                ],
             )
-            self.assertEqual([a.isChecked() for a in actions], [False, True, False])
+            self.assertEqual([a.isChecked() for a in actions], [False, True, False, False])
             p.choose_provider("codex")
             actions[0].trigger()  # A menu left over from Claude cannot change Codex.
             self.assertEqual(p.access_btn.text(), "화면과 조작 허용")
@@ -985,6 +1024,56 @@ class ChatWindowTests(WindowTestCase):
             self.assertEqual(p.client.access.mode, "off")
             self.assertEqual(p.access_btn.text(), "iPhone 접근 꺼짐")
             ask.assert_called_once()
+
+    def test_full_access_needs_its_own_consent_once_and_is_remembered(self):
+        settings = self.base / "access.ini"
+        self.w.settings = QSettings(str(settings), QSettings.Format.IniFormat)
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted) as ask:
+            p.authorize("control")
+            key = p._access_key()
+            self.w.settings.setValue(key + "/mode", "full")  # Consent to control is not enough.
+            p.stop()
+            self.assertEqual(p.access_btn.text(), "iPhone 접근 꺼짐")
+            ask.return_value = QDialog.DialogCode.Rejected
+            p.authorize("full")
+            self.assertEqual(p.client.access.choice, "off")
+            ask.return_value = QDialog.DialogCode.Accepted
+            p.authorize("full")
+            self.assertEqual(ask.call_count, 3)
+            self.assertEqual(p.access_btn.text(), "전체 허용")
+            self.assertIn("전체 허용", self.w.ai_btn.toolTip())
+            p.new_chat()
+            self.assertEqual(p.client.access.choice, "full")
+            p.shutdown()
+            self.w.settings = QSettings(str(settings), QSettings.Format.IniFormat)
+            self.open_chat()
+            server = self.start("다시 시작")
+            self.assertEqual(p.client.access.choice, "full")
+            self.assertIn("access: control", server.sent[-1]["params"]["input"][0]["text"])
+            for choice in ("control", "screen", "full"):
+                p.authorize(choice)
+                self.assertEqual(p.client.access.choice, choice)
+            self.assertEqual(ask.call_count, 3)
+
+    def test_full_access_types_without_opening_a_review(self):
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("full")
+        server = self.start("입력")
+        c = self.engine.control
+        c.observe(frame(), False, c.mirror.cover.revision)
+        c.view = View("a" * 32, c.epoch, c.revision, 0, 240, 480, time.monotonic() + 45)
+        with (
+            patch.object(p.client.access, "_run") as run,
+            patch.object(self.engine, "loop", NS(is_running=lambda: True)),
+        ):
+            server.tool(tool="iphone_type", arguments={"view": c.view.token, "text": "문구"})
+        run.assert_called_once()
+        self.assertIsNone(p.input_review)
+        self.assertTrue(p.client.busy)
 
     def test_access_save_failure_warns_and_off_still_cancels_the_current_grant(self):
         self.live()

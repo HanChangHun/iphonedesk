@@ -87,12 +87,16 @@ While sharing, open **⋯ → Settings → Screenshots and recording** to show t
 First install Codex CLI or Claude Code on your PC and sign in with `codex login` or `claude auth login`.
 
 1. Click the sparkles in the sidebar and choose **Codex** or **Claude Code**.
-2. Connect your iPhone, click **iPhone access off** below the message box and choose **Allow screen only** or **Allow screen and control**.
+2. Connect your iPhone, click **iPhone access off** below the message box and choose **Allow screen only**, **Allow screen and control** or **Allow full access**.
 3. Send a task, such as "Use Calculator to add 2 and 3."
 
 The AI may tap things without asking first, and text shown on the iPhone screen — including incoming messages, notification banners and pop-ups — can trick it into doing something you didn't ask for. Turn on **Focus** mode on your iPhone before giving AI control so incoming notification banners stay hidden. Choose **Allow screen only** when that's enough. **Fast** may cost extra.
 
-iPhoneDesk asks before AI chat enters text or presses Return. Scroll to the end of long text to enable approval. After typing, each tap or swipe in that task also needs approval. So does any downward swipe from the top edge, which can open Notification Center or Control Center. Check the destination and content. The task stops if you decline, the screen changes or the request expires (up to 35 seconds).
+With **Allow screen and control**, iPhoneDesk asks before AI chat enters text or presses Return. Scroll to the end of long text to enable approval. After typing, each tap or swipe in that task also needs approval. So does any downward swipe from the top edge, which can open Notification Center or Control Center. Check the destination and content. The task stops if you decline, the screen changes or the request expires (up to 35 seconds).
+
+To stop being asked about the same kind of action, click **Allow … in this chat** in the prompt. Opening another chat or choosing **Allow screen and control** again resets this.
+
+**Allow full access** never asks. If the AI makes a mistake, a message could be sent right away.
 
 iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without reading or controlling the screen. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
 
@@ -110,19 +114,9 @@ Search or edit entries under **Saved memories**. Click the trash icon to delete 
 
 Once you've [paired an iPhone over USB](../README.md#wi-fi), select it and click **Use Wi-Fi**. It has to be on the same network as the PC. If you see **No Wi-Fi reply**, unlock the iPhone and press `F5`.
 
-**When upgrading from a version before 3.0, pair each Wi-Fi device again.** iPhoneDesk uses an app-specific key to verify the paired iPhone on each connection. If the device shows **Check pairing**, connect it over USB and click **Pair again** or [pair again without a cable](#pair-without-a-cable). Changing the IP address alone won't pair the phone.
+**When upgrading from a version before 3.0, pair each Wi-Fi device again.** iPhoneDesk uses an app-specific key to verify the paired iPhone on each connection. If the device shows **Check pairing**, connect it over USB and click **Pair again**. Changing the IP address alone won't pair the phone.
 
 The menus below appear after you choose **⋯ → Stop sharing**.
-
-### Pair without a cable
-
-This is still experimental. Only do it on your own PC and a network you trust. [Developer Mode](#developer-mode) has to be on first.
-
-1. Connect both devices to the same network. On the **Set up your iPhone** screen, click **Wi-Fi setup**. If you see the device list instead, choose **⋯ → Manage Wi-Fi → Pair without a cable…**. Click **Start**.
-2. Within two minutes, open **Settings → Developer → Paired Macs** on the iPhone.
-3. Under **Other Devices**, choose the **iPhoneDesk** entry ending in the four characters shown on the PC and tap **Pair**.
-4. Enter the PC's six-digit code on your own iPhone.
-5. Check the iPhone name on the PC and click **Pair** within one minute.
 
 ### Find a paired phone by IP address
 

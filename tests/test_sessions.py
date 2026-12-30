@@ -479,20 +479,17 @@ class WindowSessionTests(WindowTestCase):
         event.accept.assert_called_once()
         event.ignore.assert_not_called()
 
-    def test_missing_lock_notifications_block_pairing_and_connections_until_retry(self):
+    def test_missing_lock_notifications_block_registration_and_connections_until_retry(self):
         win = self.window
         picker = win.picker
         picker.show_phones(0, [wireless.Phone(FIRST, "Example", usb=True, wifi=True, ip="192.168.1.2")], "")
         win.wts = False
         with (
             patch.object(desk.ctypes.windll.wtsapi32, "WTSRegisterSessionNotification") as register,
-            patch("iphonedesk.device.pairing.sources", return_value=["192.168.1.20"]) as sources,
             patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted) as prompt,
         ):
             register.return_value = 0
             win.monitor_session()
-            picker.start_pairing()
-            sources.assert_not_called()
             picker.register_wifi()
             picker.edit_address()
             prompt.assert_not_called()
@@ -513,35 +510,28 @@ class WindowSessionTests(WindowTestCase):
             win.toggle()
             self.assertFalse(self.engine.enabled)
 
-    def test_resume_without_suspend_revokes_the_session_and_a_pending_code(self):
+    def test_resume_without_suspend_revokes_the_session(self):
         win = self.window
-        for transport in ("usb", "pair"):
+        for transport in ("usb", "register"):
             self.engine.change(True, transport, FIRST)
             gen = self.engine.generation
             win.status("loading", "Test")
-            if transport == "pair":
-                self.engine.pairing_step.emit(gen, "code", "001234")
-                self.assertTrue(win.picker.pair_value.text())
             event = desk.wintypes.MSG()
             event.message, event.wParam = 0x218, 0x12  # WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC
             with patch.object(desk.QWidget, "nativeEvent", return_value=(False, 0)):
                 win.nativeEvent(b"windows_generic_MSG", desk.ctypes.addressof(event))
             self.assertFalse(self.engine.current(gen))
             self.assertFalse(self.engine.enabled)
-            self.assertFalse(win.picker.pair_value.text())
             self.assertEqual(self.engine.retry, 0)
 
     def test_close_revokes_before_preferences_and_finishes_when_session_service_is_gone(self):
         win = self.window
-        self.engine.change(True, "pair")
+        self.engine.change(True, "register", FIRST)
         win.status("loading", "Test")
-        self.engine.pairing_step.emit(self.engine.generation, "code", "001234")
-        self.assertTrue(win.picker.pair_value.text())
 
         def check_revoked():
             self.assertTrue(win.closing and self.engine.closing)
             self.assertFalse(self.engine.enabled)
-            self.assertFalse(win.picker.pair_value.text())
 
         event = Mock()
         with (

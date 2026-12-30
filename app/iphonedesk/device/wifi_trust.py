@@ -18,7 +18,6 @@ from pymobiledevice3.remote.pair_setup import PairingDataComponentTLVBuf as TLV
 from pymobiledevice3.remote.pair_setup import PairingDataComponentType as Field
 from pymobiledevice3.remote.tunnel_service import (
     PEER_ALT_IRK_KEY,
-    PairableHost,
     RemotePairingLockdownService,
     RemotePairingTunnelService,
 )
@@ -28,7 +27,7 @@ from iphonedesk.device.link import device_hash
 from iphonedesk.device.profile import NotReady
 from iphonedesk.diagnostics import Code
 
-MISSING = "Wi-Fi 기기를 확인하려면 케이블 없이 다시 등록하거나 USB로 재등록하세요."
+MISSING = "Wi-Fi 기기를 확인하려면 USB로 재등록하세요."
 MISMATCH = "등록한 iPhone의 서명을 확인할 수 없어 Wi-Fi 연결을 중단했습니다."
 SAVE_FAILED = "이 PC에 Wi-Fi 등록 정보를 저장하지 못했습니다."
 _LABEL = "iPhoneDesk Wi-Fi v1"
@@ -128,34 +127,6 @@ def _peer_key(fields):
     if not isinstance(key, bytes) or len(key) != 32 or Field.ERROR in fields:
         raise PairingError("Missing RemotePairing public key")
     return key
-
-
-class PairingHost(PairableHost):
-    """Retain the peer key from the PIN-authenticated M5 that supplies the device info."""
-
-    peer_key = None
-
-    def save_pair_record(self):
-        # PairingHost is published only by the reviewed, transactional path in pairing.py.
-        raise PairingError("An explicit Wi-Fi enrollment is required")
-
-    def decode_tlv(self, components):
-        fields = super().decode_tlv(components)
-        # In the pinned library the final decode is the authenticated M5 plaintext.
-        # Reset at every decode so an outer message can never provide a fallback key.
-        self.peer_key = None
-        if Field.INFO in fields and Field.STATE not in fields:
-            self.peer_key = _peer_key(fields)
-        return fields
-
-    def sealed_record(self):
-        return seal(
-            self.peer_device.udid,
-            self.host_info.identifier,
-            self.ed25519_private_key,
-            self.peer_key,
-            self.peer_device.alt_irk,
-        )
 
 
 class USBPairing(RemotePairingLockdownService):

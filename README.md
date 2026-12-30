@@ -15,7 +15,7 @@ Control your iPhone from Windows over Wi-Fi or USB. Use your mouse and keyboard,
 
 ## Get started
 
-Requires Windows 11 x64 and iOS 27 or later. For first-time setup, we recommend USB. If Developer Mode is already on, you can also try [pairing without a cable](docs/USAGE.md#pair-without-a-cable) (experimental).
+Requires Windows 11 x64 and iOS 27 or later. The first connection needs a USB cable.
 
 1. [Verify the installer](docs/SECURITY.md#verify-the-first-download), then install iPhoneDesk and [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k).
 2. Unlock the iPhone, connect a USB data cable and tap **Trust**.

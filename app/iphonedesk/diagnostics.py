@@ -62,7 +62,6 @@ START = {
     "usb": Stage.FIND,
     "wifi": Stage.CHECK,
     "register": Stage.REGISTER,
-    "pair": Stage.REGISTER,
     "allow": Stage.ADD,
 }
 
