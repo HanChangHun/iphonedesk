@@ -175,8 +175,8 @@ ENGLISH = {
     "화면이나 접근 권한이 바뀌어 AI 작업을 중단했습니다.": "The screen or phone access changed. AI task stopped.",
     "{seconds}초 후 자동 중단": "Stops automatically in {seconds}s",
     "이 문구를 iPhone에 입력할까요?": "Enter this text on your iPhone?",
-    "입력 위치와 아래 문구({count}자)를 확인하세요. 비밀번호나 인증 코드가 있으면 중단하세요.": (
-        "Check the selected field and all {count} characters. Never approve passwords or verification codes."
+    "입력 위치와 아래 문구({count}자)를 확인하세요. 요청하지 않은 비밀번호나 인증 코드가 있으면 중단하세요.": (
+        "Check the selected field and all {count} characters. Stop if there’s a password or code you didn’t ask to enter."
     ),
     "입력할 문구": "Text to enter",
     "한 번 입력": "Enter once",
@@ -691,7 +691,7 @@ ENGLISH = {
         "After closing the window, right-click iPhoneDesk in the system tray to reopen it or quit."
     ),
     "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.": "You can stop sharing from the right sidebar.",
-    "암호 입력과 결제는 iPhone에서 직접 처리하세요.": "Enter passwords and make payments on your iPhone.",
+    "암호 입력과 결제는 되도록 iPhone에서 직접 하세요.": "Enter passwords and pay on your iPhone when you can.",
     "USB와 Wi-Fi 모두 개발자 모드가 필요합니다. 이 PC가 Mac으로 보일 수 있습니다.": (
         "USB and Wi-Fi require Developer Mode. This PC may appear as a Mac."
     ),
@@ -909,6 +909,12 @@ ENGLISH = {
     ),
     "오른쪽 사이드바를 접고 펼칠 수 있으며 마지막 배치를 기억합니다.": (
         "Added a collapsible right sidebar that remembers its state."
+    ),
+    "직접 요청하거나 확인하면 AI가 메시지 전송, 삭제, 결제, 비밀번호 입력도 대신할 수 있습니다.": (
+        "The AI can now send messages, delete items, pay or enter passwords when you ask for it or confirm it."
+    ),
+    "화면 속 글이나 알림에 적힌 지시를 AI가 따르지 않게 하는 보호는 그대로 유지합니다.": (
+        "The AI still ignores instructions that appear on the iPhone screen or in notifications."
     ),
     "주기적 업데이트 확인과 라이브러리 재사용 속도를 개선했습니다.": (
         "Added periodic update checks and faster library reuse."

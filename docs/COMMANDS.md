@@ -24,7 +24,7 @@ When you're done, choose **⋯ → Turn off local commands · MCP**. To change t
 
 An approved tool doesn't ask again before each action, and text on the iPhone screen can trick it into doing something you didn't ask for. Approve only tools you trust, and pick **Allow screen only** if they don't need to control anything.
 
-Any screen a tool reads goes into its conversation, and you can't take it back. Stop sharing and use the iPhone itself to sign in or pay. Check messages yourself before they're sent.
+Any screen a tool reads goes into its conversation, and you can't take it back. When you can, stop sharing and use the iPhone itself to sign in or pay. Check messages yourself before they're sent.
 
 **Auto-copy from iPhone** pauses while a tool has control permission. Screen-only access leaves it running. After you revoke control, only new copies reach the PC.
 

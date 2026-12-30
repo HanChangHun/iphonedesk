@@ -98,6 +98,8 @@ To stop being asked about the same kind of action, click **Allow … in this cha
 
 **Allow full access** never asks. If the AI makes a mistake, a message could be sent right away.
 
+The AI can also send messages, delete items, pay or enter passwords when you ask it to. **Passwords and payment details you type in a chat are sent to the AI provider and stay in the chat history on this PC.**
+
 iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without reading or controlling the screen. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
 
 ### Memory and response style
@@ -189,6 +191,6 @@ If you registered iPhoneDesk in Codex, run `codex mcp remove iphonedesk` too.
 
 ## Privacy
 
-Stop sharing first, then enter passwords or pay on the iPhone itself. The `%LOCALAPPDATA%\iPhoneDesk` folder holds iPhone names, IP addresses, AI chats and Wi-Fi keys protected by your Windows account. Keys from older versions may remain in `%USERPROFILE%\.pymobiledevice3`. Don't share either folder with anyone. If you run from source, keep the `wifi-*.dpapi` files in the project folder private too.
+When you can, stop sharing and enter passwords or pay on the iPhone itself. The `%LOCALAPPDATA%\iPhoneDesk` folder holds iPhone names, IP addresses, AI chats and Wi-Fi keys protected by your Windows account. Keys from older versions may remain in `%USERPROFILE%\.pymobiledevice3`. Don't share either folder with anyone. If you run from source, keep the `wifi-*.dpapi` files in the project folder private too.
 
 [Usage statistics](CONNECTION_STATS.md) are sent only if you agree. Once a day, the app sends its version and whether you used it on three or more of the last seven days. You can turn this off under **⋯ → Settings → Connection settings → Share usage statistics**.

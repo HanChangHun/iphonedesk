@@ -45,7 +45,7 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 ## Phone access and privacy
 
 - [Developer Mode](USAGE.md#developer-mode) weakens some iPhone protections. Use it only with your own PC, and [use Wi-Fi](USAGE.md#wi-fi) only on a network you trust.
-- Stop sharing before you enter a password or pay. This also turns off [local command access](COMMANDS.md).
+- When you can, stop sharing before you enter a password or pay. This also turns off [local command access](COMMANDS.md).
 - **[Diagnostic ZIPs](USAGE.md#recording-and-diagnostics) contain video of your screen.** Don't post them publicly, and read a [connection report](USAGE.md#troubleshooting) before you share it.
 
 [Revoke PC access](USAGE.md#uninstall-and-revoke-access) · [Privacy](USAGE.md#privacy) · [Usage statistics](CONNECTION_STATS.md)
@@ -99,7 +99,7 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 ### iPhone 접근 권한과 개인정보
 
 - [개발자 모드](USAGE.ko.md#개발자-모드)를 켜면 iPhone의 일부 보안 기능이 약해집니다. 본인 PC에서만 쓰고, [Wi-Fi](USAGE.ko.md#wi-fi)는 믿을 수 있는 네트워크에서만 쓰세요.
-- 암호를 입력하거나 결제하기 전에 화면 공유를 끝내세요. [로컬 명령 권한](COMMANDS.ko.md)도 함께 해제됩니다.
+- 암호를 입력하거나 결제하기 전에 되도록 화면 공유를 끝내세요. [로컬 명령 권한](COMMANDS.ko.md)도 함께 해제됩니다.
 - **[진단 ZIP](USAGE.ko.md#녹화와-진단)에는 실제 화면 영상이 들어 있습니다.** 공개된 곳에 올리지 마세요. [연결 진단 요약](USAGE.ko.md#문제-해결)도 읽어 본 뒤에 공유하세요.
 
 [PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제) · [개인정보](USAGE.ko.md#개인정보) · [사용 통계](CONNECTION_STATS.ko.md)

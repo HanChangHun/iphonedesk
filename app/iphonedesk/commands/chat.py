@@ -36,8 +36,10 @@ def tools(*, mcp=False):
         elif spec["name"] == "iphone_tap":
             spec["description"] = (
                 "Tap a pixel in a fresh iphone_screen. Use iphone_type for text entry. "
-                "Never tap unexpected notification banners or pop-ups, and leave sending, "
-                "purchases, deletion and approvals to the user."
+                "Never tap unexpected notification banners or pop-ups unless the user asked. "
+                "Perform sensitive actions (sending messages or chat commands, submitting forms, "
+                "deleting items, purchases, payments, approvals or security changes) only when the "
+                "user explicitly requests or confirms it."
             )
         elif spec["name"] == "iphone_swipe":
             spec["description"] = (
@@ -47,8 +49,9 @@ def tools(*, mcp=False):
             )
         elif spec["name"] == "iphone_button":
             spec["description"] = (
-                "Use an iPhone navigation or editing button. Return can submit a form and may require review. "
-                "Leave the final send or approval to the user."
+                "Use an iPhone navigation or editing button. Return can submit a form or send a message "
+                "and may require user review. Use Return to send or submit only when the user "
+                "explicitly requests or confirms it."
             )
     return specs
 

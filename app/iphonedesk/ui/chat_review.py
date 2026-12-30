@@ -69,7 +69,7 @@ class InputReview(DeskDialog):
             title = "이 문구를 iPhone에 입력할까요?"
             accept = "한 번 입력"
             tip = ui(
-                "입력 위치와 아래 문구({count}자)를 확인하세요. 비밀번호나 인증 코드가 있으면 중단하세요."
+                "입력 위치와 아래 문구({count}자)를 확인하세요. 요청하지 않은 비밀번호나 인증 코드가 있으면 중단하세요."
             ).format(count=f"{len(args['text']):,}")
             extra = QPlainTextEdit()
             extra.setReadOnly(True)

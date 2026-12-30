@@ -1422,7 +1422,7 @@ class Window(QWidget):
                 "창을 닫은 뒤에는 시스템 트레이의 iPhoneDesk 아이콘을 우클릭해 열거나 종료할 수 있습니다."
                 if self.tray is not None
                 else "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.",
-                "암호 입력과 결제는 iPhone에서 직접 처리하세요.",
+                "암호 입력과 결제는 되도록 iPhone에서 직접 하세요.",
                 f"{APP_NAME}  {VERSION}",
             ],
             details=[
