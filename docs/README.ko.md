@@ -2,7 +2,7 @@
 
 Windows에서 Wi-Fi나 USB로 iPhone을 연결하세요. PC의 마우스와 키보드로 직접 조작하거나 Codex 또는 Claude Code에 앱 실행이나 타이머 설정을 맡길 수 있습니다.
 
-<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.5/iPhoneDesk-3.0.5-Setup-x64.exe">설치 파일 받기</a> · [사이트](https://hanchanghun.github.io/iphonedesk/ko/) · [English](../README.md)
+<a href="https://github.com/HanChangHun/iphonedesk/releases/download/v3.0.6/iPhoneDesk-3.0.6-Setup-x64.exe">설치 파일 받기</a> · [사이트](https://hanchanghun.github.io/iphonedesk/ko/) · [English](../README.md)
 
 <p>
   <a href="https://hanchanghun.github.io/iphonedesk/site/controls.ko.mp4">
