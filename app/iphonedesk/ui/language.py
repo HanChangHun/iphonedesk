@@ -943,6 +943,15 @@ ENGLISH = {
     "오른쪽 사이드바를 접고 펼칠 수 있으며 마지막 배치를 기억합니다.": (
         "Added a collapsible right sidebar that remembers its state."
     ),
+    "화면이 잠시 멈췄다가 재개되면 iPhone → PC 자동 복사가 꺼진 채로 남던 문제를 고쳤습니다.": (
+        "Fixed auto-copy from the iPhone staying off after the picture paused and resumed."
+    ),
+    "화면이 멈춘 동안 iPhone에서 복사한 내용은 PC로 가져오지 않습니다.": (
+        "Anything copied on the iPhone while the picture is paused stays off the PC."
+    ),
+    "AI나 로컬 도구의 조작이 끝나면 3초 뒤부터 자동 복사를 다시 시작합니다.": (
+        "Auto-copy restarts three seconds after AI chat or a local tool stops controlling the phone."
+    ),
     "iPhone이 잠겨 있을 때 PC에서 암호를 입력해 잠금을 풀 수 있습니다. iPhone마다 처음 한 번 허용하면 됩니다.": (
         "Unlock a locked iPhone by typing its passcode on the PC. You allow it once for each iPhone."
     ),

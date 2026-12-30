@@ -76,7 +76,7 @@ While the iPhone is asleep or locked, click **Unlock** below the shared screen a
 
 To bring text and images you copy on the iPhone to the PC, turn on **Auto-copy from iPhone** under **⋯ → Settings → Input**. **Verification codes and other sensitive text come across too, so turn it on only when you need it.**
 
-Auto-copy pauses while AI chat or a local tool has control permission. Screen-only access keeps it running. After you revoke control, only new copies reach the PC.
+Auto-copy pauses while AI chat or a local tool has control permission. Screen-only access keeps it running. Three seconds after you revoke control, new copies reach the PC again.
 
 Text you type on the PC also passes briefly through the iPhone clipboard. You can move up to 512 KiB of text or an 8 MiB image at a time.
 

@@ -428,7 +428,10 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.e.set_receiving(True)
         self.assertTrue(self.c.controlling)
         self.assertIsNone(self.e.receiving(self.e.generation))
-        self.c.disable()
+        with patch("iphonedesk.commands.control.COPY_SETTLE", 0.05):
+            self.c.disable()
+        self.assertIsNone(self.e.receiving(self.e.generation))
+        await asyncio.sleep(0.1)
         self.assertIsNotNone(self.e.receiving(self.e.generation))
 
     async def test_one_client_and_explicit_pairing_for_every_grant(self):

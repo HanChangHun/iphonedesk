@@ -5,7 +5,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PySide6.QtWidgets import QApplication
 
@@ -315,7 +315,7 @@ class ClaudeTests(unittest.TestCase):
         requests = []
         self.chat.access.review = lambda *parts: requests.append(parts)
         with (
-            patch.object(self.engine, "loop", NS(is_running=lambda: True)),
+            patch.object(self.engine, "loop", Mock(is_running=lambda: True, is_closed=lambda: False)),
             patch.object(self.chat.access, "_run") as run,
         ):
             self.call("iphone_type", "type", view=control.view.token, text="sample draft")

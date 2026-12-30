@@ -15,7 +15,7 @@ from iphonedesk.device import clipboard as sync
 from iphonedesk.device import wireless
 from iphonedesk.device.link import Mirror, NotReady, device_hash
 from iphonedesk.ui import picker as desk_picker
-from tests.fixtures import WindowTestCase, app_screen, service_context, stop_task
+from tests.fixtures import WindowTestCase, app_screen, service_context, stop_task, video_frame
 
 
 def snapshot(change, item=None, **flags):
@@ -567,8 +567,11 @@ class PreferenceTests(WindowTestCase):
         self.assertTrue(any(a.isChecked() and "자동 복사 (일시 중지)" in a.text() for a in menu.actions()))
         menu.deleteLater()
         c.disable()
-        self.assertIsNotNone(e.receiver.scope())
-        self.assertNotEqual(e.receiver.scope(), original)
+        # A copy started by the last automated tap may still be on its way.
+        self.assertIsNone(e.receiver.scope())
+        with patch("iphonedesk.engine.time.monotonic", return_value=time.monotonic() + 3):
+            self.assertIsNotNone(e.receiver.scope())
+            self.assertNotEqual(e.receiver.scope(), original)
         self.assertTrue(self.stored["receiveClipboard/" + self.a])
         self.window.receive_copy(old)
         self.send.assert_not_called()
@@ -602,7 +605,49 @@ class PreferenceTests(WindowTestCase):
             self.assertTrue(switch.isEnabled() and switch.isChecked())
             self.assertEqual("일시 중지" in switch.text(), paused)
 
-    def test_real_worker_resumes_clipboard_after_unlock_and_stops_on_minimize(self):
+    def test_paused_video_keeps_auto_copy_on_and_drops_copies_from_before_the_pause(self):
+        from PySide6.QtWidgets import QCheckBox
+
+        self.live(self.a)
+        e = self.engine
+        self.window.set_receiving(True)
+        original = e.receiver.scope()
+        old = sync.Copy(original, 10, time.monotonic(), text="before the pause")
+        e.receiver.latest = old.started
+        self.window.show_preferences()
+        tabs = self.window.preferences.tabs
+        tabs.setCurrentIndex(tabs.count() - 1)
+        e.pause_video(e.generation)
+        self.app.processEvents()
+        self.assertIsNone(e.receiver.scope())
+        self.window.receive_copy(old)
+        self.assertTrue(e.running and e.paused)
+        e._publish_frame(e.generation, "27", Mock(), video_frame(), self.cover.revision, 0)
+        self.app.processEvents()
+        self.assertFalse(e.paused)
+        self.assertIsNotNone(e.receiver.scope())
+        self.assertNotEqual(e.receiver.scope(), original)
+        self.window.receive_copy(old)
+        self.send.assert_not_called()
+        switch = next(
+            box for box in tabs.currentWidget().findChildren(QCheckBox) if "자동 복사" in box.text()
+        )
+        self.assertTrue(switch.isEnabled() and switch.isChecked())
+        self.assertIs(self.stored["receiveClipboard/" + self.a], True)
+        new = sync.Copy(e.receiver.scope(), 11, time.monotonic(), text="after the pause")
+        e.receiver.latest = new.started
+        self.window.receive_copy(new)
+        self.send.assert_called_once()
+
+    def test_paused_video_never_switches_auto_copy_on(self):
+        self.live(self.a)
+        e = self.engine
+        e.pause_video(e.generation)
+        e._publish_frame(e.generation, "27", Mock(), video_frame(), self.cover.revision, 0)
+        self.assertIsNone(e.receive_token)
+        self.assertIsNone(e.receiver.scope())
+
+    def test_real_worker_resumes_clipboard_after_unlock_and_pause_and_stops_on_minimize(self):
         from types import SimpleNamespace
 
         from PySide6.QtTest import QTest
@@ -611,7 +656,12 @@ class PreferenceTests(WindowTestCase):
         app = SimpleNamespace(n=1)
         events = asyncio.Queue()
         mirror = SimpleNamespace(
-            cover=app_screen(), owned=True, point=None, start=AsyncMock(), close=AsyncMock(return_value=True)
+            cover=app_screen(),
+            owned=True,
+            closed=False,
+            point=None,
+            start=AsyncMock(),
+            close=AsyncMock(return_value=True),
         )
 
         async def session(gen):
@@ -669,6 +719,7 @@ class PreferenceTests(WindowTestCase):
             patch.object(sync, "NotificationProxyService", return_value=seen) as subscribe,
             patch.object(sync, "PasteboardService", return_value=service),
             patch.object(sync, "winclip") as api,
+            patch("iphonedesk.commands.control.COPY_SETTLE", 0.5),
         ):
             api.GetClipboardSequenceNumber.return_value = 4
             e.thread.start()
@@ -692,18 +743,40 @@ class PreferenceTests(WindowTestCase):
                 self.assertEqual(self.send.call_count, 1)
                 e.loop.call_soon_threadsafe(copy, 4)
                 wait_until(lambda: self.send.call_count == 2)
+                e.loop.call_soon_threadsafe(e.pause_video, e.generation)
+                wait_until(lambda: seen.__aexit__.await_count == 2)
+                app.n = 5
+                resume = e.generation, "27", Mock(), video_frame(), mirror.cover.revision, 0
+                e.loop.call_soon_threadsafe(e._publish_frame, *resume)
+                wait_until(lambda: e.receiver and e.receiver.last == (31, 5))
+                QTest.qWait(150)
+                self.assertEqual(self.send.call_count, 2)
+                e.loop.call_soon_threadsafe(copy, 6)
+                wait_until(lambda: self.send.call_count == 3)
+                # A pause ends AI control. What its last tap copies must stay on the iPhone.
+                self.assertIsNotNone(e.control.grant_chat(None, control=True))
+                wait_until(lambda: seen.__aexit__.await_count == 3)
+                e.loop.call_soon_threadsafe(e.pause_video, e.generation)
+                e.loop.call_soon_threadsafe(e._publish_frame, *resume)
+                e.loop.call_soon_threadsafe(e.loop.call_later, 0.2, copy, 7)
+                wait_until(lambda: e.receiver and e.receiver.last == (31, 7))
+                QTest.qWait(150)
+                self.assertFalse(e.paused or e.control.permission)
+                self.assertEqual(self.send.call_count, 3)
+                e.loop.call_soon_threadsafe(copy, 8)
+                wait_until(lambda: self.send.call_count == 4)
                 w.showMinimized()
                 wait_until(lambda: e.minimized and w.state == "pause")
                 self.assertFalse(e.enabled or e.running)
                 self.assertIsNone(e.receiver)
                 self.assertIsNone(e.receive_token)
-                self.assertEqual(seen.__aexit__.await_count, 2)
+                self.assertEqual(seen.__aexit__.await_count, 4)
                 mirror.close.assert_awaited_once()
                 w.showNormal()
                 wait_until(lambda: not e.minimized and w.picker.wifi_btn.isEnabled())
                 self.assertFalse(e.enabled or e.running)
                 self.assertIsNone(e.receiver)
-                self.assertEqual(self.send.call_count, 2)
+                self.assertEqual(self.send.call_count, 4)
             finally:
                 e.closing = True
                 e.change(False)

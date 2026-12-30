@@ -58,6 +58,7 @@ If you use both USB and Wi-Fi, check each one.
 | Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |
 | Click the keyboard button in the bottom bar, write something and press `Esc`. | Nothing reaches the iPhone. |
 | Turn on **⋯ → Settings → Input → Auto-copy from iPhone** and copy text on the phone. Minimize the window, copy something else and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
+| With auto-copy on, turn the iPhone display off while sharing, then wake and unlock it and copy new text. | Auto-copy is still on and the new text reaches the PC. |
 | With auto-copy on, leave Input settings open. Give AI chat screen-only access, allow control, then return to screen only. Copy different text at each step. | The setting shows **paused** only during control. Only the first and third copies reach the PC. |
 | Copy a word on the PC and paste it with `Ctrl + V`. | It goes in once. |
 | Scroll the city list and stop. Resize the window and look again. | Note any blur, ghosting, stutter or misplaced clicks. |

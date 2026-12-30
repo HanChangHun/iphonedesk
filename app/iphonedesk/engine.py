@@ -142,6 +142,7 @@ class Engine(QObject):
         self.receiver = None
         self.receive_token = None
         self._copy_epoch = object()
+        self._copy_after = 0.0
         self.scan_task = None
         self.thread = threading.Thread(target=self.run, name="iPhoneDesk", daemon=True)
         self.wakeup = None
@@ -254,13 +255,22 @@ class Engine(QObject):
         )
         self.refresh_receiving()
 
-    def refresh_receiving(self):
+    def refresh_receiving(self, settle=0.0):
         """Restart from a new baseline without changing the user's auto-copy preference."""
+        if settle:
+            self._copy_after = time.monotonic() + settle
         self._copy_epoch = object()
-        receiver, loop = self.receiver, self.loop
-        if receiver and loop and not loop.is_closed():
+        loop = self.loop
+        if loop and not loop.is_closed():
             with contextlib.suppress(RuntimeError):
-                loop.call_soon_threadsafe(receiver.changed.set)
+                loop.call_soon_threadsafe(self._wake_receiver)
+                if settle:
+                    loop.call_soon_threadsafe(loop.call_later, settle + 0.1, self._wake_receiver)
+
+    def _wake_receiver(self):
+        # A new share may have replaced the receiver since this was scheduled.
+        if self.receiver is not None:
+            self.receiver.changed.set()
 
     def receiving(self, gen):
         token, epoch = self.receive_token, self._copy_epoch
@@ -272,6 +282,7 @@ class Engine(QObject):
             and not self.paused
             and not self.view_only
             and not (commands and commands.controlling)
+            and time.monotonic() >= self._copy_after
         ):
             return token, epoch
         return None
@@ -366,7 +377,8 @@ class Engine(QObject):
         self.paused = True
         self.input_cutoff = time.monotonic()
         self.frames.clear()
-        self.receive_token = None
+        # The opt-in outlives the pause. Copies made before or during it do not.
+        self.refresh_receiving()
         if self.control is not None:
             self.control.disable()
             self.control.latest = None
@@ -507,6 +519,7 @@ class Engine(QObject):
             if waited:
                 self.wait_notice.emit(gen, WAIT_RESUMED)
         elif resumed:
+            self.refresh_receiving()
             self.video_changed.emit(gen, False)
 
     async def awake(self, rsd, gen):

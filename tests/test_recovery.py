@@ -1201,7 +1201,7 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(e.paused)
         self.assertFalse(e.can_control(self.gen))
         self.assertFalse(control.enabled or control.gate or control.pairing or control.permission)
-        self.assertFalse(e.frames or e.receive_token or e.media.latest)
+        self.assertFalse(e.frames or e.receiving(self.gen) or e.media.latest)
         self.assertEqual([item[0] for item in e.inputs.pending], ["release"])
         job.cancel.assert_called_once()
         capture.stop.assert_called_once()

@@ -24,6 +24,7 @@ INTERRUPTED = "Input interrupted. Check the phone before trying again."
 VIEW_SECONDS = 45.0
 PAIR_SECONDS = 60.0
 IDLE_SECONDS = 300.0
+COPY_SETTLE = 3.0
 READ_ONLY = "Screen access only. A new approval in iPhoneDesk is required to control the phone."
 UNAUTHORIZED = "Client not approved. Request status and compare the code in iPhoneDesk."
 KEYS = {"backspace": 42, "return": 40, "space": 44, "tab": 43}
@@ -166,7 +167,8 @@ class Commands:
         previous = self.controlling
         self.permission = grant
         if previous != self.controlling and self.engine.control is self:
-            self.engine.refresh_receiving()
+            # The iPhone may still finish a copy that the last automated tap started.
+            self.engine.refresh_receiving(COPY_SETTLE if previous else 0.0)
 
     def _replace_chat(self, control, revision):
         # A different identity invalidates queued input and in-flight screen replies.
