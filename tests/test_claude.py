@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from PySide6.QtWidgets import QApplication
 
 from iphonedesk import claude
-from iphonedesk.chat_options import Options
+from iphonedesk.chat_options import Model, Options
 from iphonedesk.commands.control import Commands, View
 from iphonedesk.engine import Engine
 from tests.test_chat import FakeProcess
@@ -125,6 +125,7 @@ class ClaudeTests(unittest.TestCase):
             "--disable-slash-commands",
             "--strict-mcp-config",
             "--no-session-persistence",
+            "--replay-user-messages",
         ):
             self.assertIn(flag, argv)
         for flag, value in (
@@ -136,7 +137,7 @@ class ClaudeTests(unittest.TestCase):
         ):
             self.assertEqual(argv[argv.index(flag) + 1], value)
         self.assertEqual(set(argv[argv.index("--allowedTools") + 1].split(",")), claude.NAMES)
-        self.assertEqual(len(claude.NAMES), 6)
+        self.assertEqual(len(claude.NAMES), 11)
         servers = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]
         self.assertEqual(servers, {"iphonedesk": {"type": "sdk", "name": "iphonedesk"}})
         self.assertTrue(json.loads(argv[argv.index("--settings") + 1])["fastMode"])
@@ -229,12 +230,12 @@ class ClaudeTests(unittest.TestCase):
         self.ask()
         self.list_tools()
         self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
-        self.assertEqual(len(self.reply()["result"]["tools"]), 6)
+        self.assertEqual(len(self.reply()["result"]["tools"]), 11)
         self.initialize(fast_mode_state="on")
         sent = self.p.sent[-1]
         self.assertEqual(sent["type"], "user")
         self.assertIn("prior user question", sent["message"]["content"])
-        self.assertNotIn("private history", sent["message"]["content"])
+        self.assertIn('{"assistant":"private history"}', sent["message"]["content"])
         self.assertEqual(self.accepted, [])
         self.event(
             "system",
@@ -356,6 +357,135 @@ class ClaudeTests(unittest.TestCase):
                 self.reply()["result"]["content"][1],
                 {"type": "image", "mimeType": "image/png", "data": "private"},
             )
+
+    def text(self, text):
+        self.event("stream_event", event={"type": "content_block_start"})
+        self.event("assistant", message={"content": [{"type": "text", "text": text}]})
+
+    def test_an_added_message_joins_this_turn_or_the_reply_right_after_it(self):
+        self.ask()
+        self.initialize()
+        self.list_tools()
+        self.assertEqual(self.chat.steer("too early"), "")
+        self.live()
+        delivered = []
+        self.chat.delivered.connect(lambda ident, reply: delivered.append((ident, reply)))
+        self.text("동굴을 확인합니다.")
+        first = self.chat.steer("탐험부터")
+        sent = self.p.sent[-1]
+        self.assertEqual((sent["type"], sent["uuid"]), ("user", first))
+        self.assertEqual(sent["message"]["content"], "탐험부터")
+        # Our original prompt and tool results are also user events.
+        self.event("user", uuid=self.chat.turn, isReplay=True, message={"content": "private question"})
+        self.event("user", uuid=first, message={"content": []})
+        self.assertEqual(delivered, [])
+        self.event("user", uuid=first, isReplay=True, message={"content": "탐험부터"})
+        self.assertEqual(delivered, [(first, "동굴을 확인합니다.")])
+        self.text("탐험을 보냈습니다.")
+        # Too late for this reply: Claude Code answers in another one before going idle.
+        second = self.chat.steer("보상도")
+        third = self.chat.steer("노트에 기록")
+        self.event("result", subtype="success", result="탐험을 보냈습니다.")
+        self.assertTrue(self.chat.busy)
+        self.assertEqual(self.finished, [])
+        self.event("user", uuid=second, isReplay=True, message={"content": "보상도"})
+        self.assertEqual(delivered[-1], (second, "탐험을 보냈습니다."))
+        self.event("user", uuid=third, isReplay=True, message={"content": "보상도\n노트에 기록"})
+        self.assertEqual(delivered[-1], (third, ""))
+        self.call("iphone_status", "later")
+        self.app.processEvents()
+        self.assertFalse(self.reply()["result"]["isError"])
+        self.text("모두 끝났습니다.")
+        self.event("result", subtype="success", result="모두 끝났습니다.")
+        self.assertEqual(self.finished, [("모두 끝났습니다.", "done")])
+
+    def confirm(self, change, **response):
+        response = {"subtype": "success", "request_id": change, "response": {}, **response}
+        self.p.message.emit({"type": "control_response", "response": response})
+
+    def test_another_model_or_effort_keeps_the_running_session(self):
+        self.live()
+        self.event("result", subtype="success", result="답")
+        for options, model, effort in (
+            (Options("claude", "opus", "max"), {"model": "opus"}, "max"),
+            (Options("claude", "opus"), {"model": "opus"}, None),
+            (Options("claude"), {}, None),
+        ):
+            with self.subTest(options=options):
+                self.chat.configure(options)
+                self.p.sent.clear()
+                self.chat.ask("다음", [("user", "prior"), ("assistant", "answer")])
+                self.assertIs(self.chat.process, self.p)
+                self.assertEqual(
+                    [sent["request"] for sent in self.p.sent],
+                    [
+                        {"subtype": "set_model", **model},
+                        {"subtype": "apply_flag_settings", "settings": {"effortLevel": effort}},
+                    ],
+                )
+                self.confirm("apply_flag_settings")
+                self.assertEqual(len(self.p.sent), 2)  # Never answer with the previous model.
+                self.confirm("set_model")
+                self.assertEqual(self.p.sent[-1]["message"]["content"][-2:], "다음")
+                self.assertNotIn("prior", self.p.sent[-1]["message"]["content"])
+                self.event("result", subtype="success", result="답")
+                self.assertFalse(self.p.closed)
+        # The options are already in place, so nothing is sent before the next message.
+        self.p.sent.clear()
+        self.chat.ask("또", [])
+        self.assertEqual([sent["type"] for sent in self.p.sent], ["user"])
+        self.chat.stop()
+
+    def test_a_refused_change_starts_a_new_session_with_the_conversation(self):
+        self.live()
+        self.event("result", subtype="success", result="답")
+        old = self.p
+        self.chat.configure(Options("claude", "opus", "max"))
+        self.chat.ask("다음", [("user", "prior"), ("assistant", "answer")])
+        self.confirm("set_model", subtype="error", error="unknown request")
+        self.assertTrue(old.closed and self.chat.busy)
+        self.p = self.chat.process
+        self.assertIsNot(self.p, old)
+        self.assertEqual(self.factory.call_args.kwargs["command_factory"].args, (self.chat.options,))
+        self.initialize()
+        self.list_tools()
+        content = self.p.sent[-1]["message"]["content"]
+        self.assertIn('[{"user":"prior"},{"assistant":"answer"}]', content)
+        self.assertTrue(content.endswith("다음"))
+        self.assertEqual(len(self.finished), 1)
+        # The model list comes from a session without Fast. It must not undo what this one reported.
+        self.chat.stop()
+        self.chat.configure(Options("claude", "opus", "", True))
+        self.ask()
+        self.initialize(fast_mode_state="on")
+        self.list_tools()
+        self.event(
+            "system",
+            subtype="init",
+            tools=list(claude.NAMES),
+            mcp_servers=[{"name": "iphonedesk", "status": "connected"}],
+        )
+        self.event("result", subtype="success", result="답")
+        listed = {"opus": Model("Opus", ("high", "max"), check_fast=True)}
+        self.chat.configure(Options("claude", "opus", "high", True), listed)
+        self.assertFalse(self.p.closed)
+        self.chat.configure(Options("claude"))
+        # Fast needs a new session too, which checks that it is really on.
+        self.chat.stop()
+        self.live()
+        self.event("result", subtype="success", result="답")
+        self.chat.configure(Options("claude", "opus", "max", True))
+        self.assertTrue(self.p.closed)
+
+    def test_stopping_drops_messages_claude_never_read(self):
+        self.live()
+        delivered = []
+        self.chat.delivered.connect(lambda ident, reply: delivered.append(ident))
+        ident = self.chat.steer("추가")
+        self.chat.stop()
+        self.event("user", uuid=ident, isReplay=True, message={"content": "추가"})
+        self.assertEqual((delivered, self.chat.steers), ([], {}))
+        self.assertEqual(self.finished, [("", "stopped")])
 
     def test_stop_and_api_errors_revoke_and_keep_diagnostics_out_of_transcript(self):
         self.live()

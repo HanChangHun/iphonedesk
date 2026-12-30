@@ -32,6 +32,9 @@ API.GetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
 API.GetClassLongPtrW.restype = ctypes.c_size_t
 API.SetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_size_t]
 API.SetClassLongPtrW.restype = ctypes.c_size_t
+API.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.HWND]
+API.SetWindowLongPtrW.restype = ctypes.c_size_t
+API.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 API.GetDpiForWindow.argtypes = [wintypes.HWND]
 API.GetDpiForWindow.restype = wintypes.UINT
 API.LoadImageW.argtypes = [
@@ -45,6 +48,13 @@ API.LoadImageW.argtypes = [
 API.LoadImageW.restype = wintypes.HANDLE
 API.DestroyIcon.argtypes = [wintypes.HICON]
 CLASS_ICONS = ((-14, 11), (-34, 49))  # GCLP_HICON / GCLP_HICONSM and the corresponding SM_CX* metrics
+
+
+def set_owner(window, owner):
+    """Windows hides a window together with its minimized owner. Without an owner it stays on the screen."""
+    API.SetWindowLongPtrW(window, -8, owner)  # GWLP_HWNDPARENT
+    if owner is None:
+        API.ShowWindow(window, 8)  # SW_SHOWNA
 
 
 def variant(value):

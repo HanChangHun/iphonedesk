@@ -378,6 +378,7 @@ class UnlockUITests(WindowTestCase):
         chat.editor, button = QPlainTextEdit(chat), QPushButton(chat)
         chat.has_focus = lambda: chat.isAncestorOf(w.focusWidget()) if w.focusWidget() else False
         w.chat = chat
+        chat.client = NS(busy=False)
         self.addCleanup(setattr, w, "chat", None)
         chat.show()
         self.stored["passcodeUnlock/" + PHONE] = True
@@ -623,6 +624,7 @@ class UnlockUITests(WindowTestCase):
     def test_lost_link_while_typing_leaves_nothing_in_the_chat(self):
         w = self.window
         w.chat = chat = QLineEdit(w)
+        chat.client = NS(busy=False)
         chat.disconnected = chat.suspend = chat.shutdown = lambda *_: None
         chat.update_labels = lambda: None
         chat.has_focus, chat.editor = chat.hasFocus, chat

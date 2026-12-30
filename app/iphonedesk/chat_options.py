@@ -26,11 +26,49 @@ class Options:
 
 
 @dataclass(frozen=True)
+class Account:
+    """What a signed-in CLI says about itself. Only shown to the user, never saved or sent."""
+
+    email: str = ""
+    plan: str = ""
+    organization: str = ""
+    version: str = ""
+
+
+def _codex_plan(plan):
+    """Turn a wire name such as self_serve_business_prolite into Business (Pro Lite)."""
+    names = {"prolite": "Pro Lite", "promax": "Pro Max"}
+    family, _, rest = plan.removeprefix("self_serve_").partition("_")
+    if family == "unknown":
+        return ""
+    title = names.get(family, family.capitalize())
+    return f"{title} ({names.get(rest, rest.replace('_', ' ').capitalize())})" if rest else title
+
+
+def codex_account(data, version=""):
+    data = data if isinstance(data, dict) else {}
+    kinds = {"apiKey": "API key", "amazonBedrock": "Amazon Bedrock", "gcp": "Google Cloud"}
+    plan = kinds.get(data.get("type")) or _codex_plan(str(data.get("planType") or ""))
+    return Account(str(data.get("email") or ""), plan, str(data.get("workspaceName") or ""), version)
+
+
+def claude_account(data, version=""):
+    data = data if isinstance(data, dict) else {}
+    clouds = {"bedrock": "Amazon Bedrock", "vertex": "Google Cloud", "foundry": "Microsoft Foundry"}
+    plan = clouds.get(data.get("apiProvider")) or str(data.get("subscriptionType") or "")
+    if not plan and data.get("apiKeySource"):
+        plan = "API key"
+    return Account(str(data.get("email") or ""), plan, str(data.get("organization") or ""), version)
+
+
+@dataclass(frozen=True)
 class Model:
     name: str
     efforts: tuple[str, ...] = ()
     fast: bool = False
     check_fast: bool = False
+    id: str = ""  # What a default entry stands for.
+    default: str = ""  # The model's own effort.
 
     def supports(self, options, *, allow_check=False):
         speed = not options.fast or self.fast or (allow_check and self.check_fast)
@@ -50,7 +88,7 @@ def _codex_entry(entry):
         for item in entry.get("supportedReasoningEfforts") or []
         if isinstance(item, dict)
     ]
-    return key, entry.get("displayName") or key, efforts, fast, False
+    return key, entry.get("displayName") or key, efforts, fast, False, entry.get("defaultReasoningEffort")
 
 
 def _claude_entry(entry, labels, state, disabled):
@@ -64,7 +102,7 @@ def _claude_entry(entry, labels, state, disabled):
     supported = entry.get("supportsFastMode") is True
     fast = supported and state in ("on", "off") and not disabled
     check_fast = supported and state == "off" and disabled in _FAST_AFTER_OPT_IN
-    return key, name, efforts, fast, check_fast
+    return key, name, efforts, fast, check_fast, None
 
 
 def catalog(provider, entries, *, fast_state=None, fast_disabled=None):
@@ -84,11 +122,12 @@ def catalog(provider, entries, *, fast_state=None, fast_disabled=None):
     else:
         found = [_codex_entry(item) for item in entries]
     result = {}
-    for key, name, efforts, fast, check_fast in filter(None, found):
+    for key, name, efforts, fast, check_fast, default in filter(None, found):
         if not isinstance(key, str) or (key and not _IDENTIFIER.fullmatch(key)) or not isinstance(name, str):
             continue
         if not isinstance(efforts, list):
             efforts = []
         levels = dict.fromkeys(e for e in efforts if isinstance(e, str) and _IDENTIFIER.fullmatch(e))
-        result[key] = Model(name, tuple(levels), fast, check_fast)
+        default = default if default in levels else ""
+        result[key] = Model(name, tuple(levels), fast, check_fast, key, default)
     return result

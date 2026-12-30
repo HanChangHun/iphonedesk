@@ -243,7 +243,7 @@ class GuiTests(InputWindowTestCase):
         self.assertEqual(self.window.ui.code, "en")
         self.window.settings.setValue.assert_called_with("language", "en")
         self.assertEqual(self.window.bell_btn.accessibleName(), "Notification Center")
-        self.assertEqual(self.window.min_btn.toolTip(), "Minimize  ·  Stop sharing")
+        self.assertEqual(self.window.min_btn.toolTip(), "Minimize  ·  Keep sharing")
         self.assertEqual(self.window.view.accessibleName(), "iPhone screen")
         self.assertEqual((kb.text(), kb.preedit), ("서", "울"))
         self.assertEqual((self.engine.generation, self.engine.target, self.window.pc_mode), state)
@@ -366,7 +366,7 @@ class GuiTests(InputWindowTestCase):
         tabs = dialog.tabs
         self.assertEqual(
             [tabs.tabText(i) for i in range(tabs.count())],
-            ["일반", "캡처 및 녹화", "연결 설정", "하단 바", "입력"],
+            ["일반", "캡처 및 녹화", "연결 설정", "하단 바", "입력", "AI"],
         )
         buttons = tabs.currentWidget().findChildren(QPushButton)
         self.assertIn("사용법과 단축키", [b.text() for b in buttons])
@@ -394,11 +394,11 @@ class GuiTests(InputWindowTestCase):
         self.window.show_preferences()
         dialog = self.window.preferences
         tabs = dialog.tabs
-        self.assertEqual(tabs.count(), 4)
+        self.assertEqual(tabs.count(), 5)
         self.assertEqual(tabs.tabText(3), "하단 바")
         self.live()
         self.app.processEvents()
-        self.assertEqual(tabs.count(), 5)
+        self.assertEqual(tabs.count(), 6)
         tabs.setCurrentIndex(1)
         for recording in (True, False):
             self.engine.media_changed.emit(self.engine.generation, State(recording=recording))
@@ -412,7 +412,7 @@ class GuiTests(InputWindowTestCase):
         stale.click()
         self.app.processEvents()
         self.assertTrue(self.window.pc_mode)
-        self.assertEqual(tabs.count(), 4)
+        self.assertEqual(tabs.count(), 5)
         QTest.keyClick(dialog, K.Key_Escape)
         self.assertFalse(dialog.isVisible())
 
@@ -1098,12 +1098,12 @@ class GuiTests(InputWindowTestCase):
         self.assertFalse(self.engine.enabled)
         self.assertIsNone(self.view.history)
 
-    def test_minimize_button_ends_share_and_restore_does_not_replay_frames(self):
+    def test_closing_to_the_tray_ends_share_and_restore_does_not_replay_frames(self):
         self.live()
         gen = self.engine.generation
         self.assertIsNotNone(self.view.history)
         self.engine.frames.append(video_frame())
-        QTest.mouseClick(self.window.min_btn, LEFT)
+        self.send_to_tray()
         self.app.processEvents()
         self.assertTrue(self.engine.minimized)
         self.assertFalse(self.engine.enabled or self.engine.running)
@@ -1112,7 +1112,7 @@ class GuiTests(InputWindowTestCase):
         self.assertIsNone(self.view.history)
         self.assertFalse(self.window.tick.isActive())
         self.engine.status.emit(self.engine.generation, "pause", "Stopped")
-        self.window.showNormal()
+        self.window.restore_window()
         self.app.processEvents()
         self.assertFalse(self.engine.minimized)
         self.assertFalse(self.engine.enabled or self.engine.running)
@@ -1120,6 +1120,36 @@ class GuiTests(InputWindowTestCase):
         self.assertTrue(self.window.picker.isVisible())
         self.assertFalse(self.window.tick.isActive())
         self.assertIsNone(self.view.history)
+
+    def test_minimize_keeps_the_share_until_it_ends_by_itself(self):
+        self.live()
+        self.assertEqual(self.window.min_btn.toolTip(), "최소화  ·  공유 유지")
+        gen = self.engine.generation
+        QTest.mouseClick(self.window.min_btn, LEFT)
+        self.app.processEvents()
+        self.assertTrue(self.engine.enabled and self.engine.running)
+        self.assertFalse(self.engine.minimized)
+        self.assertEqual((self.engine.generation, self.window.state), (gen, "live"))
+        self.window.tick.stop()  # As after a reconnection behind a minimized window.
+        self.window.toast("녹화를 저장했습니다.")
+        self.assertFalse(self.window.toast_timer.isActive())
+        self.engine.frames.append(video_frame())
+        with patch.object(self.window.view, "frame") as shown:
+            self.window.showNormal()
+            shown.assert_called_once()  # Before any approval can copy the picture.
+        self.assertTrue(self.window.toast_timer.isActive())
+        self.app.processEvents()
+        self.assertTrue(self.window.tick.isActive() and self.engine.running)
+        # A Windows lock still ends the share, and nothing scans until the window is back.
+        self.window.showMinimized()
+        self.app.processEvents()
+        self.window.revoke_session()
+        self.assertFalse(self.engine.enabled)
+        self.engine.status.emit(self.engine.generation, "pause", "Stopped")
+        self.assertTrue(self.engine.minimized)
+        self.window.showNormal()
+        self.app.processEvents()
+        self.assertFalse(self.engine.minimized)
 
     def test_maximize_and_fullscreen(self):
         self.pc_focus()
@@ -1139,7 +1169,7 @@ class GuiTests(InputWindowTestCase):
         self.assertFalse(self.window.isMaximized())
         self.assertTrue(self.engine.enabled)
 
-    def test_minimize_cancels_connection_and_retries_even_if_live_status_is_queued(self):
+    def test_closing_to_the_tray_cancels_connection_and_retries_even_if_live_status_is_queued(self):
         self.engine.auto_reconnect = True
         for retry in (0, 1):
             with self.subTest(retry=retry):
@@ -1147,7 +1177,7 @@ class GuiTests(InputWindowTestCase):
                 self.engine.retry = retry
                 gen = self.engine.generation
                 self.window.status("loading", "Wi-Fi")
-                self.window.showMinimized()
+                self.send_to_tray()
                 self.app.processEvents()
                 self.assertTrue(self.engine.minimized)
                 self.assertFalse(self.engine.enabled or self.engine.running)
@@ -1157,7 +1187,7 @@ class GuiTests(InputWindowTestCase):
                 self.assertFalse(self.window.tick.isActive())
                 self.assertIsNone(self.view.history)
                 self.window.revoke_session()  # A Windows lock during shutdown is harmless.
-                self.window.showNormal()
+                self.window.restore_window()
                 self.app.processEvents()
                 self.assertFalse(self.engine.enabled or self.engine.running)
                 self.assertTrue(self.engine.auto_reconnect)
@@ -1184,7 +1214,7 @@ class GuiTests(InputWindowTestCase):
         kb.auto_send()
         self.assertFalse(kb.text() or kb.preedit)
         self.assertEqual(self.events, [])
-        self.assertFalse(self.engine.enabled)
+        self.assertTrue(self.engine.enabled)
 
 
 if __name__ == "__main__":

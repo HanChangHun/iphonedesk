@@ -1,6 +1,7 @@
 """Local conversation persistence using disposable databases and synthetic text."""
 
 import sqlite3
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -33,7 +34,7 @@ class HistoryTests(unittest.TestCase):
         reopened = History(self.folder)
         self.addCleanup(reopened.close)
         self.assertEqual(reopened.last(), key)
-        self.assertEqual(reopened.get(key), Session(key, "화면 확인", True, False, 1_777_000_000))
+        self.assertEqual(reopened.get(key), Session(key, "화면 확인", True, False, 1_777_000_000, named=True))
         self.assertEqual(reopened.messages(key), transcript)
         self.assertEqual(reopened.messages(other), [])
 
@@ -68,6 +69,10 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(previous.get(previous.last()).options, Options())
         self.assertEqual(previous.preferred(), Options())
         self.assertEqual(previous.messages("old"), [("user", "Keep this")])
+        previous.append("old", "assistant", "Kept")
+        times = previous.times("old")
+        self.assertEqual(times[0], 0)
+        self.assertAlmostEqual(times[1], time.time(), delta=5)
         options = Options("claude", "opus", "high", True)
         key = self.history.create("Claude", options)
         self.history.select(key)

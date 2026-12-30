@@ -77,6 +77,11 @@ class _WindowGuard(QObject):
 class WindowTestCase(unittest.TestCase):
     """Keep QSettings and discovery mocked until the hidden window is destroyed."""
 
+    def send_to_tray(self):
+        """What the × button does when the system tray is available."""
+        self.window.stop_for_background()
+        self.window.hide()
+
     @classmethod
     def setUpClass(cls):
         cls.app = desktop_app()

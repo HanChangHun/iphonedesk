@@ -593,7 +593,7 @@ class PreferenceTests(WindowTestCase):
         grant = c.grant_chat(None, control=False)
         self.window.show_preferences()
         tabs = self.window.preferences.tabs
-        tabs.setCurrentIndex(tabs.count() - 1)
+        tabs.setCurrentIndex(tabs.count() - 2)  # Input, right before AI.
         for paused in (False, True, False):
             grant = c.grant_chat(grant, control=paused)
             self.assertIsNotNone(grant)
@@ -616,7 +616,7 @@ class PreferenceTests(WindowTestCase):
         e.receiver.latest = old.started
         self.window.show_preferences()
         tabs = self.window.preferences.tabs
-        tabs.setCurrentIndex(tabs.count() - 1)
+        tabs.setCurrentIndex(tabs.count() - 2)  # Input, right before AI.
         e.pause_video(e.generation)
         self.app.processEvents()
         self.assertIsNone(e.receiver.scope())
@@ -647,7 +647,7 @@ class PreferenceTests(WindowTestCase):
         self.assertIsNone(e.receive_token)
         self.assertIsNone(e.receiver.scope())
 
-    def test_real_worker_resumes_clipboard_after_unlock_and_pause_and_stops_on_minimize(self):
+    def test_real_worker_resumes_clipboard_after_unlock_and_pause_and_stops_on_close(self):
         from types import SimpleNamespace
 
         from PySide6.QtTest import QTest
@@ -765,22 +765,27 @@ class PreferenceTests(WindowTestCase):
                 self.assertEqual(self.send.call_count, 3)
                 e.loop.call_soon_threadsafe(copy, 8)
                 wait_until(lambda: self.send.call_count == 4)
-                w.showMinimized()
+                w.showMinimized()  # Copies still arrive.
+                e.loop.call_soon_threadsafe(copy, 9)
+                wait_until(lambda: self.send.call_count == 5)
+                w.showNormal()
+                self.send_to_tray()
                 wait_until(lambda: e.minimized and w.state == "pause")
                 self.assertFalse(e.enabled or e.running)
                 self.assertIsNone(e.receiver)
                 self.assertIsNone(e.receive_token)
                 self.assertEqual(seen.__aexit__.await_count, 4)
                 mirror.close.assert_awaited_once()
-                w.showNormal()
+                w.restore_window()
                 wait_until(lambda: not e.minimized and w.picker.wifi_btn.isEnabled())
                 self.assertFalse(e.enabled or e.running)
                 self.assertIsNone(e.receiver)
-                self.assertEqual(self.send.call_count, 4)
+                self.assertEqual(self.send.call_count, 5)
             finally:
                 e.closing = True
                 e.change(False)
-                e.thread.join(4)
+                # The thread first finishes loading the tunnel code, which takes seconds on a busy PC.
+                e.thread.join(30)
                 self.assertFalse(e.thread.is_alive())
                 self.app.processEvents()
 
@@ -795,18 +800,18 @@ class PreferenceTests(WindowTestCase):
         self.send.assert_called_once()
         self.assertEqual(self.send.call_args.args[0].text, "new")
 
-    def test_minimize_revokes_queued_clipboard_copies_even_after_restore(self):
+    def test_closing_to_the_tray_revokes_queued_clipboard_copies_even_after_restore(self):
         self.live(self.a)
         self.window.set_receiving(True)
         sample = sync.Copy(self.engine.receiver.scope(), 12, time.monotonic(), text="new")
         self.engine.receiver.latest = sample.started
         self.assertTrue(self.window.accepts_copy(sample.scope))
-        self.window.showMinimized()
+        self.send_to_tray()
         self.app.processEvents()
         self.assertTrue(self.engine.minimized)
         self.assertIsNone(self.engine.receive_token)
         self.engine.phone_copy.emit(sample)
-        self.window.showNormal()
+        self.window.restore_window()
         self.app.processEvents()
         self.engine.phone_copy.emit(sample)
         self.send.assert_not_called()

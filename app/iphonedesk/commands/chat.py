@@ -137,6 +137,12 @@ class PhoneAccess:
         self._full = choice == "full"
         return True
 
+    def keep_alive(self):
+        """Work in the PC folder is part of the same task, so it must not time out phone access."""
+        control, token = self.engine.control, self._token
+        if token is not None and control is not None:
+            control.extend_chat(token)
+
     def transfer_to(self, other: "PhoneAccess") -> bool:
         """Move access to a fresh chat selected by the UI for the same provider."""
         control = self.engine.control

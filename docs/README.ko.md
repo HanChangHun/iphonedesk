@@ -20,7 +20,7 @@ Windows 11 x64와 iOS 27 이상이 필요합니다. 처음에는 USB 케이블�
 1. [설치 파일을 확인](SECURITY.md#설치-파일-확인하기)한 뒤 PC에 iPhoneDesk와 [Apple 기기](https://apps.microsoft.com/detail/9np83lwlpz9k?hl=ko-KR&gl=KR)를 설치합니다.
 2. iPhone 잠금을 풀고 USB 데이터 케이블로 연결한 뒤 **신뢰**를 누릅니다.
 3. [개발자 모드](USAGE.ko.md#개발자-모드)를 켜면 일부 보안 기능이 약해집니다. 안내를 확인한 뒤 **설정 → 개인정보 보호 및 보안**에서 개발자 모드를 켜고 재시동 후 승인합니다.
-4. iPhoneDesk에서 iPhone을 선택하고 **USB 연결**을 누릅니다. 창을 최소화하거나 닫으면 화면 공유가 끝납니다.
+4. iPhoneDesk에서 iPhone을 선택하고 **USB 연결**을 누릅니다. 창을 닫으면 화면 공유가 끝나고, 최소화하면 계속됩니다.
 
 ## Wi-Fi
 
@@ -32,7 +32,7 @@ Windows 11 x64와 iOS 27 이상이 필요합니다. 처음에는 USB 케이블�
 
 PC에 Codex CLI나 Claude Code를 설치하고 로그인하세요. [iPhoneDesk 채팅](USAGE.ko.md#ai와-대화하기)에서 Codex에 “10분 타이머를 시작해 줘”라고 하거나 Claude Code에 “열어 둔 메모를 요약해 줘”라고 요청할 수 있습니다.
 
-AI에 화면만 보여 줄지, 조작까지 허용할지 선택할 수 있습니다. 대화 내용과 AI가 요청한 화면, 관련 메모리는 선택한 AI 제공자에게 전송됩니다.
+AI에 화면만 보여 줄지, 조작까지 허용할지 선택할 수 있습니다. 대화 내용과 AI가 요청한 화면, 관련 메모리, 허용한 PC 폴더에서 읽은 내용은 선택한 AI 제공자에게 전송됩니다.
 
 <p>
   <a href="https://hanchanghun.github.io/iphonedesk/ko/#ai">

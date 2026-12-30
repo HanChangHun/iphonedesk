@@ -123,6 +123,8 @@ class Sheet(QDialog):
 class DeskDialog(Sheet):
     """A short question or notice. The Enter key never chooses its action."""
 
+    OTHER = 2
+
     def __init__(
         self,
         parent,
@@ -132,6 +134,7 @@ class DeskDialog(Sheet):
         device="",
         accept="",
         decline="취소",
+        other="",
         destructive=False,
         details=(),
         shortcuts=(),
@@ -150,7 +153,7 @@ class DeskDialog(Sheet):
         self.stack.addWidget(area)
         if details:
             self._add_details(area, ui, details)
-        self.stack.addLayout(self._footer(ui, accept, decline, address, saved, destructive))
+        self.stack.addLayout(self._footer(ui, accept, decline, other, address, saved, destructive))
         self._fit_body(area, screen)
         self.adjustSize()
 
@@ -262,7 +265,7 @@ class DeskDialog(Sheet):
 
         toggle.toggled.connect(show_details)
 
-    def _footer(self, ui, accept, decline, address, saved, destructive):
+    def _footer(self, ui, accept, decline, other, address, saved, destructive):
         footer = QHBoxLayout()
         footer.setContentsMargins(19, 8, 19, 16)
         footer.setSpacing(8)
@@ -271,6 +274,12 @@ class DeskDialog(Sheet):
         cancel.setCursor(Qt.CursorShape.PointingHandCursor)
         cancel.clicked.connect(self.reject)
         footer.addWidget(cancel)
+        if other:
+            second = QPushButton(ui(other))
+            second.setCursor(Qt.CursorShape.PointingHandCursor)
+            second.setAutoDefault(False)
+            second.clicked.connect(lambda: self.done(self.OTHER))
+            footer.addWidget(second)
         if accept:
             self.approve = QPushButton(ui(accept))
             self.approve.setObjectName("approve")

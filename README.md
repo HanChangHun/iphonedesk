@@ -20,7 +20,7 @@ Requires Windows 11 x64 and iOS 27 or later. The first connection needs a USB ca
 1. [Verify the installer](docs/SECURITY.md#verify-the-first-download), then install iPhoneDesk and [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k).
 2. Unlock the iPhone, connect a USB data cable and tap **Trust**.
 3. Review [Developer Mode](docs/USAGE.md#developer-mode) first. It weakens some security protections. Enable it under **Settings → Privacy & Security**, restart and confirm.
-4. Select the iPhone in iPhoneDesk and click **Use USB**. Minimize or close the window to stop sharing.
+4. Select the iPhone in iPhoneDesk and click **Use USB**. Close the window to stop sharing. Minimizing it keeps sharing on.
 
 ## Wi-Fi
 
@@ -32,7 +32,7 @@ Pair only on your own PC and a trusted network. The PC retains access. If you up
 
 Install Codex CLI or Claude Code on your PC and sign in. In [iPhoneDesk chat](docs/USAGE.md#ai-chat), try asking “Start a 10-minute timer” or “Summarize the note I have open.”
 
-You choose whether the AI can see the screen or also control the phone. Your AI provider receives your messages, requested screenshots and relevant saved memories.
+You choose whether the AI can see the screen or also control the phone. Your AI provider receives your messages, requested screenshots, relevant saved memories and anything it reads in a PC folder you allow.
 
 <p>
   <a href="https://hanchanghun.github.io/iphonedesk/#ai">

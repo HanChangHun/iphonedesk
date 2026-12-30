@@ -2,7 +2,7 @@
 
 [한국어](COMMANDS.ko.md) · [Review checklist](REVIEW.md)
 
-Codex or PowerShell can read and control the iPhone you're sharing without touching your PC's mouse or keyboard. Keep the iPhoneDesk window open, not minimized.
+Codex or PowerShell can read and control the iPhone you're sharing without touching your PC's mouse or keyboard. You can minimize the iPhoneDesk window, but don't close it.
 
 You don't need any of this for the [AI chat inside the app](USAGE.md#ai-chat), and the two can't have access at the same time. v1.0.0 can't keep other programs out, so update it first.
 
@@ -20,7 +20,7 @@ When you're done, choose **⋯ → Turn off local commands · MCP**. To change t
 
 ## Access and its limits
 
-**Access ends after five minutes without input.** Reading the screen doesn't extend it. Access also ends when sharing stops, you minimize the window or Windows locks. It belongs to one MCP process or CLI key, and conversations that use the same MCP process share it.
+**Access ends after five minutes without input.** Reading the screen doesn't extend it. Access also ends when sharing stops or Windows locks. It belongs to one MCP process or CLI key, and conversations that use the same MCP process share it.
 
 An approved tool doesn't ask again before each action, and text on the iPhone screen can trick it into doing something you didn't ask for. Approve only tools you trust, and pick **Allow screen only** if they don't need to control anything.
 

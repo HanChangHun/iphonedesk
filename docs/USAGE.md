@@ -33,7 +33,7 @@ To type, click a text field on the iPhone and use your PC keyboard. The text goe
 
 To use the iPhone’s hardware keyboard layout, turn off **⋯ → Settings → Input → Use PC keyboard**. The app remembers your choice when you reopen it.
 
-**Minimizing or closing the window ends sharing.** So does locking Windows. To bring back a closed window, click the icon in the system tray.
+**Closing the window with × ends sharing.** So does locking Windows. To bring back a closed window, click the icon in the system tray. Minimizing the window keeps sharing, recording and AI tasks going. If you detach the AI chat, you can keep giving it tasks while the main window is minimized.
 
 To watch without controlling the phone, check **View only** before you connect.
 
@@ -47,7 +47,7 @@ For apps that use only the microphone, such as Voice Memos, or to pause ahead of
 2. When **Screen sharing paused** appears, use the camera or mic on the iPhone.
 3. If you used the camera, sharing comes back by itself after you close it. If it doesn't, or you used only the mic, click **Reconnect**.
 
-Pausing also ends AI and local tool access. The connection type and **View only** stay the same. Sharing won't come back by itself after 30 minutes, or once you minimize or close the window or lock Windows. Click **Reconnect** after that.
+Pausing also ends AI and local tool access. The connection type and **View only** stay the same. Sharing won't come back by itself after 30 minutes, or once you close the window or lock Windows. Click **Reconnect** after that.
 
 You can add a **Use camera or mic** button under **Settings → Bottom bar**.
 
@@ -102,6 +102,10 @@ First install Codex CLI or Claude Code on your PC and sign in with `codex login`
 2. Connect your iPhone, click **iPhone access off** below the message box and choose **Allow screen only**, **Allow screen and control** or **Allow full access**.
 3. Send a task, such as "Use Calculator to add 2 and 3."
 
+The line below the last message shows what the AI is doing and for how long. The AI also names each chat. To rename one, select it under **Chats** and press `F2`. The AI never replaces a name you chose. Click the copy button below a message to copy all of it.
+
+The current task and its queue keep running when you fold the chat. The chat opens again if something needs your approval, and iPhoneDesk tells you when the task ends. To stop it, click **Stop task** in the chat.
+
 The AI may tap things without asking first, and text shown on the iPhone screen — including incoming messages, notification banners and pop-ups — can trick it into doing something you didn't ask for. Turn on **Focus** mode on your iPhone before giving AI control so incoming notification banners stay hidden. Choose **Allow screen only** when that's enough. **Fast** may cost extra.
 
 With **Allow screen and control**, iPhoneDesk asks before AI chat enters text or presses Return. Scroll to the end of long text to enable approval. After typing, each tap or swipe in that task also needs approval. So does any downward swipe from the top edge, which can open Notification Center or Control Center. Check the destination and content. The task stops if you decline, the screen changes or the request expires (up to 35 seconds).
@@ -112,7 +116,36 @@ To stop being asked about the same kind of action, click **Allow … in this cha
 
 The AI can also send messages, delete items, pay or enter passwords when you ask it to. **Passwords and payment details you type in a chat are sent to the AI provider and stay in the chat history on this PC.**
 
-iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without reading or controlling the screen. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
+iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without using the iPhone screen or the PC folder. That also stops the task. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
+
+See the signed-in account, plan and default model under **⋯ → Settings → AI**. Checking them sends no message and uses no AI quota.
+
+### Send messages during a task
+
+You can send messages while the AI is working. Choose how they're sent with the arrow or lines button that appears below the message box during a task, or under **⋯ → Settings → AI**.
+
+- **Send now** adds the message to the current task. Use it to change direction or add something you left out. Claude Code reads it after its current action or reply.
+- **Add to queue** sends messages one at a time, in order, as each task ends.
+
+Press `Ctrl + Enter` to use the other way for one message. Click the pencil to move a waiting message back to the message box. If you stop the task or it fails, any messages the AI hasn't read go back there too.
+
+### Change the model or AI
+
+You can pick another model or **Effort** even during a task. It applies from the next task, and switching doesn't make the AI forget the chat.
+
+When you switch between Codex and Claude Code, choose **Continue** or **New chat**. If you continue, your next message also sends this chat's recent messages and replies to the new AI provider. Each AI needs its own access to your iPhone and PC folder.
+
+The AI remembers iPhone screens and files it has seen only while the chat stays open. If you fold the chat, stop a task, open another chat, or change **Fast** or the AI, or if iPhone access ends, it gets only the recent messages and replies again. Ask it to look again if needed.
+
+### PC folder
+
+The AI can read and update notes on your PC, such as an Obsidian vault, while it works with your iPhone. Click the folder button below the message box, choose **Allow reading only** or **Allow reading and writing** and select a folder. This is off by default. Once on, it stays on in new chats and after you reopen the app until you choose **PC folder access off**. iPhoneDesk remembers your choice for each AI provider.
+
+- The AI can read text files such as `.md`, `.txt`, `.csv` and `.json`. It can write only `.md`, `.txt`, `.csv` and `.tsv`. Word, Hangul and PDF files aren't supported.
+- It can't delete or move files, but it can change or erase everything in them. There is no undo, so back up important notes first.
+- Inside the folder, hidden files, folders that start with a dot such as `.obsidian`, and Windows and app settings folders are off limits. The AI can't change notes with content that could run, such as Templater commands.
+
+**With writing allowed, the AI doesn't ask before each save.** What it reads goes to the AI provider. Text on the iPhone screen could trick the AI into changing your notes or, with iPhone control allowed, sending file contents in a message. Choose only the folder you need and turn access off when you're done.
 
 ### Memory and response style
 
@@ -120,7 +153,7 @@ Click the bookmark at the top of the chat to open **Memory**. In **Personalizati
 
 **Save automatically from chats** is on by default. iPhoneDesk looks for preferences and recent changes in new messages you send. It does this on your PC and skips old conversations and screen contents. Temporary memories such as a recent move expire after 30 days. Turn off **Use memories** to stop both automatic saving and sending memories.
 
-The provider you choose receives your messages and approved screens. iPhoneDesk sends up to four relevant memories per request, totaling at most 600 characters. Sharing memories between providers is off by default.
+The provider you choose receives your messages, approved screens and anything the AI reads in your PC folder. iPhoneDesk sends up to four relevant memories per request, totaling at most 600 characters. Sharing memories between providers is off by default.
 
 Search or edit entries under **Saved memories**. Click the trash icon to delete one or **Delete all** to clear the selected provider’s memories. This leaves your chats and previously sent data intact. Chats, memories and your preferred name are stored unencrypted in `%LOCALAPPDATA%\iPhoneDesk\chat`. To erase them all, quit the app and delete that folder.
 

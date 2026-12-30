@@ -1,20 +1,22 @@
 """Exercise the docked and floating chat without real accounts or an iPhone."""
 
+import sqlite3
 import tempfile
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, Qt
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QMenu, QPlainTextEdit
+from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton
 
 from iphonedesk.chat_options import Model, Options
 from iphonedesk.claude import ClaudeChat
 from iphonedesk.commands.control import Commands, View
-from iphonedesk.ui.chat import WIDTH, Bubble, ChatPanel, Composer
+from iphonedesk.ui.chat import WIDTH, Bubble, ChatPanel, Composer, MessageFooter
 from iphonedesk.ui.chat_review import InputReview
 from iphonedesk.ui.widgets import DeskDialog
 from tests.fixtures import WindowTestCase, app_screen
@@ -98,11 +100,18 @@ class ChatWindowTests(WindowTestCase):
         self.assertTrue(p.stop_btn.isVisible())
         self.assertEqual(composer_top(), top)
         p.client.progress.emit("iphone_screen")
-        self.assertEqual(p.caption.text(), p.ui("화면 확인 중…"))
+        self.assertEqual(p.activity.text.text(), p.ui("화면 확인 중…"))
+        self.assertEqual(p.caption.text(), "Check the screen")
         self.assertTrue(p.notice.isHidden())
         self.assertEqual(composer_top(), top)
         p.client.progress.emit("thinking")
+        self.assertEqual(p.activity.text.text(), p.ui("화면 확인 중…"))
+        p.activity.changed -= 1
+        p.activity.refresh()
+        self.assertEqual(p.activity.text.text(), p.ui("생각 중…"))
         server.notify("item/agentMessage/delta", itemId="text", delta="A reply")
+        self.assertEqual(p.activity.text.text(), p.ui("답변 작성 중…"))
+        self.assertGreater(p.activity.y(), p.reply.y())
         self.assertEqual(p.caption.text(), "Check the screen")
         self.assertEqual(composer_top(), top)
         server.notify("turn/completed", turn={"id": "turn", "status": "completed"})
@@ -594,6 +603,605 @@ class ChatWindowTests(WindowTestCase):
         p.stop_btn.click()
         self.assertFalse(p.resume_btn.isVisible())
 
+    def remember(self):
+        """Keep settings in memory, as the real settings file would."""
+        values = {}
+        self.settings.value.side_effect = lambda key, *args, **kwargs: values.get(key)
+        self.settings.setValue.side_effect = values.__setitem__
+        return values
+
+    def enter(self, text, modifier=Qt.KeyboardModifier.NoModifier):
+        p = self.w.chat
+        p.editor.setPlainText(text)
+        QTest.keyClick(p.editor, Qt.Key.Key_Return, modifier)
+
+    def read(self, server, text):
+        content = [{"type": "text", "text": text}]
+        item = {"type": "userMessage", "clientId": server.sent[-1]["params"]["clientUserMessageId"]}
+        server.notify("item/completed", item={**item, "content": content})
+
+    def finish(self, server, text=""):
+        if text:
+            server.notify("item/completed", item={"id": text, "type": "agentMessage", "text": text})
+        server.notify("turn/completed", turn={"id": "turn", "status": "completed"})
+        self.app.processEvents()
+
+    def test_the_ai_names_a_chat_but_never_replaces_a_name_the_user_typed(self):
+        p = self.open_chat()
+        long = "이거 해츨링이라는 카카오톡 게임 하는 법을 위에를 보면서 알려 주고 전략도 세워 줘"
+        server = self.start(long)
+        self.assertTrue(long.startswith(p.title))
+        self.assertIn("<chat-title>", server.sent[-1]["params"]["input"][0]["text"])
+        server.notify(
+            "item/agentMessage/delta", itemId="a", delta="<chat-title>해츨링 공략</chat-title>확인 중"
+        )
+        self.assertEqual((p.title, p.db.get(p.key).title), ("해츨링 공략", "해츨링 공략"))
+        self.assertEqual(p.caption.text(), "해츨링 공략")
+        self.finish(server)
+        self.assertEqual(p.records[-1], ("assistant", "확인 중"))
+        server = self.start("다음")
+        self.assertNotIn("<chat-title>", server.sent[-1]["params"]["input"][0]["text"])
+        self.finish(server, "답")
+        # Reopen a chat from an older version. Its first message is still its name.
+        key = p.key
+        p.db._db.execute("UPDATE sessions SET title = ?, named = 0", (long[:52].strip(),))
+        p.new_chat()
+        p.select(key)
+        server = self.start("또")
+        self.assertIn("<chat-title>", server.sent[-1]["params"]["input"][0]["text"])
+        self.finish(server, "답")
+        # Even the first message counts as a name when the user typed it.
+        p.toggle_list()
+        with patch.object(DeskDialog, "exec", self.rename_dialog(long[:52])):
+            p.rename_selected()
+        p.show_chat()
+        server = self.start("이름을 바꾼 뒤")
+        self.assertNotIn("<chat-title>", server.sent[-1]["params"]["input"][0]["text"])
+        self.finish(server, "답")
+        # A name equal to a short first message is final too.
+        p.new_chat()
+        server = self.start("배터리 사용량")
+        answer = "<chat-title>배터리 사용량</chat-title>답"
+        server.notify("item/agentMessage/delta", itemId="c", delta=answer)
+        self.finish(server)
+        server = self.start("날씨도")
+        self.assertNotIn("<chat-title>", server.sent[-1]["params"]["input"][0]["text"])
+
+    def test_each_finished_message_has_a_copy_button_and_its_time(self):
+        p = self.open_chat()
+        server = self.start("첫 질문")
+        answer = "### 순서\n탐험\u00a0보내기 → <b>동굴</b>"
+        server.notify("item/agentMessage/delta", itemId=answer, delta="### 순")
+        self.assertTrue(p.reply.footer.isHidden())
+        self.finish(server, answer)
+        user, reply = p.scroll.findChildren(MessageFooter)
+        self.assertTrue(user.isVisible() and reply.isVisible())
+        clipboard = Mock()
+        with patch("iphonedesk.ui.chat.QGuiApplication.clipboard", return_value=clipboard):
+            reply.copy.click()
+        clipboard.setText.assert_called_once_with(answer)
+        self.assertEqual(reply.copy.toolTip(), "복사했습니다.")
+        reply.reset.timeout.emit()
+        self.assertEqual(reply.copy.toolTip(), "메시지 복사")
+        reply.finish(datetime(2026, 1, 2, 22, 29).timestamp())
+        self.assertEqual(reply.time.text(), "1월 2일 오후 10:29")
+        self.w.set_language("en")
+        self.assertEqual(reply.time.text(), "Jan 2, 10:29 PM")
+        reply.finish(datetime.now().replace(hour=9, minute=5).timestamp())
+        self.assertEqual(reply.time.text(), "9:05 AM")
+        # After midnight, the next message gives older ones their date.
+        yesterday = datetime.now() - timedelta(days=1)
+        reply.when = yesterday.timestamp()
+        reply.time.setText("9:05 AM")
+        self.start("다음 날")
+        self.assertIn(f"{yesterday.day}, ", reply.time.text())
+        p.stop()
+        # A message saved before times were kept can still be copied.
+        key = p.key
+        p.db._db.execute("UPDATE messages SET created = 0")
+        p.new_chat()
+        p.select(key)
+        footer = p.scroll.findChildren(MessageFooter)[0]
+        self.assertTrue(footer.copy.isVisibleTo(footer))
+        self.assertFalse(footer.time.isVisibleTo(footer))
+
+    def test_activity_is_visible_only_while_the_ai_works(self):
+        p = self.open_chat()
+        self.assertTrue(p.activity.isHidden())
+        server = self.start("작업")
+        self.app.processEvents()
+        self.assertTrue(p.activity.isVisible())
+        self.assertEqual(p.activity.text.text(), "생각 중…")
+        self.assertEqual(p.activity.time.text(), "")
+        p.activity.began -= 65
+        server.notify("item/agentMessage/delta", itemId="a", delta="답")
+        self.assertEqual(p.activity.text.text(), "답변 작성 중…")
+        self.assertRegex(p.activity.time.text(), r"^1:0\d$")
+        p.activity.changed -= 2
+        p.activity.refresh()
+        p.activity.refresh()
+        self.assertEqual(p.activity.text.text(), "생각 중…")
+        self.w.set_language("en")
+        self.assertEqual(p.activity.text.text(), "Thinking…")
+        self.finish(server)
+        self.assertTrue(p.activity.isHidden())
+        self.assertFalse(p.activity.timer.isActive())
+        for end in (p.pause, p.stop):
+            self.start("다시")
+            self.assertTrue(p.activity.timer.isActive())
+            end()
+            self.assertFalse(p.activity.timer.isActive())
+
+    def test_a_message_during_a_task_joins_it_and_enters_the_chat_only_when_read(self):
+        self.remember()
+        p = self.open_chat()
+        server = self.start("동굴 파 줘")
+        server.notify("item/agentMessage/delta", itemId="a", delta="동굴을 파는 중")
+        self.assertFalse(p.send_btn.isVisible())
+        self.assertTrue(p.running_btn.isVisible())
+        self.enter("탐험부터 해 줘")
+        self.assertEqual(server.sent[-1]["method"], "turn/steer")
+        self.assertEqual(p.editor.toPlainText(), "")
+        self.assertTrue(p.waiting_list.isVisible())
+        self.assertEqual(p.records, [("user", "동굴 파 줘")])
+        self.read(server, "탐험부터 해 줘")
+        self.assertFalse(p.waiting_list.isVisible())
+        self.finish(server, "탐험을 보냈습니다.")
+        expected = [
+            ("user", "동굴 파 줘"),
+            ("assistant", "동굴을 파는 중"),
+            ("user", "탐험부터 해 줘"),
+            ("assistant", "탐험을 보냈습니다."),
+        ]
+        self.assertEqual(p.records, expected)
+        self.assertEqual(p.db.messages(p.key), expected)
+        self.assertEqual([b.toPlainText() for b in p.scroll.findChildren(Bubble)], [t for _, t in expected])
+        self.assertFalse(p.client.busy)
+
+    def test_queued_messages_run_one_at_a_time_after_each_finished_task(self):
+        values = self.remember()
+        p = self.open_chat()
+        server = self.start("첫 작업")
+        values["chatRunning"] = "queue"
+        self.enter("둘째")
+        self.enter("셋째")
+        self.assertEqual(server.sent[-1]["method"], "turn/start")
+        p.editor.setPlainText("쓰는 중")
+        self.finish(server, "첫 답")
+        self.assertIn("둘째", server.sent[-1]["params"]["input"][0]["text"])
+        self.assertFalse(p.editor.isReadOnly())
+        server.respond({"turn": {"id": "turn"}})
+        self.assertEqual([item.text for item in p.waiting], ["셋째"])
+        self.finish(server, "둘째 답")
+        server.respond({"turn": {"id": "turn"}})
+        self.finish(server, "셋째 답")
+        self.assertEqual(
+            [text for _, text in p.records], ["첫 작업", "첫 답", "둘째", "둘째 답", "셋째", "셋째 답"]
+        )
+        self.assertEqual(p.editor.toPlainText(), "쓰는 중")
+        self.assertFalse(p.client.busy or p.waiting)
+
+    def test_a_queued_message_never_moves_what_the_user_is_reading(self):
+        values = self.remember()
+        p = self.open_chat()
+        self.complete("먼저", "긴 답변입니다.\n" * 50)
+        bar = p.scroll.verticalScrollBar()
+        for position in ("top", "bottom"):
+            with self.subTest(position=position):
+                server = self.start("작업")
+                values["chatRunning"] = "queue"
+                self.enter("다음")
+                for _ in range(6):
+                    self.app.processEvents()
+                bar.setValue(20 if position == "top" else bar.maximum())
+                self.finish(server, "답\n" * 20)
+                for _ in range(6):
+                    self.app.processEvents()
+                self.assertTrue(p.client.busy)
+                self.assertEqual(bar.value(), 20 if position == "top" else bar.maximum())
+                p.stop()
+
+    def test_the_activity_never_widens_a_narrow_chat(self):
+        p = self.open_chat()
+        self.start("작업")
+        p.activity.text.setText("Waiting for your approval on the iPhone " * 3)
+        self.assertLess(p.activity.minimumSizeHint().width(), 200)
+
+    def test_ctrl_enter_uses_the_other_way_once_and_the_menu_changes_the_default(self):
+        values = self.remember()
+        p = self.open_chat()
+        server = self.start("작업")
+        self.enter("나중에", Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual([(i.steer, bool(i.ident)) for i in p.waiting], [(False, False)])
+        self.enter("지금")
+        self.assertEqual([(i.steer, bool(i.ident)) for i in p.waiting], [(False, False), (True, True)])
+        with patch.object(QMenu, "popup"):
+            p.running_btn.click()
+            menu = p.findChildren(QMenu)[-1]
+            next(a for a in menu.actions() if a.text().startswith("대기열")).trigger()
+            menu.close()
+        self.assertEqual(values["chatRunning"], "queue")
+        self.enter("지금 다시", Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(server.sent[-1]["method"], "turn/steer")
+        self.enter("맨 나중")
+        self.assertEqual([i.steer for i in p.waiting], [False, True, True, False])
+        p.steer_now(p.waiting[0])
+        self.assertTrue(p.waiting[0].ident)
+        p.take_back(p.waiting[0])  # Already sent. It can't come back.
+        self.assertEqual(len(p.waiting), 4)
+        p.take_back(p.waiting[-1])
+        self.assertEqual(p.editor.toPlainText(), "맨 나중")
+
+    def test_stopping_returns_unread_messages_instead_of_running_them(self):
+        self.remember()
+        for end in ("stop", "pause", "failed"):
+            with self.subTest(end=end):
+                p = self.open_chat() if not self.w.chat else self.w.chat
+                server = self.start("작업")
+                self.enter("끼어들기")
+                self.enter("대기", Qt.KeyboardModifier.ControlModifier)
+                p.editor.setPlainText("쓰는 중")
+                sent = len(p.db.messages(p.key))
+                if end == "failed":
+                    server.notify("error", willRetry=False)
+                else:
+                    getattr(p, end)()
+                self.assertFalse(p.client.busy or p.waiting or p.waiting_list.isVisible())
+                self.assertEqual(p.editor.toPlainText(), "끼어들기\n\n대기\n\n쓰는 중")
+                self.assertEqual(len(p.db.messages(p.key)), sent)
+
+    def test_an_unread_message_starts_the_next_task_when_the_task_ends_first(self):
+        self.remember()
+        p = self.open_chat()
+        server = self.start("작업")
+        self.enter("대기", Qt.KeyboardModifier.ControlModifier)
+        self.enter("끼어들기")
+        self.finish(server, "답")
+        self.assertEqual(server.sent[-1]["method"], "turn/start")
+        self.assertIn("끼어들기", server.sent[-1]["params"]["input"][0]["text"])
+        server.respond({"turn": {"id": "turn"}})
+        server = self.w.chat.client.process
+        self.enter("거절될 메시지")
+        server.message.emit({"id": server.sent[-1]["id"], "error": {"code": -32600}})
+        self.assertEqual([(i.text, i.steer, i.ident) for i in p.waiting][-1], ("거절될 메시지", False, ""))
+        self.assertEqual(p.records[-1], ("user", "끼어들기"))
+
+    def test_a_queued_message_waits_for_access_like_any_other(self):
+        self.remember()
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        server = self.start("작업")
+        self.enter("대기", Qt.KeyboardModifier.ControlModifier)
+        with patch.object(p, "_grant_access", return_value=False):
+            self.finish(server, "답")
+        self.assertEqual(server.sent[-1]["method"], "turn/start")
+        self.assertNotIn("대기", server.sent[-1]["params"]["input"][0]["text"])
+        self.assertEqual(p.editor.toPlainText(), "대기")
+        self.assertFalse(p.waiting or p.client.busy)
+
+    def test_a_pc_folder_needs_its_own_confirmation_for_each_path_and_ai(self):
+        values = self.remember()
+        p = self.open_chat()
+        first, second = self.base / "첫 폴더", self.base / "둘째"
+        first.mkdir()
+        second.mkdir()
+        self.enterContext(patch("iphonedesk.commands.files._protected", return_value=[]))
+        self.assertIsNone(p.client.folder)
+        with (
+            patch("iphonedesk.ui.chat.QFileDialog.getExistingDirectory") as pick,
+            patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Rejected) as ask,
+        ):
+            pick.return_value = ""
+            p.choose_folder("write")
+            ask.assert_not_called()
+            pick.return_value = str(first).replace("\\", "/")
+            p.choose_folder("write")
+            self.assertIsNone(p.client.folder)
+            self.assertEqual(values, {})
+            ask.return_value = QDialog.DialogCode.Accepted
+            p.choose_folder("write")
+            self.assertEqual((p.client.folder.path, p.client.folder.write), (str(first), True))
+            self.assertIn("PC 폴더", p.disclosure.text())
+            old, asked = p.client.folder, ask.call_count
+            p.choose_folder("read")
+            self.assertTrue(old.closed)
+            self.assertFalse(p.client.folder.write)
+            p.choose_folder("off")
+            self.assertIsNone(p.client.folder)
+            self.assertNotIn("PC 폴더", p.disclosure.text())
+            p.choose_folder("write")
+            self.assertEqual((ask.call_count, pick.call_count), (asked, 3))
+            pick.return_value = str(second)
+            p.choose_folder("read", pick=True)
+            self.assertEqual(ask.call_count, asked + 1)
+            self.assertEqual(p.client.folder.path, str(second))
+            p.choose_folder("write")
+            self.assertEqual(ask.call_count, asked + 2)
+        p.new_chat()
+        self.assertEqual((p.client.folder.path, p.client.folder.write), (str(second), True))
+        p.choose_provider("claude")
+        self.assertIsNone(p.client.folder)
+        # An edited settings file cannot widen what was confirmed.
+        values["chatFolder/codex/path"] = str(self.base)
+        p.choose_provider("codex")
+        self.assertIsNone(p.client.folder)
+
+    def test_the_folder_dialog_states_the_path_level_and_risks(self):
+        self.remember()
+        p = self.open_chat()
+        shown = []
+
+        def record(dialog):
+            texts = [label.text() for label in dialog.findChildren(QLabel)]
+            shown.append((" ".join(texts), dialog.approve.text()))
+            return QDialog.DialogCode.Rejected
+
+        with patch.object(DeskDialog, "exec", record):
+            p._confirm_folder("C:\\Notes\\해츨링", "read")
+            p._confirm_folder("C:\\Notes\\해츨링", "write")
+        (reading, read), (writing, write) = shown
+        self.assertEqual((read, write), ("읽기만 허용", "읽기와 쓰기 허용"))
+        for text in (reading, writing):
+            self.assertIn("C:\\Notes\\해츨링", text.replace("\u200b", ""))
+            self.assertIn("Codex 모델에 전송됩니다", text)
+        self.assertIn("찾아 읽을 수 있습니다", reading)
+        self.assertNotIn("고칠 수 있습니다", reading)
+        self.assertIn("고칠 수 있습니다", writing)
+        self.assertIn("노트를 잘못 고치거나", writing)
+
+    def test_claude_code_has_the_folder_and_reports_each_save(self):
+        self.remember()
+        self.enterContext(patch("iphonedesk.commands.files._protected", return_value=[]))
+        p = self.open_chat()
+        p.choose_provider("claude")
+        vault = self.base / "vault"
+        vault.mkdir()
+        with (
+            patch("iphonedesk.ui.chat.QFileDialog.getExistingDirectory", return_value=str(vault)),
+            patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted),
+        ):
+            p.choose_folder("write")
+        self.assertTrue(p.folder_btn.isVisible() and p.client.can_steer)
+        self.assertTrue(p.folder_btn.property("granted"))
+        with patch.object(self.w, "toast") as toast:
+            p.client.saved.emit("플리팅/기록.md")
+        toast.assert_called_once_with("PC에 저장했습니다: 기록.md")
+
+    def test_a_message_typed_while_the_cli_starts_joins_the_task(self):
+        self.remember()
+        p = self.open_chat()
+        p.editor.setPlainText("첫 요청")
+        p.submit()
+        server = p.client.process
+        self.assertTrue(p.editor.isReadOnly())
+        p.editor.setPlainText("덧붙일 말")
+        p.submit()
+        self.assertEqual([(i.steer, i.ident) for i in p.waiting], [(True, "")])
+        server.respond({})
+        server.respond({"requiresOpenaiAuth": False})
+        server.respond(isolated())
+        server.respond({"turn": {"id": "turn"}})
+        self.assertEqual(server.sent[-1]["method"], "turn/steer")
+        self.assertTrue(p.waiting[0].ident)
+
+    def test_an_added_message_applies_saved_access_to_an_iphone_connected_since(self):
+        values = self.remember()
+        p = self.open_chat()
+        server = self.start("노트 정리해 줘")
+        key = f"chatPhoneAccess/{'a' * 64}/codex"
+        values[key + "/mode"] = values[key + "/notice"] = "control"
+        self.live()
+        self.enter("나중에 볼 것", Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(p.client.access.mode, "off")  # A queued message gives this task nothing.
+        self.enter("연결했어. 화면 봐 줘")
+        self.assertEqual(p.client.access.mode, "control")
+        self.assertIn("access: control", server.sent[-1]["params"]["input"][0]["text"])
+
+    def test_a_storage_error_returns_waiting_messages_instead_of_keeping_them(self):
+        self.remember()
+        p = self.open_chat()
+        server = self.start("작업")
+        self.enter("대기", Qt.KeyboardModifier.ControlModifier)
+        with patch.object(p.db, "append", side_effect=sqlite3.OperationalError):
+            self.finish(server, "답")
+        self.assertEqual(p.status, "storage")
+        self.assertEqual((p.waiting, p.editor.toPlainText()), ([], "대기"))
+
+    def test_folding_the_chat_keeps_the_task_and_its_queue_running(self):
+        self.remember()
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        server = self.start("작업")
+        self.enter("다음 작업", Qt.KeyboardModifier.ControlModifier)
+        self.w.ai_btn.click()
+        self.assertTrue(p.isHidden())
+        self.assertTrue(p.client.busy and p.poll.isActive())
+        self.assertEqual(p.client.access.mode, "control")
+        self.assertTrue(self.w.ai_dot.isVisible())
+        self.assertIn("작업 중", self.w.ai_btn.toolTip())
+        self.finish(server, "첫 답")
+        self.assertIn("다음 작업", server.sent[-1]["params"]["input"][0]["text"])
+        self.assertEqual(p.client.access.mode, "control")
+        server.respond({"turn": {"id": "turn"}})
+        with patch.object(self.w, "toast") as toast:
+            self.finish(server, "둘째 답")
+        toast.assert_called_once_with("AI 작업이 끝났습니다.")
+        # Nothing stays behind a folded chat after the last task.
+        self.assertTrue(server.closed)
+        self.assertEqual(p.client.access.mode, "off")
+        self.assertFalse(p.poll.isActive() or self.w.ai_dot.isVisible())
+        self.w.ai_btn.click()
+        self.assertEqual([text for _, text in p.records], ["작업", "첫 답", "다음 작업", "둘째 답"])
+
+    def test_a_task_without_an_iphone_goes_on_behind_a_minimized_window(self):
+        self.remember()
+        p = self.open_chat()
+        for keep in (True, False):
+            with self.subTest(keep=keep):
+                server = self.start("노트 정리")
+                self.enter("다음 작업", Qt.KeyboardModifier.ControlModifier)
+                if keep:
+                    self.w.showMinimized()
+                else:
+                    self.send_to_tray()
+                self.app.processEvents()
+                self.assertTrue(self.engine.minimized)  # Nothing looks for iPhones meanwhile.
+                self.assertEqual(p.client.busy, keep)
+                if keep:
+                    self.finish(server, "첫 답")
+                    self.assertIn("다음 작업", server.sent[-1]["params"]["input"][0]["text"])
+                    server.respond({"turn": {"id": "turn"}})
+                    self.finish(server, "둘째 답")
+                    self.assertFalse(p.client.busy)
+                    self.assertFalse(self.w.message.isHidden() or self.w.toast_timer.isActive())
+                self.w.restore_window()
+                self.app.processEvents()
+                self.assertFalse(self.engine.minimized)
+                # A chat that ended with its window shows the reason itself.
+                self.assertEqual(self.w.message.isVisible() and self.w.toast_timer.isActive(), keep)
+        self.assertEqual(p.editor.toPlainText(), "다음 작업")
+
+    def test_a_detached_chat_still_works_while_the_main_window_is_minimized(self):
+        self.remember()
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted) as ask:
+            p.authorize("control")
+            self.w.showMinimized()
+            self.app.processEvents()
+            self.assertFalse(p.on_screen)  # The docked chat went away with its window.
+            self.enter("보이지 않는 창에서 보낸 글")
+            self.assertFalse(p.client.busy)
+            p.editor.clear()
+            self.w.showNormal()
+            p.toggle_float()
+            self.app.processEvents()
+            self.w.showMinimized()
+            self.app.processEvents()
+            self.assertTrue(p.on_screen and self.engine.enabled)
+            p.authorize("full")
+            self.assertEqual(ask.call_count, 2)
+        self.assertEqual(p.client.access.choice, "full")
+        server = self.start("계산기를 열어 줘")
+        self.assertTrue(p.client.busy)
+        self.assertEqual(p.client.access.mode, "control")
+        self.finish(server, "열었습니다.")
+        self.assertTrue(self.w.message.isHidden())  # The user already saw the reply in the chat.
+        p.new_chat()
+        self.assertEqual(p.client.access.choice, "full")
+        # Docking the chat again brings the main window back.
+        p.toggle_float()
+        self.app.processEvents()
+        self.assertFalse(self.w.isMinimized() or p.isWindow())
+        self.assertTrue(p.on_screen)
+
+    def test_a_detached_chat_sends_without_an_iphone_while_the_main_window_is_minimized(self):
+        self.remember()
+        p = self.open_chat()
+        p.toggle_float()
+        self.w.showMinimized()
+        self.app.processEvents()
+        self.assertTrue(self.engine.minimized)
+        server = self.start("노트 정리")
+        self.assertTrue(p.client.busy)
+        self.enter("제목도 바꿔 줘")
+        self.assertEqual(server.sent[-1]["method"], "turn/steer")
+        # The tray hides the chat too, and nothing goes on behind it.
+        self.send_to_tray()
+        self.assertFalse(p.client.busy or p.on_screen)
+        self.enter("보이지 않는 창에서 보낸 글")
+        self.assertFalse(p.client.busy)
+
+    def test_windows_keeps_only_a_detached_chat_while_the_main_window_is_minimized(self):
+        p = self.open_chat()
+        with patch("iphonedesk.ui.chat.taskbar.set_owner") as owner:
+            p.follow_window()
+            p.toggle_float()
+            p.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, False)
+            self.addCleanup(p.setAttribute, Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+            owner.assert_not_called()
+            window = int(p.winId())
+            for minimized, parent in ((True, None), (False, int(self.w.winId()))):
+                with patch.object(self.w, "isMinimized", return_value=minimized):
+                    p.follow_window()
+                owner.assert_called_with(window, parent)
+
+    def test_a_folded_task_that_ends_with_the_share_says_so(self):
+        self.remember()
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        self.start("작업")
+        self.w.ai_btn.click()
+        self.engine.enabled = self.engine.running = False
+        self.w.status("pause", "Stopped")
+        self.app.processEvents()
+        self.assertFalse(p.client.busy)
+        self.assertTrue(self.w.message.isVisible())
+        self.assertIn("멈췄습니다", self.w.message.text())
+
+    def test_reopening_a_folded_chat_shows_the_same_running_task(self):
+        self.remember()
+        p = self.open_chat()
+        server = self.start("작업")
+        self.w.ai_btn.click()
+        server.notify("item/agentMessage/delta", itemId="a", delta="진행 중")
+        self.scan.reset_mock()
+        self.w.ai_btn.click()
+        self.scan.assert_not_called()
+        self.assertTrue(p.isVisible() and p.client.busy and p.activity.isVisible())
+        self.assertEqual(p.reply.toPlainText(), "진행 중")
+        self.w.ai_btn.click()
+        p.stop()
+        self.assertTrue(server.closed)
+
+    def test_a_folded_chat_comes_back_when_an_action_needs_confirmation(self):
+        p = self.input_request("문구")[0]
+        p.input_review.reject()
+        self.assertFalse(p.client.busy)
+        with patch("iphonedesk.ui.chat.DeskDialog.exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        server = self.start("다시")
+        self.w.ai_btn.click()
+        self.assertTrue(p.isHidden())
+        c = self.engine.control
+        c.view = View("b" * 32, c.epoch, c.revision, 0, 240, 480, time.monotonic() + 45)
+        with patch.object(self.engine, "loop", NS(is_running=lambda: True)):
+            server.tool(tool="iphone_type", arguments={"view": c.view.token, "text": "문구"})
+        self.assertTrue(p.isVisible())
+        self.assertIsNotNone(p.input_review)
+        self.assertTrue(p.client.busy)
+        self.w.stop_for_background()
+        self.assertFalse(p.client.busy)
+
+    def test_a_missing_or_protected_folder_is_not_accepted(self):
+        values = self.remember()
+        p = self.open_chat()
+        with (
+            patch("iphonedesk.ui.chat.QFileDialog.getExistingDirectory") as pick,
+            patch.object(DeskDialog, "exec") as ask,
+            patch.object(self.w, "toast") as toast,
+        ):
+            for path in (str(self.base / "gone"), "C:/Windows"):
+                pick.return_value = path
+                p.choose_folder("read")
+            self.assertEqual(toast.call_count, 2)
+            self.assertNotEqual(*(call.args[0] for call in toast.call_args_list))
+            ask.assert_not_called()
+            # Nobody can see the main window here, so the chat itself says why.
+            p.toggle_float()
+            self.w.showMinimized()
+            p.choose_folder("read")
+            self.assertEqual(toast.call_count, 2)
+            self.assertIn("선택할 수 없습니다", p.notice.text())
+            self.assertTrue(p.notice.isVisible())
+        self.assertEqual(values, {})
+
     def test_approval_requires_live_share_and_is_rechecked_after_modal(self):
         p = self.open_chat()
         with patch("iphonedesk.ui.chat.DeskDialog.exec", return_value=QDialog.DialogCode.Accepted) as ask:
@@ -965,7 +1573,7 @@ class ChatWindowTests(WindowTestCase):
             self.assertFalse(self.w.ai_dot.isVisible())
             p.authorize("control")
             self.assertEqual(ask.call_count, 3)
-            p.choose_provider("claude")
+            p.select(None, provider="claude")
             self.assertEqual(p.client.access.mode, "off")
             p.authorize("screen")
             self.assertEqual(ask.call_count, 4)
@@ -1139,7 +1747,11 @@ class ChatWindowTests(WindowTestCase):
         p.configure(options)
         with patch("iphonedesk.ui.chat.DeskDialog.exec", return_value=QDialog.DialogCode.Accepted):
             p.authorize("control")
-        p.choose_provider("claude")
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Rejected):
+            p.choose_provider("claude")
+        self.assertEqual((p.key, p.client.provider), (key, "codex"))
+        with patch.object(DeskDialog, "exec", return_value=DeskDialog.OTHER):
+            p.choose_provider("claude")
         self.assertIsInstance(p.client, ClaudeChat)
         self.assertIsNone(self.engine.control.permission)
         self.assertEqual(p.client.options, Options("claude"))
@@ -1151,11 +1763,134 @@ class ChatWindowTests(WindowTestCase):
         self.assertEqual(p.editor.toPlainText(), "private draft")
         self.assertEqual(p.client.access.mode, "off")
         self.assertEqual(p.records, [("user", "Codex private"), ("assistant", "secret reply")])
-        p.choose_provider("claude")
+        with patch.object(DeskDialog, "exec", return_value=DeskDialog.OTHER):
+            p.choose_provider("claude")
         self.assertEqual(p.editor.toPlainText(), "Claude draft")
         p.configure(Options("claude", "opus", "low", True))
         p.new_chat()
         self.assertEqual(p.client.options, Options("claude", "opus", "low", True))
+
+    def test_a_chat_can_continue_with_another_provider_after_the_user_agrees(self):
+        self.live()
+        p = self.open_chat()
+        self.complete("동굴 몇 칸?", "50칸입니다.")
+        key, title = p.key, p.title
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        p.editor.setPlainText("쓰는 중")
+        shown, told = [], []
+
+        def new_chat(dialog):
+            told.extend(label.text() for label in dialog.findChildren(QLabel))
+            next(b for b in dialog.findChildren(QPushButton) if b.text() == "새 대화").click()
+            return dialog.result()
+
+        with patch.object(DeskDialog, "exec", new_chat):
+            p.choose_provider("claude")
+        self.assertEqual((p.key, p.records, p.client.provider), (None, [], "claude"))
+        p.select(key)
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+
+        def accept(dialog):
+            shown.extend(
+                [dialog.windowTitle(), *(b.text() for b in dialog.findChildren(QPushButton) if b.text())]
+            )
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(DeskDialog, "exec", accept):
+            p.choose_provider("claude")
+        self.assertEqual(shown, ["Claude Code에서 이어 갈까요?", "취소", "새 대화", "이어 가기"])
+        self.assertIn("이어 가면 이 대화의 최근 메시지와 답변이 Claude Code에 전송됩니다.", told)
+        self.assertTrue(any("iPhone 화면과 PC 파일은 보내지 않습니다" in text for text in told))
+        self.assertIsInstance(p.client, ClaudeChat)
+        self.assertEqual((p.key, p.title, p.editor.toPlainText()), (key, title, "쓰는 중"))
+        self.assertEqual(p.records, [("user", "동굴 몇 칸?"), ("assistant", "50칸입니다.")])
+        self.assertEqual(p.db.get(key).options.provider, "claude")
+        # The other AI starts without access. It gets the record only with the next message.
+        self.assertIsNone(self.engine.control.permission)
+        self.assertEqual(p.client.access.mode, "off")
+        self.assertIsNone(p.client.process)
+        with patch.object(p.client, "ask") as ask:
+            p.send_btn.click()
+        self.assertEqual(ask.call_args.args, ("쓰는 중", p.records))
+
+    def test_model_and_effort_chosen_during_a_task_apply_to_the_next_one(self):
+        values = self.remember()
+        p = self.open_chat()
+        controls = p.settings
+        server = self.start("작업")
+        self.assertFalse(controls.isEnabled())  # Without a model list there is nothing to choose.
+        self.finish(server, "답")
+        controls._stop_probe()
+        model = Model("Astra", ("low", "high"), True, id="vision", default="low")
+        controls.catalogs["codex"] = {"": model, "vision": model}
+        controls.update_labels()
+        server = self.start("다음 작업")
+        self.assertTrue(controls.isEnabled())
+        self.assertFalse(p.provider_btn.isEnabled())
+        with patch.object(QMenu, "popup"):
+            controls.popup("effort")
+        texts = [action.text() for action in controls.menu.actions()]
+        self.assertIn("지금 작업이 끝나면 적용됩니다.", texts)
+        self.assertNotIn("모델 목록 새로 고침", texts)
+        next(a for a in controls.menu.actions() if a.text() == "High").trigger()
+        self.assertEqual(controls.effort.text(), "High")
+        self.assertEqual(p.client.options, Options())
+        self.assertTrue(p.client.busy and not server.closed)
+        values["chatRunning"] = "queue"
+        self.enter("대기 중인 작업")
+        self.finish(server, "답")
+        self.assertIs(p.client.process, server)
+        server.respond({"config": {}, "origins": {}})
+        params = server.sent[-1]["params"]
+        self.assertIn("대기 중인 작업", params["input"][0]["text"])
+        self.assertEqual((params["model"], params["effort"]), ("vision", "high"))
+        self.assertIsNone(p.planned)
+        self.assertEqual(p.db.get(p.key).options, Options(effort="high"))
+        # Going back to the running choice leaves nothing to apply.
+        server.respond({"turn": {"id": "turn"}})
+        p.configure(Options(effort="low"))
+        p.configure(Options(effort="high"))
+        self.assertIsNone(p.planned)
+        # Stopping applies the choice too.
+        p.configure(Options(effort="low"))
+        p.stop()
+        self.assertEqual((p.client.options, p.status), (Options(effort="low"), "stopped"))
+        # A saved choice that the model no longer has never blocks the running task, only the next one.
+        p.configure(Options())
+        server = self.start("또")
+        p.configure(Options(effort="ultra"))
+        p.editor.setPlainText("고칠 내용")
+        self.assertTrue(p.send_btn.isEnabled())
+        self.finish(server, "답")
+        self.assertEqual((p.status, p.send_btn.isEnabled()), ("options", False))
+        p.configure(Options())
+        self.start("또")
+        p.configure(Options(effort="high"))
+        # A storage error stays visible, even though the task itself ended well.
+        with patch.object(p.db, "configure", side_effect=sqlite3.OperationalError):
+            self.finish(p.client.process, "답")
+        self.assertEqual((p.status, p.pages.isEnabled()), ("storage", False))
+
+    def test_fast_can_be_turned_back_on_during_a_task(self):
+        p = self.open_chat()
+        controls = p.settings
+        p.choose_provider("claude")
+        controls._stop_probe()
+        controls.catalogs["claude"] = {"": Model("Opus", ("low",), check_fast=True)}
+        fast = Options("claude", fast=True)
+        p.configure(fast)
+        with patch.object(p.client, "busy", True):
+            p.configure(Options("claude"))
+            self.assertFalse(controls.fast.isHidden())
+            with patch.object(QMenu, "popup"):
+                controls.popup("fast")
+            again = next(a for a in controls.menu.actions() if a.text() == "Fast")
+            self.assertTrue(again.isEnabled())
+            again.trigger()
+        self.assertIsNone(p.planned)
+        self.assertEqual(p.client.options, fast)
 
     def test_empty_chat_restores_provider_model_effort_and_fast_before_first_send(self):
         p = self.open_chat()

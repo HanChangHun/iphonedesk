@@ -50,6 +50,20 @@ def icon(symbol, color=FG):
     elif symbol == "send":
         line((5, 11), (12, 4), (19, 11))
         line((12, 4), (12, 20))
+    elif symbol == "copy":
+        box(8.5, 8.5, 12, 12, 2.5)
+        line((5.5, 15.5), (3.5, 15.5), (3.5, 3.5), (15.5, 3.5), (15.5, 5.5))
+    elif symbol == "check":
+        line((4.5, 12.5), (10, 18), (20, 6.5))
+    elif symbol == "steer":
+        line((4, 5), (4, 9), (6, 13), (10, 15), (19, 15))
+        line((14, 10), (19, 15), (14, 20))
+    elif symbol == "queue":
+        line((4, 6), (20, 6))
+        line((4, 12), (20, 12))
+        line((4, 18), (13, 18))
+    elif symbol == "folder":
+        line((3, 19), (3, 5), (9, 5), (11.5, 8), (21, 8), (21, 19), (3, 19))
     elif symbol == "memory":
         box(4, 3, 16, 18, 2.5)
         line((8, 3), (8, 21))

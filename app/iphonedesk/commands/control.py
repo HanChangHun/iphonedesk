@@ -187,6 +187,11 @@ class Commands:
             self.deadline = time.monotonic() + IDLE_SECONDS
             return self._replace_chat(control, self._unlocked_revision())
 
+    def extend_chat(self, token):
+        with self.guard:
+            if self.permitted(token) and token.peer is None:
+                self.deadline = time.monotonic() + IDLE_SECONDS
+
     def transfer_chat(self, previous):
         """Rotate an owned, live chat grant without renewing its idle deadline."""
         with self.guard:

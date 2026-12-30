@@ -115,6 +115,7 @@ class Window(QWidget):
         self.release_notes = None
         self.toast_source = ""
         self.chat = None
+        self.was_chat = False
         self.build()
         self.media_ui = MediaControls(self)
         self.passcode = PasscodeUnlock(self)
@@ -277,7 +278,7 @@ class Window(QWidget):
         self.pin.setObjectName("pin")
         self.pin.setCheckable(True)
         self.more = button("more", "메뉴 및 단축키", self.menu, color=SUBTLE)
-        self.min_btn = button("minimize", "최소화  ·  공유 종료", self.showMinimized, color=SUBTLE)
+        self.min_btn = button("minimize", "최소화  ·  공유 유지", self.showMinimized, color=SUBTLE)
         self.max_btn = button("maximize", "최대화", self.toggle_maximized, color=SUBTLE)
         self.close_btn = button("close", "닫기  ·  Alt+F4", self.close, color=SUBTLE)
         self.close_btn.setObjectName("close")
@@ -606,6 +607,10 @@ class Window(QWidget):
         self.update_controls()
         self.update_composition()
         self.sync_connection()
+        if self.isMinimized() and not self.engine.enabled:
+            # A share kept while minimized has ended. Don't look for iPhones until the window is back.
+            self.engine.set_minimized(True)
+            self.picker.stop_timers()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -1057,18 +1062,22 @@ class Window(QWidget):
         active = self.state == "live" and control is not None and control.enabled
         grant = control.permission if active else None
         in_chat = active and self.chat_active
-        was_chat = not self.ai_dot.isHidden()
-        self.ai_dot.setVisible(in_chat)
+        was_chat, self.was_chat = self.was_chat, in_chat
+        working = self.chat is not None and self.chat.client.busy
+        self.ai_dot.setVisible(in_chat or working)
         tip = self.ui("AI 대화")
-        if in_chat:
-            color = "#ffcf87" if grant.control else "#95e4db"
+        if in_chat or working:
+            color = ACCENT if not in_chat else "#ffcf87" if grant.control else "#95e4db"
             dot = f"background:{color};border:1px solid #34254b;border-radius:4px;"
             if self.ai_dot.styleSheet() != dot:
                 self.ai_dot.setStyleSheet(dot)
+        if in_chat:
             full = self.chat.client.access.choice == "full"
             tip += " · " + self.ui(
                 "전체 허용" if full else "화면과 조작 허용" if grant.control else "화면만 허용"
             )
+        if working:
+            tip += " · " + self.ui("작업 중")
         self.ai_btn.setToolTip(tip)
         self.ai_btn.setAccessibleName(tip)
         text = APP_NAME
@@ -1285,7 +1294,10 @@ class Window(QWidget):
         self.position_toast()
         self.message.raise_()
         self.message.show()
-        self.toast_timer.start(3200)
+        if self.isMinimized():
+            self.toast_timer.stop()  # Nobody can read it yet. The time starts when the window is back.
+        else:
+            self.toast_timer.start(3200)
 
     def position_toast(self):
         badge = self.media_ui.badge
@@ -1412,6 +1424,7 @@ class Window(QWidget):
         self.media_ui.add_connection_settings(connection)
         diagnostics.add_actions(self, connection)
         settings.addSeparator()
+        settings.running = self._add_running_menu(settings)
         self._add_language_menu(settings)
         if self.updater is not None:
             self.updater.add_menu(settings)
@@ -1420,6 +1433,25 @@ class Window(QWidget):
         settings.addAction(ui("릴리즈 노트"), self.show_release_notes)
         settings.addAction(ui("사용법과 단축키\tF1"), self.guide)
         return settings
+
+    def _add_running_menu(self, menu):
+        """How a message sent during an AI task is handled. The chat has the same choice."""
+        from iphonedesk.ui.chat import RUNNING
+
+        ui = self.ui
+        choices = menu.addMenu(ui("작업 중 보내는 방식"))
+        current = self.settings.value("chatRunning")
+        for mode, source in RUNNING.items():
+            entry = choices.addAction(ui(source))
+            entry.setCheckable(True)
+            entry.setChecked(mode == (current if current in RUNNING else "steer"))
+            entry.triggered.connect(lambda checked, m=mode: self.set_running(m))
+        return choices.menuAction()
+
+    def set_running(self, mode):
+        self.settings.setValue("chatRunning", mode)
+        if self.chat:
+            self.chat.sync_running()
 
     def _add_language_menu(self, menu):
         ui = self.ui
@@ -1454,7 +1486,7 @@ class Window(QWidget):
             self,
             "사용법과 단축키",
             [
-                "창을 최소화하거나 닫으면 화면 공유가 끝납니다.",
+                "창을 닫으면 화면 공유가 끝납니다. 최소화하면 유지됩니다.",
                 "창을 닫은 뒤에는 시스템 트레이의 iPhoneDesk 아이콘을 우클릭해 열거나 종료할 수 있습니다."
                 if self.tray is not None
                 else "오른쪽 사이드바에서 화면 공유를 종료할 수 있습니다.",
@@ -1503,7 +1535,7 @@ class Window(QWidget):
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self.tray_activated)
         self.tray.show()
-        self.close_btn.setProperty("sourceTip", "트레이로 보내기  ·  Alt+F4")
+        self.close_btn.setProperty("sourceTip", "트레이로 보내기  ·  공유 종료")
         self.update_labels()
 
     def tray_activated(self, reason):
@@ -1609,11 +1641,30 @@ class Window(QWidget):
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "max_btn"):
             self.sync_window_buttons()
             if self.isMinimized():
-                self.stop_for_background()
+                self.stay_shared()
             elif event.oldState() & Qt.WindowState.WindowMinimized:
                 self.resume_picker()
+                if self.state == "live":
+                    self.tick.start(FRAME_POLL_MS)
+                    self.refresh()  # An approval can open at once. It must show the current picture.
+                if not self.message.isHidden():
+                    self.toast_timer.start(3200)
             if self.chat:
                 QTimer.singleShot(0, self.chat, self.chat.fit_window)
+                QTimer.singleShot(0, self.chat, self.chat.follow_window)
+
+    def stay_shared(self):
+        """Minimizing keeps the share, recording and AI task. Only closing the window ends them."""
+        self.passcode.close()
+        self.pc.reset()  # Half-typed text must not reach whatever the iPhone shows later.
+        self.close_menu()
+        if self.preferences is not None:
+            self.preferences.close()
+        if self.release_notes is not None:
+            self.release_notes.close()
+        if not self.engine.enabled:  # Nothing is shared. Don't look for iPhones until the window is back.
+            self.engine.set_minimized(True)
+            self.picker.stop_timers()
 
     def stop_for_background(self):
         if self.closing:
@@ -1624,7 +1675,7 @@ class Window(QWidget):
         self.engine.set_minimized(True)
         if self.chat:
             if self.chat.isWindow():
-                self.chat.dismiss()
+                self.chat.dismiss(stop=True)
             else:
                 self.chat.suspend()
         self.close_menu()

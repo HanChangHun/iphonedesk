@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from iphonedesk.ui.accounts import AccountCards, Accounts
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.widgets import ChoiceBox, Sheet, column, row
 
@@ -36,6 +37,7 @@ QPushButton#setting:disabled, QCheckBox#switch:disabled {color:#a7a0b6;}
 QCheckBox#switch {spacing:0;padding-right:48px;}
 QCheckBox#switch::indicator {width:0;height:0;border:0;}
 QComboBox {background:#211b2c;min-height:31px;padding-right:22px;}
+QLabel#accountValue {color:#f2ecfb;font-size:13px;}
 QWidget#barPreview {background:#17151f;border:1px solid #40364f;border-radius:11px;}
 QLabel#homePreview {background:#352751;border-radius:15px;}
 QPushButton#restoreBar {background:#393048;height:34px;padding:0 12px;color:#e2ceff;}
@@ -183,6 +185,10 @@ class Preferences(Sheet):
         QShortcut(QKeySequence("F1"), self, win.guide)
         self.model = None
         self.snapshot = None
+        self.accounts = Accounts(win)
+        self.ai_page = None
+        self.tabs.currentChanged.connect(self._load_accounts)
+        self.finished.connect(self.accounts.cancel)
         self.reload = QTimer(self)
         self.reload.setSingleShot(True)
         self.reload.timeout.connect(self.populate)
@@ -212,6 +218,12 @@ class Preferences(Sheet):
         if not self.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen):
             self.raise_()
             self.activateWindow()
+
+    def _load_accounts(self):
+        """Start the CLIs only when the user opens the AI page, and once unless they ask again."""
+        shown = self.isVisible() and self.ai_page is not None and self.tabs.currentWidget() is self.ai_page
+        if shown and not self.accounts.entries:
+            self.accounts.load()
 
     def state(self):
         w, e = self.win, self.win.engine
@@ -325,6 +337,7 @@ class Preferences(Sheet):
         close.setAccessibleName(ui("닫기"))
         current = max(0, self.tabs.currentIndex())
         previous = self.tabs.currentWidget()
+        on_ai, self.ai_page = previous is not None and previous is self.ai_page, None
         scroll = previous.verticalScrollBar().value() if previous else 0
         while self.tabs.count():
             page = self.tabs.widget(0)
@@ -363,10 +376,16 @@ class Preferences(Sheet):
         self.page(ui("하단 바")).addWidget(BottomBarEditor(self.win))
         if model.input_actions:
             self.group(self.page(ui("입력")), model.input_actions)
+        ai = self.page("AI")
+        self.ai_page = self.tabs.widget(self.tabs.count() - 1)
+        ai.addWidget(AccountCards(self.accounts, ui))
+        self.group(ai, [model.running], ui("AI 대화"))
         if self.tabs.tabBar().sizeHint().width() > self.width() - 2:
             for index, title in ((1, ui("캡처")), (2, ui("연결"))):
                 self.tabs.setTabToolTip(index, self.tabs.tabText(index))
                 self.tabs.setTabText(index, title)
+        if on_ai:  # The Input page before it comes and goes with the share.
+            current = self.tabs.count() - 1
         if current < self.tabs.count():
             self.tabs.setCurrentIndex(current)
             self.tabs.currentWidget().verticalScrollBar().setValue(scroll)

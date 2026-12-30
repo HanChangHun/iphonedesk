@@ -371,9 +371,9 @@ class WaitFlowTests(WaitTestCase):
         self.assert_picker()
         self.engine.request_scan.assert_called_once_with()
 
-    def test_minimizing_or_locking_ends_the_wait_without_reconnecting(self):
+    def test_closing_or_locking_ends_the_wait_without_reconnecting(self):
         w = self.window
-        for name in ("minimize", "tray", "lock"):
+        for name in ("tray", "lock"):
             for mode in ("busy", "reconnecting", "stopping", "manual"):
                 with self.subTest(name=name, mode=mode):
                     self.live("wifi", view_only=True)
@@ -402,7 +402,7 @@ class WaitFlowTests(WaitTestCase):
                         self.assertTrue(self.engine.minimized)
                         self.wait.reconnect_btn.click()
                         self.assertFalse(self.engine.enabled)
-                        w.restore_window() if name == "tray" else w.showNormal()
+                        w.restore_window()
                     self.app.processEvents()
                     self.assertFalse(self.engine.enabled or self.engine.minimized)
                     self.assertEqual(w.wait_path, ("wifi", PHONE, True))
@@ -417,8 +417,7 @@ class WaitFlowTests(WaitTestCase):
         if name == "minimize":
             self.window.showMinimized()
         elif name == "tray":
-            self.window.stop_for_background()
-            self.window.hide()
+            self.send_to_tray()
         else:
             self.window.revoke_session()
 
@@ -441,6 +440,24 @@ class WaitFlowTests(WaitTestCase):
                     # No further status is due, so the picker must not wait for one.
                     self.wait.choose_btn.click()
                     self.assert_picker()
+
+    def test_a_minimized_window_still_waits_for_the_camera_and_resumes(self):
+        w = self.window
+        self.live("wifi")
+        w.showMinimized()
+        self.app.processEvents()
+        self.busy()
+        self.assertEqual((w.state, w.wait_kind), ("wait", "busy"))
+        self.reconnecting()
+        self.assertEqual(w.wait_kind, "reconnecting")
+        self.engine.wait_mode, self.engine.running = "off", True
+        self.engine.status.emit(self.gen, "live", "Wi-Fi")
+        self.assertEqual((w.state, self.changes), ("live", []))
+        self.assertTrue(self.engine.enabled and not self.engine.minimized)
+        w.showNormal()
+        self.app.processEvents()
+        self.assertTrue(w.view.isVisible() and w.tick.isActive())
+        self.assertFalse(self.wait.isVisible() or w.picker.isVisible())
 
     def test_unconfirmed_stop_after_minimizing_is_still_reported(self):
         self.live()

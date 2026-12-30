@@ -140,7 +140,16 @@ ENGLISH = {
     "AI 제공자 선택": "Choose AI provider",
     "설치되지 않음": "Not installed",
     "설치된 AI 다시 찾기": "Rescan installed AI tools",
-    "제공자를 바꾸면 새 대화가 열립니다.": "Switching providers starts a new chat.",
+    "바꿀 때 이 대화를 이어 갈지 고릅니다.": "You'll choose whether to continue this chat.",
+    "지금 작업이 끝나면 적용됩니다.": "Applies after the current task.",
+    "{}에서 이어 갈까요?": "Continue in {}?",
+    "이어 가면 이 대화의 최근 메시지와 답변이 {}에 전송됩니다.": (
+        "If you continue, recent messages and replies in this chat are sent to {}."
+    ),
+    "AI가 본 iPhone 화면과 PC 파일은 보내지 않습니다. 답변에 옮겨 적은 내용은 함께 전송됩니다.": (
+        "iPhone screens and PC files the AI saw aren't sent. Anything it copied into a reply is."
+    ),
+    "이어 가기": "Continue",
     "기본 모델": "Default model",
     "모델 선택": "Choose model",
     "모델 목록 확인 중…": "Loading models…",
@@ -231,9 +240,77 @@ ENGLISH = {
     "{provider}에 메시지 보내기": "Message {provider}",
     "대화와 허용한 화면은 AI 모델에 전송됩니다.": "Chats and approved screens go to the AI model.",
     "대화와 허용한 화면, 관련 메모리를 AI에 보냅니다.": "Chats, approved screens and relevant memories go to the AI.",
-    "이 PC에 메모리를 자동 저장합니다.\n대화와 허용한 화면, 관련 메모리를 AI에 보냅니다.": (
-        "Memories are saved automatically on this PC.\nChats, approved screens and relevant memories go to the AI."
+    "대화와 허용한 화면, PC 폴더의 파일을 AI에 보냅니다.": "Chats, approved screens and PC folder files go to the AI.",
+    "대화와 허용한 화면, 메모리, PC 폴더의 파일을 AI에 보냅니다.": (
+        "Chats, screens, memories and PC folder files go to the AI."
     ),
+    "이 PC에 메모리를 자동 저장합니다.": "Memories are saved automatically on this PC.",
+    "메시지 복사": "Copy message",
+    "M월 d일 ap h:mm": "MMM d, h:mm AP",
+    "복사했습니다.": "Copied.",
+    "AI 연결 중…": "Connecting to the AI…",
+    "생각 중…": "Thinking…",
+    "답변 작성 중…": "Writing a reply…",
+    "입력 확인을 기다리는 중…": "Waiting for your approval…",
+    "작업 중": "working",
+    "AI 작업이 끝났습니다.": "The AI finished its task.",
+    "AI 작업이 멈췄습니다. 대화창을 확인해 주세요.": "The AI stopped. Check the chat for details.",
+    "작업 중 보내는 방식": "Sending during a task",
+    "확인하는 중…": "Checking…",
+    "이 PC에 설치되어 있지 않습니다.": "Not installed on this PC.",
+    "로그인이 필요합니다. 터미널에서 {login}을 실행하세요.": "Sign in by running {login} in a terminal.",
+    "계정을 확인하지 못했습니다. CLI를 업데이트한 뒤 다시 확인해 주세요.": (
+        "Couldn’t check the account. Update the CLI and try again."
+    ),
+    "확인할 수 없음": "Not available",
+    "다시 확인": "Check again",
+    "계정": "Account",
+    "요금제": "Plan",
+    "조직": "Organization",
+    "CLI 버전": "CLI version",
+    "바로 끼어들기": "Send now",
+    "대기열에 넣기": "Add to queue",
+    "하던 작업에 반영": "joins the current task",
+    "작업이 끝나면 전송": "sent when the task ends",
+    "Ctrl + Enter: 이번만 다른 방식으로 보내기": "Ctrl + Enter: use the other way once",
+    "입력란으로 되돌리기": "Move back to the message box",
+    "전달 중": "Sending",
+    "대기 중인 메시지는 10개까지 넣을 수 있습니다.": "Up to 10 messages can wait at once.",
+    "PC 폴더 확인 중…": "Checking the PC folder…",
+    "PC 폴더 검색 중…": "Searching the PC folder…",
+    "PC 파일 읽는 중…": "Reading a PC file…",
+    "PC 파일 저장 중…": "Saving a PC file…",
+    "PC 폴더 접근": "PC folder access",
+    "PC 폴더 접근 꺼짐": "PC folder access off",
+    "읽기만 허용": "Allow reading only",
+    "읽기와 쓰기 허용": "Allow reading and writing",
+    "다른 폴더 선택…": "Choose another folder…",
+    "AI가 사용할 폴더 선택": "Choose a folder for the AI",
+    "AI가 이 PC 폴더를 사용하도록 허용할까요?": "Let the AI use this PC folder?",
+    "AI가 이 폴더와 하위 폴더에서 텍스트 파일(.md, .txt 등)을 찾아 읽을 수 있습니다.": (
+        "The AI can find and read text files (such as .md and .txt) in this folder and its subfolders."
+    ),
+    "AI가 이 폴더와 하위 폴더의 텍스트 파일(.md, .txt 등)을 읽고, 만들고, 고칠 수 있습니다. "
+    "저장할 때마다 묻지 않고 되돌리기도 없으니, 중요한 노트는 먼저 백업하세요.": (
+        "The AI can read, create and edit text files (such as .md and .txt) in this folder and its subfolders. "
+        "It won’t ask before each save and there’s no undo, so back up important notes first."
+    ),
+    "읽은 내용은 {provider} 모델에 전송됩니다. 비밀번호나 개인 정보가 든 폴더는 고르지 마세요.": (
+        "What it reads goes to the {provider} model. Don’t choose a folder with passwords or personal information."
+    ),
+    "iPhone 조작까지 허용하면 AI가 화면의 글에 속아 파일 내용을 메시지로 보낼 수도 있습니다.": (
+        "If you also allow iPhone control, text on the screen could trick the AI into sending file contents in a message."
+    ),
+    "AI가 iPhone 화면의 글에 속아 노트를 잘못 고치거나, 조작까지 허용했다면 파일 내용을 메시지로 보낼 수도 있습니다.": (
+        "Text on the iPhone screen could trick the AI into changing your notes or, "
+        "with iPhone control allowed, sending file contents in a message."
+    ),
+    "새 대화를 열거나 앱을 다시 켜도 유지됩니다. 입력란 아래에서 언제든지 끌 수 있습니다.": (
+        "Access stays on in new chats and after you reopen the app. Turn it off at any time below the message box."
+    ),
+    "Windows와 앱 설정 폴더는 선택할 수 없습니다.": "Windows and app settings folders can’t be used.",
+    "폴더를 찾을 수 없습니다. 다른 폴더를 선택해 주세요.": "Folder not found. Choose another folder.",
+    "PC에 저장했습니다: {name}": "Saved on this PC: {name}",
     "보관함": "Archived",
     "제목과 메시지 검색": "Search titles and messages",
     "대화가 없습니다.": "No chats found.",
@@ -506,8 +583,8 @@ ENGLISH = {
     "메뉴 및 단축키": "Menu and shortcuts",
     "연결 중": "Connecting",
     "연결 안 됨": "Not connected",
-    "최소화  ·  공유 종료": "Minimize  ·  Stop sharing",
-    "트레이로 보내기  ·  Alt+F4": "Hide in system tray  ·  Alt+F4",
+    "최소화  ·  공유 유지": "Minimize  ·  Keep sharing",
+    "트레이로 보내기  ·  공유 종료": "Hide in system tray  ·  Stop sharing",
     "열기": "Open",
     "종료": "Quit",
     "최대화": "Maximize",
@@ -719,7 +796,9 @@ ENGLISH = {
     "iPhone 입력란을 클릭하고 PC로 입력하세요. 잠시 멈추면 iPhone 클립보드를 통해 붙여넣습니다.": (
         "Click a field on your iPhone and type on your PC. Pause to paste via the iPhone clipboard."
     ),
-    "창을 최소화하거나 닫으면 화면 공유가 끝납니다.": "Minimizing or closing the window stops screen sharing.",
+    "창을 닫으면 화면 공유가 끝납니다. 최소화하면 유지됩니다.": (
+        "Closing the window stops screen sharing. Minimizing it doesn’t."
+    ),
     "창을 닫은 뒤에는 시스템 트레이의 iPhoneDesk 아이콘을 우클릭해 열거나 종료할 수 있습니다.": (
         "After closing the window, right-click iPhoneDesk in the system tray to reopen it or quit."
     ),
@@ -942,6 +1021,29 @@ ENGLISH = {
     ),
     "오른쪽 사이드바를 접고 펼칠 수 있으며 마지막 배치를 기억합니다.": (
         "Added a collapsible right sidebar that remembers its state."
+    ),
+    "AI가 작업하는 중에도 메시지를 보낼 수 있습니다. 바로 끼어들지, 작업이 끝난 뒤에 보낼지 고르세요.": (
+        "Send messages while the AI is working. Choose whether they join the task or wait until it ends."
+    ),
+    "PC 폴더를 하나 골라 AI가 노트를 읽고 쓰게 할 수 있습니다. 기본으로 꺼져 있습니다.": (
+        "Choose a PC folder where the AI can read and write notes. This is off by default."
+    ),
+    "작업 중에도 모델과 Effort를 고를 수 있고, 바꿔도 AI가 대화를 기억합니다.": (
+        "Pick another model or effort even during a task. The AI still remembers the chat."
+    ),
+    "Codex와 Claude Code를 서로 바꿀 때 대화를 이어 갈 수 있습니다.": (
+        "Continue the same chat when you switch between Codex and Claude Code."
+    ),
+    "대화창을 접어도 AI 작업이 계속됩니다.": ("AI tasks keep running when you fold the chat."),
+    "AI가 지금 하는 일과 걸린 시간을 보여 주고, 대화 이름도 내용에 맞게 짓습니다.": (
+        "See what the AI is doing and for how long. The AI also names each chat."
+    ),
+    "메시지마다 복사 버튼과 시간이 나옵니다.": ("Each message now has a copy button and its time."),
+    "창을 최소화해도 화면 공유와 AI 작업이 계속됩니다. 끝내려면 ×로 창을 닫으세요.": (
+        "Sharing and AI tasks now continue when you minimize the window. To end them, close it with ×."
+    ),
+    "설정의 AI 탭에서 로그인한 계정과 요금제, 기본 모델을 확인할 수 있습니다.": (
+        "Check the signed-in account, plan and default model on the AI tab in Settings."
     ),
     "화면이 잠시 멈췄다가 재개되면 iPhone → PC 자동 복사가 꺼진 채로 남던 문제를 고쳤습니다.": (
         "Fixed auto-copy from the iPhone staying off after the picture paused and resumed."

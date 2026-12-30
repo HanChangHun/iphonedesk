@@ -21,6 +21,7 @@ class Session:
     archived: bool
     updated: int
     options: Options = _DEFAULT_OPTIONS
+    named: bool = False  # The user or the AI chose this name.
 
 
 _SCHEMA = """
@@ -40,7 +41,8 @@ CREATE TABLE IF NOT EXISTS messages (
     seq INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES sessions(id),
     role TEXT NOT NULL,
-    body TEXT NOT NULL
+    body TEXT NOT NULL,
+    created INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS conversation ON messages(session_id, seq);
 """
@@ -49,14 +51,19 @@ _SETTINGS = {
     "model": "TEXT NOT NULL DEFAULT ''",
     "effort": "TEXT NOT NULL DEFAULT ''",
     "fast": "INTEGER NOT NULL DEFAULT 0",
+    "named": "INTEGER NOT NULL DEFAULT 0",
 }
-_SESSIONS = "SELECT id, title, pinned, archived, updated_ns, provider, model, effort, fast FROM sessions"
+_SESSIONS = (
+    "SELECT id, title, pinned, archived, updated_ns, provider, model, effort, fast, named FROM sessions"
+)
 
 
 def _session(row) -> Session:
-    key, title, pinned, archived, updated_ns, provider, model, effort, fast = row
+    key, title, pinned, archived, updated_ns, provider, model, effort, fast, named = row
     options = Options(provider, model, effort, fast == 1)
-    return Session(key, title, bool(pinned), bool(archived), updated_ns // 1_000_000_000, options)
+    return Session(
+        key, title, bool(pinned), bool(archived), updated_ns // 1_000_000_000, options, bool(named)
+    )
 
 
 def _preference(row) -> Options | None:
@@ -95,6 +102,9 @@ class History:
                 for name, definition in _SETTINGS.items():
                     if name not in columns:
                         self._db.execute(f"ALTER TABLE sessions ADD COLUMN {name} {definition}")
+                columns = {row[1] for row in self._db.execute("PRAGMA table_info(messages)")}
+                if "created" not in columns:  # Zero marks a message from before times were kept.
+                    self._db.execute("ALTER TABLE messages ADD COLUMN created INTEGER NOT NULL DEFAULT 0")
                 if not self._db.execute("PRAGMA table_info(preferences)").fetchone():
                     self._import_preferences()
             # secure_delete applies to future edits. Compact pre-existing databases once,
@@ -193,6 +203,19 @@ class History:
                 )
             self._remember(options)
 
+    def move(self, key: str, options: Options) -> None:
+        """Continue a chat with another provider. Its messages stay as they are."""
+        with self._db:
+            self._update(
+                "UPDATE sessions SET provider = ?, model = ?, effort = ?, fast = ? WHERE id = ?",
+                key,
+                options.provider,
+                options.model,
+                options.effort,
+                options.fast,
+            )
+            self._remember(options)
+
     def get(self, key: str) -> Session:
         row = self._db.execute(_SESSIONS + " WHERE id = ?", (key,)).fetchone()
         if row is None:
@@ -221,7 +244,7 @@ class History:
 
     def rename(self, key: str, title: str) -> None:
         with self._db:
-            self._update("UPDATE sessions SET title = ? WHERE id = ?", key, _text(title).strip())
+            self._update("UPDATE sessions SET title = ?, named = 1 WHERE id = ?", key, _text(title).strip())
 
     def pin(self, key: str, pinned: bool) -> None:
         with self._db:
@@ -248,7 +271,8 @@ class History:
         with self._db:
             self._update("UPDATE sessions SET updated_ns = ? WHERE id = ?", key, time.time_ns())
             self._db.execute(
-                "INSERT INTO messages (session_id, role, body) VALUES (?, ?, ?)", (key, role, _text(text))
+                "INSERT INTO messages (session_id, role, body, created) VALUES (?, ?, ?, ?)",
+                (key, role, _text(text), int(time.time())),
             )
 
     def messages(self, key: str) -> list[tuple[str, str]]:
@@ -256,6 +280,11 @@ class History:
         return self._db.execute(
             "SELECT role, body FROM messages WHERE session_id = ? ORDER BY seq", (key,)
         ).fetchall()
+
+    def times(self, key: str) -> list[int]:
+        """When each message was saved, in the same order as messages()."""
+        rows = self._db.execute("SELECT created FROM messages WHERE session_id = ? ORDER BY seq", (key,))
+        return [row[0] for row in rows]
 
     def select(self, key: str | None, *, defaults: Options | None = None) -> None:
         if key is not None and self.get(key).archived:

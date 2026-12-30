@@ -813,17 +813,17 @@ class PreviewTests(WindowTestCase):
         self.assertIsNone(self.window.picker.selected_phone())
         self.settings.remove.assert_called_once_with("phones/" + remote.digest)
 
-    def test_minimize_ends_view_only_share_and_keeps_preference_without_reconnecting(self):
+    def test_closing_to_the_tray_ends_view_only_share_and_keeps_preference_without_reconnecting(self):
         self.live()
         self.engine.frames.append(video_frame())
-        self.window.showMinimized()
+        self.send_to_tray()
         self.app.processEvents()
         self.assertTrue(self.engine.minimized)
         self.assertFalse(self.engine.enabled or self.engine.running)
         self.assertFalse(self.engine.frames)
         self.assertIsNone(self.window.view.history)
         self.engine.status.emit(self.engine.generation, "pause", "Stopped")
-        self.window.showNormal()
+        self.window.restore_window()
         self.app.processEvents()
         self.assertFalse(self.engine.enabled or self.engine.running)
         self.assertTrue(self.window.picker.view_check.isChecked())

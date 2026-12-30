@@ -4,10 +4,9 @@ import json
 from functools import partial
 from uuid import uuid4
 
-from iphonedesk.chat import INSTRUCTIONS, Conversation
-from iphonedesk.chat_options import catalog
+from iphonedesk.chat import INSTRUCTIONS, Conversation, tools
+from iphonedesk.chat_options import catalog, claude_account
 from iphonedesk.chat_process import ChatProcess, executable
-from iphonedesk.commands.chat import tools
 from iphonedesk.commands.schema import handshake
 
 SERVER = "iphonedesk"
@@ -26,6 +25,7 @@ def command(options):
         "--print",
         "--verbose",
         "--include-partial-messages",
+        "--replay-user-messages",
         "--input-format",
         "stream-json",
         "--output-format",
@@ -66,9 +66,15 @@ def _response(request_id, body):
 
 class ClaudeChat(Conversation):
     provider = "claude"
+    can_steer = can_use_files = True
+
+    @property
+    def steerable(self):
+        return self.busy and self.turn is not None and self.submitted
 
     def _new_process(self):
         self.initialized = self.listed = self.negotiated = self.connected = False
+        self.waiting = set()
         return ChatProcess(self, command_factory=partial(command, self.options))
 
     def _initialize(self):
@@ -99,6 +105,7 @@ class ClaudeChat(Conversation):
         ):
             self.stop("login")
             return
+        self.account = claude_account(account, str(info.get("claude_code_version") or ""))
         state = info.get("fast_mode_state")
         self.models = catalog(
             self.provider,
@@ -121,6 +128,45 @@ class ClaudeChat(Conversation):
         if self.listed:
             self._ready()
 
+    def _changes(self, options):
+        model = self.models.get(options.model)
+        # The model list comes from a session without Fast, but this one already proved it for its model.
+        if not model or not model.supports(options, allow_check=options.model == self.options.model):
+            return None
+        return {
+            "set_model": {"model": options.model} if options.model else {},
+            "apply_flag_settings": {"settings": {"effortLevel": options.effort or None}},
+        }
+
+    def _continue(self):
+        if not self.changed:
+            self._start_turn()
+            return
+        self.progress.emit("thinking")
+        self.watchdog.start(30000)
+        changes = self._changes(self.options)
+        self.waiting = set(changes)
+        for subtype, fields in changes.items():
+            self._send(
+                {
+                    "type": "control_request",
+                    "request_id": subtype,
+                    "request": {"subtype": subtype, **fields},
+                }
+            )
+
+    def _changed(self, response):
+        """Send the message only after Claude Code confirmed both changes."""
+        if response.get("subtype") != "success":
+            # An older version may not know this request. A new session gets the options as flags.
+            self._close()
+            self._launch()
+            return
+        self.waiting.discard(response["request_id"])
+        if not self.waiting:
+            self.changed = False
+            self._start_turn()
+
     def _start_turn(self):
         self.turn = str(uuid4())
         self.submitted = False
@@ -128,16 +174,20 @@ class ClaudeChat(Conversation):
         self.block = 0
         self.progress.emit("thinking")
         self.watchdog.start(30000)
+        self._steer(self.turn, self._turn_text())
+        self.question = ""
+
+    def _steer(self, ident, text):
+        """Claude Code reads a later message after the current tool call, or after its reply."""
         self._send(
             {
                 "type": "user",
-                "uuid": self.turn,
+                "uuid": ident,
                 "session_id": self.thread or "",
                 "parent_tool_use_id": None,
-                "message": {"role": "user", "content": self._turn_text()},
+                "message": {"role": "user", "content": text},
             }
         )
-        self.question = ""
 
     def _message(self, message):
         if self.sender() is not self.process:
@@ -147,7 +197,11 @@ class ClaudeChat(Conversation):
             if kind == "control_request":
                 self._control(message["request_id"], message["request"])
             elif kind == "control_response":
-                self._initialized(message["response"])
+                response = message["response"]
+                if response.get("request_id") in self.waiting:
+                    self._changed(response)
+                else:
+                    self._initialized(response)
             elif self.busy and self.turn:
                 self._event(kind, message)
         except (AttributeError, KeyError, TypeError, ValueError):
@@ -237,7 +291,7 @@ class ClaudeChat(Conversation):
                 self.stop("unsupported")
                 return
             self.thread = session
-        elif not self.thread or kind not in ("stream_event", "assistant", "result"):
+        elif not self.thread or kind not in ("stream_event", "assistant", "result", "user"):
             return
         if not self.submitted:
             self.submitted = True
@@ -251,7 +305,7 @@ class ClaudeChat(Conversation):
                 self.block += 1
             elif event["type"] == "content_block_delta" and event["delta"]["type"] == "text_delta":
                 self.parts[self.block] = self.parts.get(self.block, "") + event["delta"]["text"]
-                self.answer.emit(self._text())
+                self._answered()
         elif kind == "assistant":
             if error := message.get("error"):
                 self.stop("login" if error == "authentication_failed" else "failed")
@@ -261,7 +315,10 @@ class ClaudeChat(Conversation):
                     self.tool_uses[item["id"]] = (item["name"], item["input"])
                 elif item["type"] == "text" and isinstance(item["text"], str):
                     self.parts[self.block] = item["text"]
-                    self.answer.emit(self._text())
+                    self._answered()
+        elif kind == "user":
+            if message.get("isReplay"):
+                self._steered(message.get("uuid"))
         elif kind == "result":
             self.tool_uses.clear()
             if message.get("subtype") != "success" or message.get("is_error"):
@@ -269,4 +326,8 @@ class ClaudeChat(Conversation):
             else:
                 if not self.parts and isinstance(message.get("result"), str):
                     self.parts[0] = message["result"]
-                self._finish("done")
+                if self.steers:
+                    # Too late for that reply. Claude Code starts another one for the added message.
+                    self.progress.emit("thinking")
+                else:
+                    self._finish("done")

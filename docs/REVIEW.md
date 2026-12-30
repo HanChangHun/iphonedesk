@@ -38,6 +38,14 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Go to the Home Screen on the iPhone while reviewing text. Request another entry and let the countdown expire. | Both prompts close without typing. The chat explains why the task stopped. |
 | Click **Allow typing in this chat** in the typing prompt and ask for more text. Repeat in a new chat. | The same chat types without asking again but still asks before Return. The new chat asks before typing. |
 | Choose **Allow full access** and ask for two lines in an empty note. | You confirm access only the first time. Typing, Return and taps go through without a prompt. |
+| In both Codex and Claude Code, start a task that takes several steps. Correct it partway with **Send now**, then send a follow-up with `Ctrl + Enter`. | The correction changes the current task. The follow-up starts when that task ends. |
+| Have the AI look at an iPhone screen and tell you one thing on it. During the next task, change the model and Effort, then ask about something else on that screen without looking again. | The current task ends normally. The next one uses the new settings and answers without another look. |
+| In a chat with messages, switch to the other AI and click **Continue**. Repeat with **New chat**. | After **Continue**, the same chat stays open and the new AI knows the earlier replies. iPhone access follows the choice saved for the new AI. A new chat has none of the earlier content. |
+| Start a new chat with a long first message and a task that needs several looks and taps. | The line below the last message shows states such as **Thinking…** and **Tapping…** with the elapsed time, then disappears when the task ends. The chat gets a short name. |
+| Start a task and fold the chat. Wait for it to end and open the chat. Then start a task that types text with **Allow screen and control** and fold the chat again. | The task continues while folded and a notice appears when it ends. In the second task, the chat opens again with the approval prompt. |
+| Open **⋯ → Settings → AI**. Sign out of one CLI and click **Check again**. | The account, plan and default model match what each CLI shows. The signed-out one tells you how to sign in. |
+| Send two messages and stop the task before the AI reads them. | Both return to the message box, and the AI does nothing more. |
+| Choose **Allow reading and writing** for a test folder and ask for a new note about what's on the iPhone screen. Switch to **Allow reading only** and ask for a change. | The first request creates the note and shows a saved message. After the switch, the AI can read the note but not change it. |
 
 ## Connection and controls
 
@@ -57,12 +65,14 @@ If you use both USB and Wi-Fi, check each one.
 | Press `Ctrl + ↑` and pick an app, then click the bell twice. | The app opens. Notification Center opens and closes, and the next click works. |
 | Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |
 | Click the keyboard button in the bottom bar, write something and press `Esc`. | Nothing reaches the iPhone. |
-| Turn on **⋯ → Settings → Input → Auto-copy from iPhone** and copy text on the phone. Minimize the window, copy something else and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
+| Turn on **⋯ → Settings → Input → Auto-copy from iPhone** and copy text on the phone. Close the window with **×**, copy something else, then open it again and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
 | With auto-copy on, turn the iPhone display off while sharing, then wake and unlock it and copy new text. | Auto-copy is still on and the new text reaches the PC. |
 | With auto-copy on, leave Input settings open. Give AI chat screen-only access, allow control, then return to screen only. Copy different text at each step. | The setting shows **paused** only during control. Only the first and third copies reach the PC. |
 | Copy a word on the PC and paste it with `Ctrl + V`. | It goes in once. |
 | Scroll the city list and stop. Resize the window and look again. | Note any blur, ghosting, stutter or misplaced clicks. |
-| Minimize the window or close it with **×**, then open it again. | Sharing and tool access end and the device picker appears. Nothing reconnects by itself. |
+| Start recording and an AI task, and minimize the window for a minute. Open it, then lock Windows. | Sharing, recording and the AI task continue while minimized, and the picture moves again at once. Locking Windows ends sharing. |
+| Detach the AI chat and minimize only the main window. Ask the AI in the chat to control the iPhone, then open the main window again. | The chat stays on the screen and control continues. If something needs approval, the main window opens again. |
+| Close the window with **×**, then open it again from the system tray. | Sharing and tool access end and the device picker appears. Nothing reconnects by itself. |
 | Run the app again while it's in the tray, then choose **⋯ → Quit**. | The existing window opens. Quitting finishes saving files, then removes the tray icon. |
 | Choose **⋯ → Stop sharing**, then click **Check sharing** for the same iPhone. | There are no active sessions. |
 
@@ -107,7 +117,7 @@ Follow the [local command guide](COMMANDS.md) for these.
 | On the same iOS version, authenticate with Face ID inside an app while sharing over USB and then Wi-Fi. Try a banking app sign-in and password autofill. | Sharing doesn't pause and **Camera or mic in use** doesn't appear. You can keep controlling the iPhone right after authenticating, without reconnecting. |
 | Press `Ctrl + Shift + C` twice, then open and close the camera on the iPhone. | **Screen sharing paused** appears and the second press doesn't reconnect. It changes to **Camera or mic in use** while the camera is open, and sharing returns by itself after you close it. |
 | Press `Ctrl + Shift + C` and record in Voice Memos. Finish recording and click **Reconnect**. | The recording works. Nothing reconnects until you click **Reconnect**, which uses the same connection. |
-| During **Camera or mic in use** and again during **Screen sharing paused**, minimize the window and restore it. Repeat by locking Windows. Then open and close the camera on the iPhone. | **Screen sharing paused** appears and nothing reconnects by itself. **Choose iPhone** returns to the device list. |
+| During **Camera or mic in use** and again during **Screen sharing paused**, close the window with **×** and open it again. Repeat by locking Windows. Then open and close the camera on the iPhone. | **Screen sharing paused** appears and nothing reconnects by itself. **Choose iPhone** returns to the device list. |
 | Make a test call with someone who has agreed to it. | Note what you see during the call and how long sharing takes to return afterward. |
 
 ## If something goes wrong

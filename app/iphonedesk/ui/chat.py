@@ -1,15 +1,20 @@
 """A detachable conversation beside the mirrored iPhone."""
 
+import os
 import sqlite3
 import time
+from dataclasses import dataclass
+from datetime import datetime
 from functools import wraps
 from math import ceil
+from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QContextMenuEvent, QGuiApplication, QKeySequence, QTextCursor
+from PySide6.QtCore import QEvent, QLocale, QPointF, QSettings, QSize, QStandardPaths, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QContextMenuEvent, QGuiApplication, QKeySequence, QPainter, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -31,6 +36,8 @@ from iphonedesk.chat_history import History
 from iphonedesk.chat_options import PROVIDERS, Options
 from iphonedesk.claude import ClaudeChat
 from iphonedesk.commands.chat import LEVELS
+from iphonedesk.commands.files import Folder, Refused
+from iphonedesk.ui import taskbar
 from iphonedesk.ui.chat_memory import MemoryDialog
 from iphonedesk.ui.chat_review import InputReview
 from iphonedesk.ui.chat_settings import ChatSettings, Dropdown
@@ -39,13 +46,23 @@ from iphonedesk.ui.widgets import DeskDialog, button, row
 
 WIDTH = 364
 MIN_DOCK_WIDTH = 254
-PHONE_ACTIVITY = {
+MAX_WAITING = 10
+ACTIVITY = {
+    "starting": "AI 연결 중…",
+    "thinking": "생각 중…",
+    "writing": "답변 작성 중…",
+    "review": "입력 확인을 기다리는 중…",
     "iphone_status": "iPhone 연결 확인 중…",
     "iphone_screen": "화면 확인 중…",
     "iphone_tap": "화면 탭 중…",
     "iphone_swipe": "화면 쓸기 중…",
     "iphone_type": "텍스트 입력 중…",
     "iphone_button": "버튼 입력 중…",
+    "pc_list": "PC 폴더 확인 중…",
+    "pc_search": "PC 폴더 검색 중…",
+    "pc_read": "PC 파일 읽는 중…",
+    "pc_write": "PC 파일 저장 중…",
+    "pc_edit": "PC 파일 저장 중…",
 }
 STATUS = {
     "paused": "작업을 일시 정지했습니다.",
@@ -74,6 +91,10 @@ ACCESS = {
     "full": "전체 허용",
 }
 REVIEWS = {"control": "입력 전 확인", "full": "묻지 않음"}
+FILE_LEVELS = ("read", "write")
+FILE_ACCESS = {"off": "PC 폴더 접근 꺼짐", "read": "읽기만 허용", "write": "읽기와 쓰기 허용"}
+RUNNING = {"steer": "바로 끼어들기", "queue": "대기열에 넣기"}
+RUNNING_HINTS = {"steer": "하던 작업에 반영", "queue": "작업이 끝나면 전송"}
 
 STYLE = """
 QWidget#chat {background:#17141f;border-left:1px solid #393045;}
@@ -86,6 +107,10 @@ QPushButton#option:disabled, QPushButton#fast:disabled {color:#a397b5;}
 QLabel#chatHero {font-size:19px;font-weight:650;color:#faf6ff;}
 QLabel#chatNote {font-size:12px;color:#b5abc9;}
 QLabel#chatStatus {font-size:12px;color:#d5b8ff;}
+QLabel#activity {font-size:13px;color:#d5b8ff;}
+QLabel#messageTime {font-size:11px;color:#94899f;}
+QPushButton#copyMessage {border-radius:7px;}
+QPushButton#copyMessage:hover {background:#392a51;}
 QWidget#chatBox {background:#282234;border:1px solid #554669;border-radius:15px;}
 QPlainTextEdit {font:14px 'Segoe UI','Malgun Gothic';color:#faf7ff;
     background:transparent;selection-background-color:#764bb7;border:0;padding:0;}
@@ -94,6 +119,9 @@ QPushButton#suggestion {background:#231e2f;color:#e6dcf9;border:1px solid #3e335
 QPushButton#suggestion:hover, QPushButton#access:hover {background:#392a51;border-color:#8865bd;}
 QPushButton#access {color:#d9c9ed;text-align:left;padding:0 22px 0 8px;background:#352d44;border-radius:9px;}
 QPushButton#access[granted="true"] {color:#ecdbff;background:#533883;}
+QPushButton#folder {border-radius:9px;}
+QPushButton#folder[granted="true"] {background:#533883;}
+QWidget#waiting {background:#352d44;border-radius:8px;}
 QPushButton#send {background:#8142dd;border-radius:12px;}
 QPushButton#send:hover {background:#965af2;}
 QPushButton#send:disabled {background:#4a405b;}
@@ -114,6 +142,11 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
 """
 
 
+def auto_title(text):
+    """Name a chat after its first message until the AI suggests something better."""
+    return " ".join(text.split())[:52].strip()
+
+
 def stored(fn):
     @wraps(fn)
     def guarded(self, *args, **kwargs):
@@ -127,8 +160,17 @@ def stored(fn):
     return guarded
 
 
+@dataclass(eq=False)
+class Waiting:
+    """A message the AI hasn't read. It joins the conversation only when the AI does."""
+
+    text: str
+    steer: bool = False
+    ident: str = ""  # Set once the provider has it. It can't be taken back after that.
+
+
 class Composer(QPlainTextEdit):
-    submitted = Signal()
+    submitted = Signal(bool)
 
     def keyPressEvent(self, event):
         if (
@@ -137,7 +179,7 @@ class Composer(QPlainTextEdit):
         ):
             if not event.isAutoRepeat():
                 QGuiApplication.inputMethod().commit()
-                self.submitted.emit()
+                self.submitted.emit(bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier))
             event.accept()
         else:
             super().keyPressEvent(event)
@@ -170,6 +212,7 @@ class Bubble(QTextEdit):
         return QSize(self.maximumWidth(), self.height())
 
     def display(self, text):
+        self.source = text
         selection = self.textCursor()
         anchor, position = selection.anchor(), selection.position()
         fm = self.fontMetrics()
@@ -200,10 +243,209 @@ class Bubble(QTextEdit):
         if self.textCursor().hasSelection():
             menu.addAction(self.panel.ui("선택한 내용 복사"), self.copy_selection)
         menu.addAction(
-            self.panel.ui("메시지 전체 복사"), lambda: QGuiApplication.clipboard().setText(self.toPlainText())
+            self.panel.ui("메시지 전체 복사"), lambda: QGuiApplication.clipboard().setText(self.source)
         )
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(event.globalPos())
+
+
+class MessageFooter(QWidget):
+    """Copy a whole message in one click and see when it was sent. Hidden until the message is complete."""
+
+    def __init__(self, panel, bubble):
+        super().__init__()
+        self.panel, self.bubble = panel, bubble
+        self.when = 0
+        self.copy = button("copy", "메시지 복사", self._copy)
+        self.copy.setObjectName("copyMessage")
+        self.copy.setFixedSize(26, 22)
+        self.copy.setIconSize(QSize(15, 15))
+        self.time = label("messageTime")
+        self.reset = QTimer(self)
+        self.reset.setSingleShot(True)
+        self.reset.setInterval(1500)
+        self.reset.timeout.connect(self.refresh)
+        layout = row(self, (4, 0, 4, 7), 4)
+        mine = bubble.objectName() == "user"
+        for widget in (self.time, self.copy) if mine else (self.copy, self.time):
+            layout.addWidget(widget)
+        self.hide()
+
+    def finish(self, when):
+        self.when = when
+        self.refresh()
+        self.show()
+
+    def refresh(self):
+        ui = self.panel.ui
+        self.copy.setIcon(icon("copy", "#94899f"))
+        self.copy.setToolTip(ui("메시지 복사"))
+        self.copy.setAccessibleName(ui("메시지 복사"))
+        self.time.setVisible(bool(self.when))
+        self.date()
+
+    def date(self):
+        ui = self.panel.ui
+        if self.when:
+            sent, korean = datetime.fromtimestamp(self.when), ui.code == "ko"
+            style = "ap h:mm" if korean else "h:mm AP"
+            if sent.date() != datetime.now().date():
+                style = ui("M월 d일 ap h:mm")
+            locale = QLocale(QLocale.Language.Korean if korean else QLocale.Language.English)
+            self.time.setText(locale.toString(sent, style))
+            self.time.setToolTip(f"{sent:%Y-%m-%d %H:%M}")
+
+    def _copy(self):
+        QGuiApplication.clipboard().setText(self.bubble.source)
+        self.copy.setIcon(icon("check", ACCENT))
+        self.copy.setToolTip(self.panel.ui("복사했습니다."))
+        self.copy.setAccessibleName(self.copy.toolTip())
+        self.reset.start()
+
+
+class OneLine(QLabel):
+    """Shorten to the available width. The full text never widens the window."""
+
+    def __init__(self, text):
+        super().__init__()
+        self.source = " ".join(text.split())
+        self.setObjectName("chatNote")
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setAccessibleName(self.source)
+        self.setToolTip(self.source[:400].replace("<", "‹"))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self.source, Qt.TextElideMode.ElideRight, self.width()))
+
+
+class Activity(QWidget):
+    """What the AI is doing now, right below the last message."""
+
+    HOLD = 0.8  # Many actions take a few milliseconds. Keep each one readable.
+    WRITING = 1.5
+
+    def __init__(self, panel):
+        super().__init__()
+        self.panel = panel
+        self.code = self.shown = ""
+        self.began = self.changed = 0.0
+        layout = row(self, (12, 6, 8, 3), 8)
+        layout.addSpacing(31)  # The dots are painted here.
+        self.text, self.time = label("activity"), label("chatNote")
+        self.text.setMinimumWidth(1)  # Never wider than a narrow chat.
+        layout.addWidget(self.text)
+        layout.addWidget(self.time)
+        layout.addStretch()
+        self.timer = QTimer(self)
+        self.timer.setInterval(120)
+        self.timer.timeout.connect(self.refresh)
+        self.hide()
+
+    def start(self):
+        self.began = time.monotonic()
+        self.shown = ""
+
+    def display(self, code):
+        """Follow the task. Anything but a known activity means that it ended."""
+        self.code = code if code in ACTIVITY else ""
+        if not self.code:
+            self.timer.stop()
+            self.shown = ""
+            self.hide()
+            return
+        self.show()
+        self.timer.start()
+        self.refresh()
+
+    def refresh(self):
+        now = time.monotonic()
+        if self.code != self.shown:
+            # Thinking follows every action at once, so let the action stay for a moment.
+            held = self.shown not in ("", "starting", "thinking") and now - self.changed < self.HOLD
+            if self.code != "thinking" or not held:
+                self.shown, self.changed = self.code, now
+                self.text.setText(self.panel.ui(ACTIVITY[self.shown]))
+        elif self.shown == "writing" and now - self.changed > self.WRITING:
+            self.code = "thinking"
+        seconds = int(now - self.began)
+        self.time.setText(f"{seconds // 60}:{seconds % 60:02}" if seconds >= 3 else "")
+        self.update()
+
+    def wrote(self):
+        self.display("writing")
+        self.changed = time.monotonic()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        step = time.monotonic() * 2.5
+        for index in range(3):
+            color = QColor(ACCENT)
+            color.setAlphaF(0.3 + 0.7 * max(0.0, 1 - abs((step - index * 0.45) % 3 - 1)))
+            painter.setBrush(color)
+            painter.drawEllipse(QPointF(17 + index * 8, self.text.geometry().center().y() + 1), 2.6, 2.6)
+
+
+class WaitingList(QScrollArea):
+    """Messages sent during a task. A few rows at most, so the conversation stays visible."""
+
+    ROW = 28
+
+    def __init__(self, panel):
+        super().__init__()
+        self.panel = panel
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.hide()
+
+    def display(self, items):
+        if old := self.takeWidget():
+            old.hide()
+            old.deleteLater()  # A click on one of its buttons may have brought us here.
+        self.setVisible(bool(items))
+        if not items:
+            return
+        rows = QWidget()
+        rows.setObjectName("transcript")
+        layout = column(rows, 0, 2)
+        for item in items:
+            layout.addWidget(self._row(item))
+        self.setWidget(rows)
+        self.fit()
+
+    def fit(self):
+        rows = self.widget().layout().count() if self.widget() else 0
+        self.setFixedHeight(min(rows, 3 if self.panel.height() >= 520 else 1) * (self.ROW + 2))
+
+    def _row(self, item):
+        panel = self.panel
+        line = QWidget()
+        line.setObjectName("waiting")
+        line.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        line.setFixedHeight(self.ROW)
+        layout = row(line, (8, 0, 3, 0), 4)
+        mark = QLabel()
+        mark.setPixmap(icon("steer" if item.steer else "queue", SUBTLE).pixmap(14, 14))
+        layout.addWidget(mark)
+        layout.addWidget(OneLine(item.text), 1)
+        if item.ident:
+            state = label("chatNote")
+            state.setText(panel.ui("전달 중"))
+            layout.addWidget(state)
+            return line
+        buttons = [button("edit", "입력란으로 되돌리기", lambda: panel.take_back(item), color=SUBTLE)]
+        if panel.client.can_steer and not item.steer:
+            buttons.insert(0, button("steer", "바로 끼어들기", lambda: panel.steer_now(item), color=SUBTLE))
+        for b in buttons:
+            b.setFixedSize(26, 24)
+            b.setIconSize(QSize(15, 15))
+            b.setToolTip(panel.ui(b.property("sourceTip")))
+            b.setAccessibleName(b.toolTip())
+            layout.addWidget(b)
+        return line
 
 
 def label(name, *, wrap=False):
@@ -418,12 +660,16 @@ class ChatPanel(QWidget):
         self.db = None
         self.key = None
         self.title = ""
+        self.named = False
+        self.planned = None  # Options chosen during a task, for the next one.
         self.drafts = {}
         self.follow = True
         self.records = []
+        self.times = []
         self.status = ""
         self.reply = None
         self.pending = ""
+        self.waiting = []
         self.granted = False
         self.phone_minimum = win.minimumWidth()
         self.compact = False
@@ -444,7 +690,12 @@ class ChatPanel(QWidget):
         cls = {"codex": Chat, "claude": ClaudeChat}[options.provider]
         client = cls(self.win.engine, self, options=options)
         client.access.review = self._review_input
+        client.folder = self._open_folder(client)
         client.progress.connect(self.set_status)
+        client.delivered.connect(self.delivered)
+        client.declined.connect(self.declined)
+        client.saved.connect(self._file_saved)
+        client.titled.connect(self.titled)
         client.accepted.connect(self.accepted)
         client.answer.connect(self.stream)
         client.finished.connect(self.complete)
@@ -531,6 +782,8 @@ class ChatPanel(QWidget):
         self.box = QWidget()
         self.box.setObjectName("chatBox")
         box = column(self.box, 9, 4)
+        self.waiting_list = WaitingList(self)
+        box.addWidget(self.waiting_list)
         self.editor = Composer()
         self.editor.setFixedHeight(48)
         self.editor.setTabChangesFocus(True)
@@ -541,9 +794,14 @@ class ChatPanel(QWidget):
         self.access_btn = action(self.access_menu, "access")
         self.access_btn.setIcon(icon("phone", ACCENT))
         controls.addWidget(self.access_btn)
+        self.folder_btn = button("folder", "PC 폴더 접근", self.folder_menu, color=SUBTLE)
+        self.folder_btn.setObjectName("folder")
+        controls.addWidget(self.folder_btn)
         controls.addStretch()
         self.resume_btn = action(self.resume)
         controls.addWidget(self.resume_btn)
+        self.running_btn = button("steer", "작업 중 보내는 방식", self.running_menu, color=SUBTLE)
+        controls.addWidget(self.running_btn)
         self.pause_btn = button("pause", "작업 일시 정지", self.pause, color=SUBTLE)
         self.stop_btn = button("stop", "작업 중단", self.stop, color="#ffb0bc")
         self.stop_btn.setObjectName("stop")
@@ -551,10 +809,13 @@ class ChatPanel(QWidget):
         self.send_btn.setObjectName("send")
         for b in (self.pause_btn, self.stop_btn, self.send_btn):
             controls.addWidget(b)
+        for b in (self.folder_btn, self.running_btn, self.pause_btn, self.stop_btn, self.send_btn):
+            b.setFixedWidth(30)
         box.addLayout(controls)
         body.addWidget(self.box)
         self.disclosure = label("chatNote", wrap=True)
         body.addWidget(self.disclosure)
+        self._reset_feed()
 
     def _build_library(self):
         layout = column(self.library, 14, 8)
@@ -614,7 +875,13 @@ class ChatPanel(QWidget):
         self.resume_btn.setText(ui("이어 하기"))
         self.update_actions()
         self._caption()
+        self._sync_folder()
+        self.sync_running()
+        self.waiting_list.display(self.waiting)
         self.sync_access()
+        self.activity.shown = ""
+        for footer in self.scroll.findChildren(MessageFooter):
+            footer.refresh()
         self.set_status(self.status)
         tip = ui("창에 붙이기" if self.isWindow() else "새 창으로 분리")
         self.float_btn.setIcon(icon("showSidebar" if self.isWindow() else "detach", SUBTLE))
@@ -622,12 +889,10 @@ class ChatPanel(QWidget):
         self.float_btn.setAccessibleName(tip)
 
     def _caption(self):
-        # Use the title's existing line for phone activity. Never move the composer to show progress.
-        text = self.ui(PHONE_ACTIVITY[self.status]) if self.status in PHONE_ACTIVITY else self.title
         self.caption.setVisible(bool(self.title))
         self.caption.setText(
             self.caption.fontMetrics().elidedText(
-                text, Qt.TextElideMode.ElideRight, max(200, self.width() - 38)
+                self.title, Qt.TextElideMode.ElideRight, max(200, self.width() - 38)
             )
         )
         self.caption.setToolTip(self.title.replace("<", "‹"))
@@ -649,6 +914,8 @@ class ChatPanel(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._caption()
+        self._fit_access()
+        self.waiting_list.fit()
         self.logo.setVisible(self.width() >= 336)
         compact = self.width() < 300
         if compact == self.compact:
@@ -661,6 +928,7 @@ class ChatPanel(QWidget):
             side = narrow if compact else normal
             widget.layout().setContentsMargins(side, normal, side, normal)
         self.controls.setSpacing(2 if compact else 5)
+        self._fit_access()
 
     def sizeHint(self):
         return QSize(WIDTH, super().sizeHint().height())
@@ -686,7 +954,7 @@ class ChatPanel(QWidget):
             self.db = History(self.directory)
             self.pages.setEnabled(True)
             self.select(self.db.last(), restoring=True)
-        else:
+        elif not self.client.busy:
             self.settings.scan(choose=True)
         self.poll.start()
 
@@ -762,20 +1030,68 @@ class ChatPanel(QWidget):
             self.docked = False
             self.fit_window()
 
+    @property
+    def on_screen(self):
+        """Whether the user can see this chat. A detached one stays when the main window is minimized."""
+        win = self.win
+        return (
+            self.isVisible()
+            and not self.isMinimized()
+            and win.isVisible()
+            and (self.isWindow() or not win.isMinimized())
+        )
+
+    def follow_window(self):
+        """Keep a detached chat open while the main window is minimized, so the user can go on giving tasks."""
+        if (
+            self.isWindow()
+            and self.isVisible()
+            and not self.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        ):
+            taskbar.set_owner(int(self.winId()), None if self.win.isMinimized() else int(self.win.winId()))
+
     def toggle_float(self):
         self.floating = not self.isWindow()
+        if not self.floating and self.win.isMinimized():
+            self.win.restore_window()
         self._remove()
         self.place(self.floating)
 
-    def dismiss(self):
-        self.suspend()
-        self.settings.installed = None
-        self.settings.catalogs.clear()
-        self.poll.stop()
+    def dismiss(self, *, stop=False):
+        """Fold the chat. A running task goes on, unless the window itself is going away."""
+        if self.memory_dialog:
+            self.memory_dialog.reject()
+        if stop or self.input_review or not self.client.busy:
+            self._rest()  # Closing the chat instead of confirming an action declines it.
         self._remove()
         self.win.ai_btn.setChecked(False)
         if self.win.state == "live":
             self._focus(self.win.view)
+
+    def _rest(self):
+        """End the provider session and phone access. Nothing runs behind a folded chat after this."""
+        self.suspend()
+        self.settings.installed = None
+        self.settings.catalogs.clear()
+        self.poll.stop()
+
+    def _surface(self):
+        """Only the user can confirm an action, so bring back a folded chat or minimized window."""
+        win = self.win
+        if win.closing or win.engine.minimized:
+            return
+        if win.isMinimized():
+            win.setWindowState(win.windowState() & ~Qt.WindowState.WindowMinimized)
+        if self.isHidden():
+            self.place(self.floating)
+        elif self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self._flash()
+
+    def _flash(self):
+        """Blink the taskbar button. Windows ignores this while the app is in front."""
+        if not self.win.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen):
+            QApplication.alert(self.win)
 
     def closeEvent(self, event):
         self.dismiss()
@@ -793,7 +1109,7 @@ class ChatPanel(QWidget):
             self.suspend()
 
     def shutdown(self):
-        self.dismiss()
+        self.dismiss(stop=True)
         if self.db:
             self.db.close()
             self.db = None
@@ -801,6 +1117,8 @@ class ChatPanel(QWidget):
     def set_status(self, code):
         self.status = code
         self._caption()
+        if not self.client.busy or code in ACTIVITY:
+            self.activity.display(code if self.client.busy else "")
         provider = self.client.provider
         self.notice.setText(
             self.ui(STATUS.get(code, "")).format(
@@ -812,35 +1130,55 @@ class ChatPanel(QWidget):
         self.notice.setVisible(bool(self.notice.text()))
         self.sync_send()
 
+    def _tell(self, text):
+        """Say it in the chat when the main window, which shows short notices, is minimized."""
+        if self.isWindow() and self.win.isMinimized():
+            self.notice.setText(self.ui(text))
+            self.notice.show()
+        else:
+            self.win.toast(text)
+
     def sync_send(self):
         busy = self.client.busy
-        available = not self.settings.problem
+        available = busy or not self.settings.problem  # A running task takes messages either way.
         self.memory_btn.setVisible(self.client.provider in ("codex", "claude"))
         self.memory_btn.setEnabled(not busy and self.pages.isEnabled())
         self.history_btn.setEnabled(not busy)
         self.provider_btn.setEnabled(not busy and self.pages.isEnabled())
-        self.settings.setEnabled(not busy)
+        self.settings.setEnabled(not busy or self.settings.ready)
         self.new_btn.setEnabled(not busy)
         self.send_btn.setEnabled(available and bool(self.editor.toPlainText().strip()))
-        self.send_btn.setVisible(not busy)
+        self.send_btn.setVisible(not busy or bool(self.editor.toPlainText().strip()))
+        self.running_btn.setVisible(busy and self.client.can_steer)
         self.pause_btn.setVisible(busy)
         self.stop_btn.setVisible(busy)
         self.resume_btn.setVisible(self.status == "paused" and not busy)
+        self.folder_btn.setVisible(self.client.can_use_files)
+        self.folder_btn.setEnabled(self.pages.isEnabled())
+        self._fit_access()
 
     def _update_disclosure(self):
-        message = "대화와 허용한 화면은 AI 모델에 전송됩니다."
+        files = self.client.folder is not None
+        message = (
+            "대화와 허용한 화면, PC 폴더의 파일을 AI에 보냅니다."
+            if files
+            else "대화와 허용한 화면은 AI 모델에 전송됩니다."
+        )
+        saving = ""
         if self.db and self.client.provider in ("codex", "claude"):
             try:
                 profile = self.db.memory.profile()
             except sqlite3.Error:
                 profile = None
             if profile and profile.enabled:
-                message = "대화와 허용한 화면, 관련 메모리를 AI에 보냅니다."
+                message = (
+                    "대화와 허용한 화면, 메모리, PC 폴더의 파일을 AI에 보냅니다."
+                    if files
+                    else "대화와 허용한 화면, 관련 메모리를 AI에 보냅니다."
+                )
                 if profile.auto:
-                    message = (
-                        "이 PC에 메모리를 자동 저장합니다.\n대화와 허용한 화면, 관련 메모리를 AI에 보냅니다."
-                    )
-        self.disclosure.setText(self.ui(message))
+                    saving = self.ui("이 PC에 메모리를 자동 저장합니다.") + "\n"
+        self.disclosure.setText(saving + self.ui(message))
 
     def open_memory(self):
         client = self.client
@@ -883,6 +1221,10 @@ class ChatPanel(QWidget):
         settings.setValue(key + "/mode", mode)
         if mode != "off" and not self._agreed(key, mode):
             settings.setValue(key + "/notice", mode)
+        self._sync_settings()
+
+    def _sync_settings(self):
+        settings = self.win.settings
         settings.sync()
         if settings.status() in (QSettings.Status.AccessError, QSettings.Status.FormatError):
             self.win.toast("설정을 저장할 수 없습니다. 폴더 쓰기 권한을 확인하세요.")
@@ -910,7 +1252,7 @@ class ChatPanel(QWidget):
             self.access_btn.setProperty("granted", granted)
             self.access_btn.style().polish(self.access_btn)
         selected = self._selected_access()
-        self.access_btn.setText(self.ui(ACCESS[selected]))
+        self._fit_access(selected)
         self.access_btn.setToolTip(
             self.ui("다음 메시지를 보내면 저장한 권한을 적용합니다.") if selected != mode else ""
         )
@@ -919,6 +1261,178 @@ class ChatPanel(QWidget):
             if selected == "off"
             else self.ui("iPhone 화면을 보며 도와드릴 수 있어요.")
         )
+
+    def _fit_access(self, selected=None):
+        """Shorten the label while a task adds more buttons to the same row."""
+        text = self.ui(ACCESS[selected or self._selected_access()])
+        spacing = self.controls.spacing()
+        side = 16 if self.compact else 44
+        others = (self.folder_btn, self.running_btn, self.pause_btn, self.stop_btn, self.send_btn)
+        used = sum(b.width() + spacing for b in others if not b.isHidden())
+        if not self.resume_btn.isHidden():
+            used += self.resume_btn.sizeHint().width() + spacing
+        # The icon, chevron and padding take 56 pixels. Allow for the stretch between the buttons too.
+        room = self.width() - side - used - spacing - 56
+        fm = self.access_btn.fontMetrics()
+        self.access_btn.setText(fm.elidedText(text, Qt.TextElideMode.ElideRight, room) if room > 24 else "")
+        self.access_btn.setAccessibleName(text)
+
+    @property
+    def running_mode(self):
+        return "queue" if self.win.settings.value("chatRunning") == "queue" else "steer"
+
+    def sync_running(self):
+        mode = self.running_mode
+        self.running_btn.setIcon(icon(mode, SUBTLE))
+        tip = self.ui("작업 중 보내는 방식") + " · " + self.ui(RUNNING[mode])
+        self.running_btn.setToolTip(tip)
+        self.running_btn.setAccessibleName(tip)
+
+    def running_menu(self):
+        menu = QMenu(self)
+
+        def choose(mode):
+            self.win.settings.setValue("chatRunning", mode)
+            self._sync_settings()
+            self.sync_running()
+
+        for mode, source in RUNNING.items():
+            item = menu.addAction(self.ui(source) + " · " + self.ui(RUNNING_HINTS[mode]))
+            item.setCheckable(True)
+            item.setChecked(mode == self.running_mode)
+            item.triggered.connect(lambda checked, m=mode: choose(m))
+        menu.addSeparator()
+        menu.addAction(self.ui("Ctrl + Enter: 이번만 다른 방식으로 보내기")).setEnabled(False)
+        self._popup_above(menu, self.running_btn)
+
+    @staticmethod
+    def _popup_above(menu, anchor):
+        menu.aboutToHide.connect(menu.deleteLater)
+        point = anchor.mapToGlobal(anchor.rect().topLeft())
+        point.setY(point.y() - menu.sizeHint().height() - 4)
+        menu.popup(point)
+
+    def _saved_folder(self, provider):
+        """The folder kept for this provider, and what the user confirmed for that exact folder."""
+        settings, key = self.win.settings, f"chatFolder/{provider}"
+        path, mode = settings.value(key + "/path"), settings.value(key + "/mode")
+        if not isinstance(path, str) or not path:
+            return "", "off"
+        return path, mode if mode in FILE_LEVELS and self._folder_agreed(provider, path, mode) else "off"
+
+    def _folder_agreed(self, provider, path, mode):
+        """Writing covers reading. Another folder or AI always needs its own confirmation."""
+        level, _, agreed = str(self.win.settings.value(f"chatFolder/{provider}/notice") or "").partition("|")
+        return agreed == path and level in FILE_LEVELS and FILE_LEVELS.index(level) >= FILE_LEVELS.index(mode)
+
+    def _open_folder(self, client):
+        path, mode = self._saved_folder(client.provider) if client.can_use_files else ("", "off")
+        return Folder(path, write=mode == "write") if mode != "off" else None
+
+    def _sync_folder(self):
+        folder = self.client.folder
+        self.folder_btn.setIcon(icon("folder", ACCENT if folder else SUBTLE))
+        self.folder_btn.setProperty("granted", folder is not None)
+        self.folder_btn.style().polish(self.folder_btn)
+        tip = self.ui("PC 폴더 접근 꺼짐")
+        if folder:
+            tip = self.ui(FILE_ACCESS["write" if folder.write else "read"]) + " · " + folder.path
+        self.folder_btn.setToolTip(tip)
+        self.folder_btn.setAccessibleName(self.ui("PC 폴더 접근") + " · " + tip)
+
+    def folder_menu(self):
+        menu = QMenu(self)
+        client = self.client
+        path, mode = self._saved_folder(client.provider)
+
+        def choose(mode, *, pick=False):
+            if client is self.client:
+                self.choose_folder(mode, pick=pick)
+
+        for value, source in FILE_ACCESS.items():
+            text = self.ui(source)
+            if value != "off":
+                text += " · " + Folder(path).name if path else "…"
+            item = menu.addAction(text.replace("&", "&&"))
+            item.setCheckable(True)
+            item.setChecked(value == mode)
+            item.triggered.connect(lambda checked, v=value: choose(v))
+        if path:
+            menu.addSeparator()
+            menu.addAction(
+                self.ui("다른 폴더 선택…"), lambda: choose("read" if mode == "off" else mode, pick=True)
+            )
+        self._popup_above(menu, self.folder_btn)
+
+    def choose_folder(self, mode, *, pick=False):
+        client, settings = self.client, self.win.settings
+        key = f"chatFolder/{client.provider}"
+        if mode != "off":
+            path = self._saved_folder(client.provider)[0]
+            if pick or not path:
+                start = path or QStandardPaths.writableLocation(
+                    QStandardPaths.StandardLocation.DocumentsLocation
+                )
+                path = QFileDialog.getExistingDirectory(self, self.ui("AI가 사용할 폴더 선택"), start)
+                # The dialogs can outlast this chat.
+                if not path or client is not self.client or not self.isVisible() or self.win.closing:
+                    return
+                path = os.path.normpath(path)
+            try:
+                Folder(path).root()
+            except (OSError, Refused):
+                self._tell(
+                    "Windows와 앱 설정 폴더는 선택할 수 없습니다."
+                    if os.path.isdir(path)
+                    else "폴더를 찾을 수 없습니다. 다른 폴더를 선택해 주세요."
+                )
+                return
+            if not self._folder_agreed(client.provider, path, mode):
+                if not self._confirm_folder(path, mode):
+                    return
+                settings.setValue(key + "/notice", f"{mode}|{path}")
+            if client is not self.client or not self.isVisible() or self.win.closing:
+                return
+            settings.setValue(key + "/path", path)
+        settings.setValue(key + "/mode", mode)
+        self._sync_settings()
+        if client.folder:
+            client.folder.close()
+        client.folder = self._open_folder(client)
+        self._sync_folder()
+        self._update_disclosure()
+
+    def _confirm_folder(self, path, mode):
+        provider = PROVIDERS[self.client.provider]
+        return DeskDialog(
+            self,
+            "AI가 이 PC 폴더를 사용하도록 허용할까요?",
+            [
+                {
+                    "read": "AI가 이 폴더와 하위 폴더에서 텍스트 파일(.md, .txt 등)을 찾아 읽을 수 있습니다.",
+                    "write": (
+                        "AI가 이 폴더와 하위 폴더의 텍스트 파일(.md, .txt 등)을 읽고, 만들고, 고칠 수 있습니다. "
+                        "저장할 때마다 묻지 않고 되돌리기도 없으니, 중요한 노트는 먼저 백업하세요."
+                    ),
+                }[mode],
+                self.ui(
+                    "읽은 내용은 {provider} 모델에 전송됩니다. 비밀번호나 개인 정보가 든 폴더는 고르지 마세요."
+                ).format(provider=provider),
+                {
+                    "read": "iPhone 조작까지 허용하면 AI가 화면의 글에 속아 파일 내용을 메시지로 보낼 수도 있습니다.",
+                    "write": (
+                        "AI가 iPhone 화면의 글에 속아 노트를 잘못 고치거나, "
+                        "조작까지 허용했다면 파일 내용을 메시지로 보낼 수도 있습니다."
+                    ),
+                }[mode],
+                "새 대화를 열거나 앱을 다시 켜도 유지됩니다. 입력란 아래에서 언제든지 끌 수 있습니다.",
+            ],
+            device=path.replace("\\", "\\\u200b"),  # Let a long path wrap instead of losing its end.
+            accept=FILE_ACCESS[mode],
+        ).ask()
+
+    def _file_saved(self, name):
+        self.win.toast(self.ui("PC에 저장했습니다: {name}").format(name=Path(name).name))
 
     def access_menu(self):
         menu = QMenu(self)
@@ -938,10 +1452,7 @@ class ChatPanel(QWidget):
             item.setCheckable(True)
             item.setChecked(selected == mode)
             item.triggered.connect(lambda checked, m=mode: choose(m))
-        menu.aboutToHide.connect(menu.deleteLater)
-        point = self.access_btn.mapToGlobal(self.access_btn.rect().topLeft())
-        point.setY(point.y() - menu.sizeHint().height() - 4)
-        menu.popup(point)
+        self._popup_above(menu, self.access_btn)
 
     def _screen_notice(self, provider):
         return self.ui(
@@ -977,6 +1488,7 @@ class ChatPanel(QWidget):
 
     def _review_input(self, op, args, view, expires, approve):
         """A decision belongs to just this call, share, provider and visible conversation."""
+        self._surface()
         win, client = self.win, self.client
         session, generation = win.session_change, win.engine.generation
         control, grant = win.engine.control, client.access.active_grant
@@ -1011,6 +1523,7 @@ class ChatPanel(QWidget):
             client.stop("unconfirmed")
             return
         self.input_review = dialog
+        self.activity.display("review")
 
         def finished(result):
             dialog.deleteLater()
@@ -1018,6 +1531,7 @@ class ChatPanel(QWidget):
                 return
             self.input_review = None
             if result == QDialog.DialogCode.Accepted and dialog.approve.isEnabled() and active():
+                self.activity.display(self.status)
                 approve(remember=dialog.remember)
             elif client is self.client and client.busy:
                 if time.monotonic() >= expires:
@@ -1048,7 +1562,7 @@ class ChatPanel(QWidget):
             or not control
             or win.engine.view_only
             or win.engine.paused
-            or win.isMinimized()
+            or win.engine.minimized
             or not win.require_session_monitor()
         ):
             self.set_status("offline")
@@ -1059,13 +1573,11 @@ class ChatPanel(QWidget):
         session, generation, client = win.session_change, win.engine.generation, self.client
         if remember and not self._confirm_access(mode):
             return False
-        if (
-            not self.isVisible()
-            or self.isMinimized()
+        # The dialog can outlast this chat. A queued message can start while the chat is folded.
+        if remember and (
+            not self.on_screen
             or client is not self.client
             or win.closing
-            or not win.isVisible()
-            or win.isMinimized()
             or not win.wts
             or win.state != "live"
             or win.engine.view_only
@@ -1090,7 +1602,7 @@ class ChatPanel(QWidget):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.Type.WindowStateChange and self.isMinimized():
+        if event.type() == QEvent.Type.WindowStateChange and self.isMinimized() and not self.client.busy:
             self.suspend()
 
     def fill_example(self):
@@ -1102,20 +1614,31 @@ class ChatPanel(QWidget):
         self.reply = None
         transcript = QWidget()
         transcript.setObjectName("transcript")
-        self.bubbles = column(transcript, 2, 10)
+        self.bubbles = column(transcript, 2, 4)
+        self.activity = Activity(self)
+        self.bubbles.addWidget(self.activity)
         self.bubbles.addStretch()
         self.scroll.setWidget(transcript)
         self.feed.setCurrentWidget(self.welcome)
-        for role, body in self.records:
-            self.bubble(role, body)
+        for (role, body), when in zip(self.records, self.times, strict=True):
+            self.bubble(role, body).footer.finish(when)
         self.scroll_down()
 
     def bubble(self, role, text):
         self.feed.setCurrentWidget(self.scroll)
         item = Bubble(self.scroll.widget(), role, text, self)
         align = Qt.AlignmentFlag.AlignRight if role == "user" else Qt.AlignmentFlag.AlignLeft
-        self.bubbles.insertWidget(self.bubbles.count() - 1, item, 0, align)
+        item.footer = MessageFooter(self, item)
+        for widget in (item, item.footer):
+            self.bubbles.insertWidget(self.bubbles.count() - 2, widget, 0, align)
         return item
+
+    def _record(self, role, text):
+        self.db.append(self.key, role, text)
+        self.records.append((role, text))
+        self.times.append(time.time())
+        for footer in self.scroll.findChildren(MessageFooter):
+            footer.date()  # After midnight, older messages need their date.
 
     def _scrolled(self, value):
         self.follow = self.scroll.verticalScrollBar().maximum() - value <= 8
@@ -1131,6 +1654,8 @@ class ChatPanel(QWidget):
         bar.setValue(bar.maximum())
 
     def stream(self, text):
+        if self.client.busy:
+            self.activity.wrote()
         if self.reply is None:
             self.reply = self.bubble("assistant", text)
         else:
@@ -1141,25 +1666,120 @@ class ChatPanel(QWidget):
         if self.input_review:
             dialog, self.input_review = self.input_review, None
             dialog.reject()
+        # An added message the AI never read goes before the queue.
+        items, self.waiting = sorted(self.waiting, key=lambda item: not item.steer), []
         if self.pending:
             # Startup failed or was canceled. Never include unsent messages in future context.
-            self.editor.setPlainText(self.pending)
+            items.insert(0, Waiting(self.pending))
             self.editor.setReadOnly(False)
             self.pending = ""
             self._reset_feed()
             if reason == "paused":
                 reason = "stopped"
         self.set_status(reason)
-        if text:
-            self.stream(text)
-            self.records.append(("assistant", text))
-            self.db.append(self.key, "assistant", text)
-        self.reply = None
+        planned, self.planned = self.planned, None
+        try:
+            self._keep_reply(text)
+            if planned:
+                self._apply(planned)
+                if reason == "done" and self.settings.problem:
+                    self.set_status(self.settings.problem)
+        except (OSError, sqlite3.Error):
+            # Never let these run later, in another task or chat.
+            self._return(items)
+            self.waiting_list.display([])
+            raise
         self.sync_access()
-        if reason == "done" and self.client.provider not in self.settings.catalogs:
-            self.settings.activate()
+        if not (reason == "done" and items and self._send_next(items)):
+            self._return(items)
+            if reason == "done" and self.client.provider not in self.settings.catalogs:
+                self.settings.activate()
+            self._finished_away(reason)
+        self.waiting_list.display(self.waiting)
+        self.win.update_brand()
         if self.pages.currentWidget() is self.library:
             self.refresh_list()
+
+    def _keep_reply(self, text):
+        if text:
+            self.stream(text)
+            self._record("assistant", text)
+            self.reply.footer.finish(self.times[-1])
+        self.reply = None
+
+    def _finished_away(self, reason):
+        """Tell the user how a task ended behind a folded chat or minimized window."""
+        folded = self.isHidden()
+        if self.win.closing or self.on_screen:
+            return
+        if folded:
+            self._rest()
+        elif self.isMinimized():
+            self.suspend()
+        text = (
+            "AI 작업이 끝났습니다." if reason == "done" else "AI 작업이 멈췄습니다. 대화창을 확인해 주세요."
+        )
+        # The end of a share also ends the task, then hides any message on the picture.
+        QTimer.singleShot(0, self, lambda: self.win.toast(text))
+        self._flash()
+
+    def _send_next(self, items):
+        """Only a finished task moves on to the next message. A stopped or failed one never does."""
+        self.waiting = items[1:]
+        for item in self.waiting:
+            item.ident = ""
+        if self._send(items[0].text, queued=True):
+            return True
+        self.waiting = []
+        return False
+
+    def _return(self, items):
+        """Give unread messages back for editing, before anything typed since."""
+        if items:
+            draft = self.editor.toPlainText()
+            self.editor.setPlainText("\n\n".join([*(item.text for item in items), *filter(None, [draft])]))
+            self.editor.moveCursor(QTextCursor.MoveOperation.End)
+
+    def take_back(self, item):
+        if item in self.waiting and not item.ident:
+            self.waiting.remove(item)
+            self._return([item])
+            self.waiting_list.display(self.waiting)
+            self._focus(self.editor)
+
+    def steer_now(self, item):
+        if item in self.waiting and not item.ident:
+            item.steer = True
+            self._flush()
+
+    def _flush(self):
+        """Hand over added messages as soon as the running turn can take them."""
+        mode = self._selected_access()
+        joining = self.client.steerable and any(item.steer and not item.ident for item in self.waiting)
+        if joining and mode != "off" and self.client.access.mode == "off":
+            # The iPhone connected during this task. Saved access applies to a message that joins it.
+            self._grant_access(mode, remember=False)
+        for item in list(self.waiting):
+            if item.steer and not item.ident and self.client.steerable:
+                item.ident = self.client.steer(item.text)
+        self.waiting_list.display(self.waiting)
+
+    @stored
+    def delivered(self, ident, text):
+        item = next((item for item in self.waiting if item.ident == ident), None)
+        if item is None:
+            return
+        self._keep_reply(text)
+        self.bubble("user", item.text).footer.finish(time.time())
+        self._keep_request(item.text)
+        self.waiting.remove(item)
+        self.waiting_list.display(self.waiting)
+
+    def declined(self, ident):
+        for item in self.waiting:
+            if item.ident == ident:
+                item.ident, item.steer = "", False
+        self.waiting_list.display(self.waiting)
 
     def stop(self):
         self.client.stop()
@@ -1171,58 +1791,93 @@ class ChatPanel(QWidget):
     def resume(self):
         self._send(self.ui("확인된 부분부터 이어서 진행해 줘. 이미 한 동작은 반복하지 마."))
 
-    def submit(self):
-        self._send(self.editor.toPlainText().strip(), clear=True)
+    def submit(self, other=False):
+        text = self.editor.toPlainText().strip()
+        if not self.client.busy:
+            self._send(text, clear=True)
+        elif self._sendable(text):
+            if len(self.waiting) >= MAX_WAITING:
+                self._tell("대기 중인 메시지는 10개까지 넣을 수 있습니다.")
+                return
+            steer = self.client.can_steer and (self.running_mode == "steer") != other
+            self.editor.clear()
+            self.waiting.append(Waiting(text, steer))
+            self._flush()
 
-    def _send(self, text, *, clear=False):
+    def _sendable(self, text, *, queued=False):
         if (
             not text
             or self.memory_dialog
-            or self.client.busy
-            or not self.isVisible()
-            or self.isMinimized()
+            or not (self.on_screen or queued)
             or self.win.closing
-            or self.win.engine.minimized
-            or not self.win.isVisible()
-            or self.win.isMinimized()
             or not self.pages.isEnabled()
         ):
-            return
+            return False
         if len(text) > 8000 or "\x00" in text:
             self.set_status("long")
-            return
+            return False
+        return True
+
+    def _send(self, text, *, clear=False, queued=False):
+        """Start a turn. Return whether the message was taken, even if the turn then fails."""
+        if self.client.busy or not self._sendable(text, queued=queued):
+            return False
         if problem := self.settings.problem:
             self.set_status(problem)
-            return
+            return False
         # Only sending or resuming a request can reactivate a saved choice.
         # Rotate even a live token so a new turn gets a full deadline and no old view.
         mode = self._selected_access()
         if mode != "off" and not self._grant_access(mode, remember=False):
-            return
+            return False
         self.settings.cancel()
         self.pending = text
         if clear:
             self.editor.clear()
-        self.editor.setReadOnly(True)
-        self.bubble("user", text)
-        self.scroll_down()
+        # The user may be typing when a queued message starts. Never drop those keys.
+        self.editor.setReadOnly(not queued)
+        self.bubble("user", text).footer.finish(time.time())
+        if not queued:  # The user may be reading something further up.
+            self.scroll_down()
+        self.activity.start()
+        self.client.titling = self._untitled()
         if self.client.provider in ("codex", "claude"):
             self.client.memory = self.db.memory
         self.client.ask(text, self.records)
         self.sync_send()
+        self.win.update_brand()
+        return True
 
     @stored
     def accepted(self):
         text = self.pending
         if self.key is None:
-            self.title = " ".join(text.split())[:52]
+            self.title, self.named = auto_title(text), False
             self.key = self.db.create(self.title, self.client.options)
             self.db.select(self.key)
             self._caption()
-        self.db.append(self.key, "user", text)
-        self.records.append(("user", text))
+        self._keep_request(text)
         self.pending = ""
         self.editor.setReadOnly(False)
+        self._flush()
+
+    def _untitled(self):
+        """Whether the chat still has its automatic name. Never replace one the user typed."""
+        if self.named:
+            return False
+        # An older version didn't mark the names that the user typed.
+        first = next((body for role, body in self.records if role == "user"), None)
+        return first is None or self.title == auto_title(first)
+
+    @stored
+    def titled(self, title):
+        if self.key and self._untitled():
+            self.db.rename(self.key, title)
+            self.title, self.named = title, True
+            self._caption()
+
+    def _keep_request(self, text):
+        self._record("user", text)
         # Learn only from accepted user text, never from drafts, screens or model replies.
         if self.client.provider in ("codex", "claude"):
             try:
@@ -1238,21 +1893,59 @@ class ChatPanel(QWidget):
             self.select(None, keep_access=True)
 
     def choose_provider(self, provider):
-        if provider != self.client.provider and not self.client.busy and self.pages.isEnabled():
+        client = self.client
+        if provider == client.provider or client.busy or not self.pages.isEnabled():
+            return
+        choice = self._ask_provider(provider) if self.records else DeskDialog.OTHER
+        if choice == QDialog.DialogCode.Rejected or client is not self.client or client.busy:
+            return
+        if choice == DeskDialog.OTHER:
             self.select(None, provider=provider)
+        else:
+            self.hand_over(provider)
+
+    def _ask_provider(self, provider):
+        """Another company would get this chat, so that is never automatic."""
+        name = PROVIDERS[provider]
+        dialog = DeskDialog(
+            self,
+            self.ui("{}에서 이어 갈까요?").format(name),
+            [
+                self.ui("이어 가면 이 대화의 최근 메시지와 답변이 {}에 전송됩니다.").format(name),
+                "AI가 본 iPhone 화면과 PC 파일은 보내지 않습니다. 답변에 옮겨 적은 내용은 함께 전송됩니다.",
+            ],
+            accept="이어 가기",
+            other="새 대화",
+        )
+        try:
+            return dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    @stored
+    def hand_over(self, provider):
+        self.db.move(self.key, self.db.preferred(provider) or Options(provider))
+        self.select(self.key)
 
     @stored
     def choose_model(self, options):
         # Fast is an explicit choice for this provider and model only.
         self.configure(self.db.preferred(options.provider, options.model) or options)
 
+    def _apply(self, options, *, forget_model=None):
+        self.db.configure(self.key, options, forget_model=forget_model)
+        self.client.configure(options, self.settings.catalogs.get(options.provider))
+        self.settings.update_labels()
+
     @stored
     def configure(self, options, *, reset=False):
-        if self.client.busy or options.provider != self.client.provider:
+        if options.provider != self.client.provider:
             return
-        self.db.configure(self.key, options, forget_model=self.client.options.model if reset else None)
-        self.client.configure(options)
-        self.settings.update_labels()
+        if self.client.busy:
+            self.planned = options if options != self.client.options else None
+            self.settings.update_labels()
+            return
+        self._apply(options, forget_model=self.client.options.model if reset else None)
         if self.settings.problem:
             self.set_status(self.settings.problem)
         elif self.status in (
@@ -1275,7 +1968,7 @@ class ChatPanel(QWidget):
             return
         self.settings.cancel()
         session = self.db.get(key) if key else None
-        records = self.db.messages(key) if key else []
+        records, times = (self.db.messages(key), self.db.times(key)) if key else ([], [])
         if session:
             options = session.options
         else:
@@ -1297,10 +1990,7 @@ class ChatPanel(QWidget):
             and win.state == "live"
             and win.wts
             and not win.closing
-            and self.isVisible()
-            and not self.isMinimized()
-            and win.isVisible()
-            and not win.isMinimized()
+            and self.on_screen
             and previous.access.transfer_to(client.access)
         )
         previous.stop()
@@ -1308,7 +1998,8 @@ class ChatPanel(QWidget):
         self.client = client
         self.key = key
         self.title = session.title if session else ""
-        self.records = records
+        self.named = bool(session and session.named)
+        self.records, self.times = records, times
         self._reset_feed()
         self.editor.setPlainText(self.drafts.pop(key or options.provider, ""))
         self.set_status("")
@@ -1434,7 +2125,7 @@ class ChatPanel(QWidget):
                 return
             self.db.rename(session.id, editor.text())
             if self.key == session.id:
-                self.title = editor.text().strip()
+                self.title, self.named = editor.text().strip(), True
                 self._caption()
             self.refresh_list()
         finally:

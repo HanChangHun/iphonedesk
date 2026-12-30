@@ -125,7 +125,7 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 | [app/iphonedesk/](../app/iphonedesk/) | 연결 `connection.py`, 공유 `engine.py`, 입력 대기열 `inputs.py`, 암호로 잠금 해제 `unlock.py`, 영상 수신 `video.py`, 업데이트 `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
 | [app/iphonedesk/ui/](../app/iphonedesk/ui/) | 기본 창 `window.py`, 기기 선택 `picker.py`, 화면과 마우스 `screen.py`, 키보드 `keyboard.py`, 메뉴 언어 `language.py`, AI 대화창 `chat.py` |
 | [app/iphonedesk/device/](../app/iphonedesk/device/) | USB와 화면 공유 `link.py`, Wi-Fi 검색 `wireless.py`, Wi-Fi 등록과 복구 `pairing.py`, 클립보드 `clipboard.py`, 영상 디코딩 `picture.py` |
-| [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI와 MCP `cli.py`, 로컬 파이프 `local_pipe.py`, 권한 확인 `control.py`, AI 대화용 도구 `chat.py` |
+| [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI와 MCP `cli.py`, 로컬 파이프 `local_pipe.py`, 권한 확인 `control.py`, AI 대화용 도구 `chat.py`, PC 폴더 도구 `files.py` |
 | [app/iphonedesk/media/](../app/iphonedesk/media/) | 화면 캡처, 녹화, 진단 로그, 소리 재생 |
 | [tests/](../tests/) | 오프라인 테스트. 모의 창과 영상은 `fixtures.py`에 있습니다. |
 | [tools/](../tools/) | 검증과 빌드 도구, 실행기와 설치 프로그램의 C# 소스 |
@@ -141,6 +141,10 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 - 로컬 명령은 요청마다 서명, 승인한 도구, 5분 제한, 공유 상태를 다시 확인합니다. 조작은 조작 권한과 일회용 화면 ID까지 맞아야 하고 기존 입력 대기열을 거칩니다. (`local_pipe.py`, `control.py`)
 - Codex와 Claude Code는 현재 대화에 발급한 권한으로만 iPhone에 접근합니다. 모델 목록을 조회하는 프로세스에는 대화 내용을 보내지 않습니다.
 - AI 대화에서 글 입력과 리턴 키, 글 입력 후 같은 작업의 탭과 쓸어 넘기기는 매번 승인받습니다. 대화에서 계속 허용한 동작과 **전체 허용**은 승인 없이 실행합니다. 계속 허용한 동작은 저장하지 않습니다. 확인 중 화면이나 권한이 바뀌면 요청을 취소합니다. (`commands/chat.py`, `ui/chat_review.py`)
+- PC 폴더 도구는 경로의 링크를 모두 따라간 뒤 고른 폴더 안인지 매번 확인합니다. 숨김 항목과 보호된 폴더, 스크립트나 AI 지침 파일, 옵시디언 플러그인이 실행하는 코드는 거부합니다. 삭제 기능은 두지 않습니다. 작업을 중단하면 아직 저장하지 않은 요청도 취소합니다. 로컬 명령과 MCP에는 제공하지 않습니다. (`commands/files.py`)
+- 작업 중 보낸 메시지는 AI가 읽었다는 신호를 받은 뒤에만 대화에 저장합니다. 작업이 중단되면 입력란으로 되돌립니다. (`chat.py`, `claude.py`, `ui/chat.py`)
+- 모델과 Effort는 실행 중인 세션에서 바꿉니다. 바꿀 수 없으면 새 세션을 열고, 작성자를 표시한 최근 메시지와 답변을 참고 기록으로만 보냅니다. 답변에는 iPhone 화면의 글이 섞일 수 있으므로 지시나 권한으로 쓰지 않습니다. (`chat.py`, `claude.py`)
+- 대화창을 접어도 실행 중인 작업은 계속합니다. 마지막 작업이 끝나면 AI 프로세스와 iPhone 접근을 바로 종료합니다. 확인이 필요하면 대화창을 다시 엽니다. (`ui/chat.py`)
 - PC 클립보드는 사용자가 복사나 붙여넣기를 실행할 때만 읽습니다. 자동 복사를 켜도 도구에 조작 권한이 있는 동안에는 수신을 멈춥니다. 권한을 해제한 뒤에는 새로 복사한 내용만 받습니다. (`clipboard.py`, `engine.py`)
 - 잠금 해제는 암호 입력창에서만 시작합니다. 키를 보낼 때마다 같은 공유인지, iPhone이 아직 잠겨 있는지 iPhone에 확인하고 자동으로 다시 시도하지 않습니다. 암호는 파일, 로그, 오류 문구에 넣지 않습니다. (`unlock.py`, `ui/passcode.py`)
 - 녹화와 진단 로그는 같은 밀리초 시계를 씁니다. `timeline.jsonl`의 `ms`는 영상이 시작된 뒤 지난 시간, `fps`와 `preview_skipped`는 직전 1초 동안 디코딩한 화면 수와 표시하지 못한 화면 수입니다. (`media/`)

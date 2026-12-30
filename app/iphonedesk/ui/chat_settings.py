@@ -45,6 +45,7 @@ class ChatSettings(QWidget):
         self.panel = panel
         self.probe = self.menu = None
         self.catalogs = {}
+        self.accounts = {}
         self.installed = None
         self.generation = 0
         self._scanned.connect(self._found, Qt.ConnectionType.QueuedConnection)
@@ -70,11 +71,23 @@ class ChatSettings(QWidget):
 
     @property
     def options(self):
-        return self.panel.client.options
+        """The user's latest choice. During a task it waits for the next one."""
+        return self.panel.planned or self.panel.client.options
+
+    @property
+    def ready(self):
+        """Whether the model list is here. Only then can the user choose during a task."""
+        return self.options.provider in self.catalogs
 
     @property
     def selected(self):
         return self.catalogs.get(self.options.provider, {}).get(self.options.model, Model(""))
+
+    @property
+    def fast_running(self):
+        """Fast works for this model right now, so the user can go back to it during a task."""
+        running = self.panel.client.options
+        return running.fast and self.panel.client.busy and running.model == self.options.model
 
     @property
     def problem(self):
@@ -154,13 +167,15 @@ class ChatSettings(QWidget):
         button = self.panel.provider_btn
         button.setText(provider)
         button.setAccessibleName(ui("AI 제공자 선택") + " · " + provider)
-        button.setToolTip(ui("제공자를 바꾸면 새 대화가 열립니다."))
+        account = self.accounts.get(options.provider)
+        details = " · ".join(filter(None, (account.email, account.plan))) if account else ""
+        button.setToolTip(details or ui("AI 제공자 선택"))
         self.panel.setWindowTitle(f"{provider}  ·  {APP_NAME}")
         selected = self.selected
         # Keep saved choices visible while we verify them. Unavailable
         # settings block sending until the user resets them in the model menu.
         self.effort.setVisible(bool(selected.efforts or (options.effort and not self.problem)))
-        self.fast.setVisible(selected.fast or (options.fast and not self.problem))
+        self.fast.setVisible(selected.fast or self.fast_running or (options.fast and not self.problem))
         self.effort.setText(options.effort.capitalize() or "Effort")
         self.effort.setToolTip(ui("추론 강도") + " · " + (options.effort or ui("기본값")))
         self.effort.setAccessibleName(self.effort.toolTip())
@@ -212,7 +227,9 @@ class ChatSettings(QWidget):
         menu.deleteLater()
 
     def popup(self, name, *, reload=False):
-        if self.panel.client.busy or not self.panel.pages.isEnabled() or not self.panel.isVisible():
+        if not self.panel.pages.isEnabled() or not self.panel.isVisible():
+            return
+        if self.panel.client.busy and (name == "provider" or reload or not self.ready):
             return
         if self.menu:
             self.menu.close()
@@ -253,6 +270,7 @@ class ChatSettings(QWidget):
                 self.panel.set_status(reason)
         elif reason == "done":
             self.catalogs[probe.provider] = probe.models
+            self.accounts[probe.provider] = probe.account
             if self.panel.status in (
                 "options",
                 "failed",
@@ -286,18 +304,22 @@ class ChatSettings(QWidget):
         ui, menu, options = self.panel.ui, self.menu, self.options
         models = self.catalogs.get(options.provider, {})
         current = self.selected
+        busy = self.panel.client.busy
         if self.field == "provider":
             for key, label in PROVIDERS.items():
                 missing = self.installed is not None and key not in self.installed
                 if missing:
                     label += "  ·  " + ui("설치되지 않음")
+                elif (account := self.accounts.get(key)) and account.plan:
+                    label += "  ·  " + account.plan
                 item = _choice(
                     menu, label, key == options.provider, lambda k=key: self.panel.choose_provider(k)
                 )
                 item.setEnabled(not missing)
             menu.addSeparator()
             menu.addAction(ui("설치된 AI 다시 찾기"), lambda: self.scan(choose=True))
-            menu.addAction(ui("제공자를 바꾸면 새 대화가 열립니다.")).setEnabled(False)
+            if self.panel.records:
+                menu.addAction(ui("바꿀 때 이 대화를 이어 갈지 고릅니다.")).setEnabled(False)
             return
         if self.installed is not None and options.provider not in self.installed:
             menu.addAction(ui("설치된 AI 다시 찾기"), lambda: self.scan(choose=True))
@@ -313,10 +335,10 @@ class ChatSettings(QWidget):
             for key, model in models.items():
                 if key:
                     _choice(menu, model.name, key == options.model, lambda value=key: self._model(value))
-            if current.check_fast and not options.fast:
+            if current.check_fast and not options.fast and not busy:
                 menu.addSeparator()
                 menu.addAction(ui("Fast 지원 확인"), lambda: self._discover(check_fast=True))
-            if options != Options(options.provider):
+            if options != Options(options.provider) and not busy:
                 menu.addSeparator()
                 menu.addAction(
                     ui("모델 설정 초기화"),
@@ -342,14 +364,17 @@ class ChatSettings(QWidget):
             fast = _choice(
                 menu, "Fast", options.fast, lambda: self.panel.configure(replace(options, fast=True))
             )
-            fast.setEnabled(current.fast or (options.fast and current.check_fast))
+            fast.setEnabled(current.fast or self.fast_running or (options.fast and current.check_fast))
             hint = ui(
                 "사용량이 늘거나 추가 요금이 발생할 수 있습니다."
                 if fast.isEnabled()
                 else "이 모델에서는 Fast를 사용할 수 없습니다."
             )
             menu.addAction(hint).setEnabled(False)
-        if self.field == "model" or not models:
+        if busy:
+            menu.addSeparator()
+            menu.addAction(ui("지금 작업이 끝나면 적용됩니다.")).setEnabled(False)
+        elif self.field == "model" or not models:
             menu.addSeparator()
             menu.addAction(ui("모델 목록 새로 고침"), lambda: self.popup(self.field, reload=True))
 
