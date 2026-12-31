@@ -29,6 +29,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             swipe_cover=AsyncMock(),
             home=AsyncMock(),
             switcher=AsyncMock(),
+            s=NS(_display_rotation=0),
         )
         self.m.cover.slept = False
         self.queue = self.e.inputs = InputQueue(self.e, self.m, self.e.generation)

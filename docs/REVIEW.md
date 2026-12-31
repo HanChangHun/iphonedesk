@@ -68,6 +68,7 @@ If you use both USB and Wi-Fi, check each one.
 | Tap `AC` in Calculator on the iPhone. Turn off View only and reconnect. As soon as the screen appears, click `2` once without pressing `F5`, then click `+ 3 =`. | The first click enters a single `2`. The result is `5`. |
 | Clear Calculator, press 7 after two seconds and 3 after another 30. | Sharing stays on and it shows 73. |
 | Press `Ctrl + ↑` and pick an app, then click the bell twice. | The app opens. Notification Center opens and closes, and the next click works. |
+| Leave the Home Screen still for about 5 seconds, then press its top left and drag down. Do it once slowly and once quickly. | Notification Center comes all the way down and opens, with no message about canceled input. |
 | Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |
 | Click the keyboard button in the bottom bar, write something and press `Esc`. | Nothing reaches the iPhone. |
 | Copy text on the iPhone and paste it on the PC. Try Messages, Safari, Notes and Photos. | Text and photos reach the PC with a notice. If something can't be copied, the notice says why. |

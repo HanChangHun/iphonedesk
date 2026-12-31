@@ -346,6 +346,44 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         with patch("iphonedesk.engine.time", NS(monotonic=lambda: now)):
             await e.pump(m, e.generation, "27.2")
 
+    async def test_a_still_screen_that_changes_gets_time_for_its_next_picture(self):
+        """The iPhone reports Notification Center before the first picture of it has arrived."""
+        from selfcheck import SAMPLE
+
+        e, m = self.prepare()
+        now = 100.0
+        cover = m.cover = m.s.cover = app_screen()
+        m.s._rtp_packets_received = 40
+        m.s.reports = link.VideoReports(None, 99)
+        e.media = Mock()
+        packet = b"\0\0\0\0\2" + SAMPLE
+
+        async def packets():
+            nonlocal now
+            yield packet
+            now += 5
+            m.s.reports.observe(sender_report(99, 1, 40), now)
+            yield b""
+            self.assertTrue(e.can_control(e.generation))
+            cover.update({"lockScreenVisible": True})
+            now += engine.STILL_TTL - 0.1
+            yield b""
+            self.assertFalse(e.paused)
+            self.assertFalse(e.can_control(e.generation))
+            self.assertTrue(e.can_control(e.generation, dragging=True, pulling=True))
+            now += 0.2
+            yield b""
+            self.assertTrue(e.paused)
+            yield packet
+            self.assertFalse(e.paused)
+            self.assertTrue(e.can_control(e.generation))
+            e.change(False)
+            yield b""
+
+        m.q.get = packets().__anext__
+        with patch("iphonedesk.engine.time", NS(monotonic=lambda: now)):
+            await asyncio.wait_for(e.pump(m, e.generation, "27.2"), 2)
+
     async def test_static_session_needs_no_user_activity_and_does_not_ignore_disconnect(self):
         from selfcheck import SAMPLE
 

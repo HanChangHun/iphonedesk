@@ -1357,6 +1357,7 @@ class VideoRecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_late_decoded_frame_is_never_published_or_used_to_resume(self):
         e, m = self.e, self.m
         e.frame_time = time.monotonic()
+        m.s.reports = Mock()
         m.q = asyncio.Queue()
         m.q.put_nowait(b"picture")
         video = Mock()

@@ -12,7 +12,7 @@ import av
 from PySide6.QtCore import QObject, Signal
 
 from iphonedesk.diagnostics import Code, ConnectionLog, Scan, Stage
-from iphonedesk.inputs import INPUT_TTL, InputQueue
+from iphonedesk.inputs import INPUT_TTL, STILL_TTL, InputQueue
 from iphonedesk.media.capture import Saves
 from iphonedesk.media.diagnostics import clock_ms
 
@@ -110,6 +110,7 @@ class Engine(QObject):
         self.minimized = False
         self.input_cutoff = float("-inf")
         self.frame_time = 0.0
+        self.still_time = 0.0  # When the iPhone last confirmed a still picture.
         self.frame_revision = None
         self.idle_frame = None
         self.closing = False
@@ -328,7 +329,11 @@ class Engine(QObject):
             with contextlib.suppress(RuntimeError):
                 self.loop.call_soon_threadsafe(queue.enqueue, action, args, time.monotonic())
 
-    def can_control(self, gen, stamp=None):
+    def can_control(self, gen, stamp=None, *, dragging=False, pulling=False):
+        """A drag moves a still screen, so its next picture may still be on the way.
+
+        `pulling` also allows the change to Notification Center.
+        """
         if (
             not self.current(gen)
             or not self.running
@@ -337,13 +342,14 @@ class Engine(QObject):
             or self.minimized
             or (stamp is not None and stamp <= self.input_cutoff)
             or (
-                self.inputs is not None
+                not pulling
+                and self.inputs is not None
                 and self.frame_revision is not None
                 and self.inputs.mirror.cover.revision != self.frame_revision
             )
         ):
             return False
-        return self.picture_current()
+        return self.picture_current(arriving=dragging)
 
     def media_request(self, gen, action, enabled, folder, options, *, clipboard=None):
         media = self.media
@@ -354,7 +360,7 @@ class Engine(QObject):
                     media.request, action, enabled, folder, options, revision, clipboard
                 )
 
-    def picture_current(self):
+    def picture_current(self, *, arriving=False):
         idle = self.idle_frame
         if idle is not None and not idle.receiving():
             return False
@@ -362,6 +368,7 @@ class Engine(QObject):
         return (
             not self.frame_time
             or now - self.frame_time <= INPUT_TTL
+            or (arriving and now - self.still_time <= STILL_TTL)
             or (idle is not None and idle.confirmed(now))
         )
 
@@ -421,11 +428,13 @@ class Engine(QObject):
                     await VideoRecovery(self, m, gen).check_sleep()
                     sleep_probe = now + 5
                     continue
+            if video.idle.confirmed(now):
+                self.still_time = m.s.reports.seen
             if (
                 self.media is not None
                 and self.running
                 and now - self.frame_time > INPUT_TTL
-                and not video.idle.confirmed(now)
+                and now - self.still_time > STILL_TTL
             ):
                 self.pause_video(gen)
             try:
@@ -716,7 +725,7 @@ class Engine(QObject):
                     m.view_only = view_only
                     if target:
                         m.on_open = lambda: self.share_pending.emit(target, True)
-                    self.frame_time = 0.0
+                    self.frame_time = self.still_time = 0.0
                     self.frame_revision = None
                     tasks = []
                     wait_kind = None

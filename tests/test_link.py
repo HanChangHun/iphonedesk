@@ -216,7 +216,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
                 m.cover.display({"backlightState": "activeOn"})
                 m.cover.on_unlock = partial(setattr, engine, "enabled", False)
                 password = AsyncMock(side_effect=[first, False])
-                m.s = SimpleNamespace(_rsd=SimpleNamespace(get_value=password))
+                m.s = SimpleNamespace(_rsd=SimpleNamespace(get_value=password), reports=Mock())
                 ctx, info = service_context()
 
                 async def snapshot():

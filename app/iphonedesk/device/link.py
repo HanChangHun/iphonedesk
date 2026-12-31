@@ -363,6 +363,8 @@ class CoverState:
         # The cover for which the iPhone itself last reported that it is not locked.
         self.open_revision = None
         self.changed_at = 0.0
+        # How often the screen turned off, went to StandBy or became unknown.
+        self.breaks = 0
         self.on_change = None
         self.on_media = None
         self.on_sleep = None
@@ -411,6 +413,8 @@ class CoverState:
     def changed(self):
         self.revision += 1
         self.changed_at = time.monotonic()
+        if self.visible is None or self.standby or not self.awake:
+            self.breaks += 1
         if self.can_wake and self.on_sleep:
             self.on_sleep()
         if self.on_media:

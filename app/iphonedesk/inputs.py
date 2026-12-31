@@ -9,8 +9,10 @@ from iphonedesk.device.profile import NotReady
 MAX_PENDING = 64
 TRANSFER_ACTIONS = ("typing", "copy", "paste", "clipboard")
 INPUT_TTL = 1.8
+STILL_TTL = 2.4  # How long a still picture counts after the iPhone last confirmed it.
 POWER_COOLDOWN = 2.0
 DRAG_INTERVAL = 1 / 60
+TOP_EDGE = 0.08  # The status bar, where Notification Center is pulled down.
 UNLOCK_PRIME_DELAY = 0.45
 SILENT_DROP_GAP = 0.35
 SILENT_DROP_WINDOW = 10.0
@@ -38,6 +40,7 @@ class InputQueue:
         self.down_at = 0.0
         self.queued_origin = self.contact_origin = None
         self.cover_contact = None
+        self.pull = None  # The screen on which a drag began at its top edge. See _pulling.
         self.move_after = 0.0
         self.last_power = float("-inf")
         self._unlock_handle = None
@@ -197,6 +200,35 @@ class InputQueue:
             self.pending.appendleft(("release", (), 0.0))
             self.available.set()
 
+    def _from_top(self, point):
+        from iphonedesk.device.link import panel_point
+
+        cover, rotation = self.mirror.cover, self.mirror.s._display_rotation
+        x, y = point
+        # Without a display state, a lock would look the same as Notification Center.
+        if (
+            self._unlocked()
+            and cover.wake_confirmed
+            and panel_point(x / 65535, y / 65535, -rotation)[1] <= TOP_EDGE
+        ):
+            return cover.breaks, rotation
+        return None
+
+    def _pulling(self):
+        """Whether the finger may stay down although the screen changes.
+
+        iOS reports Notification Center as a cover as soon as it starts to move. Letting go then
+        would close it again. A screen that locks, turns off or rotates ends the pull for good.
+        """
+        m = self.mirror
+        return m.cover.from_app and self.pull == (m.cover.breaks, m.s._display_rotation)
+
+    def _can_control(self, action, stamp):
+        dragging = action in ("move", "up")
+        return self.engine.can_control(
+            self.generation, stamp, dragging=dragging, pulling=dragging and self._pulling()
+        )
+
     def _accept(self, action, stamp, late):
         if action in ("up", "release"):
             return True
@@ -204,7 +236,7 @@ class InputQueue:
             if action in TRANSFER_ACTIONS:
                 self.result(action, False, RESET_QUEUE)
             return False
-        if action != "reset" and (late or not self.engine.can_control(self.generation, stamp)):
+        if action != "reset" and (late or not self._can_control(action, stamp)):
             self.result(action, False, STALE_INPUT if late else STALE_FRAME)
             return False
         return True
@@ -313,12 +345,7 @@ class InputQueue:
         elif action == "move" and m.point is not None:
             await self._move(args[0], stamp)
         elif action in ("up", "release") and m.point is not None:
-            if (
-                action == "up"
-                and not late
-                and self.engine.can_control(self.generation, stamp)
-                and m.point != args[0]
-            ):
+            if action == "up" and not late and self._can_control(action, stamp) and m.point != args[0]:
                 await self._move(args[0], stamp)
             release_at = max(self.down_at + 0.055, self.move_after)
             await asyncio.sleep(max(0, release_at - time.monotonic()))
@@ -422,10 +449,16 @@ class InputQueue:
         if action == "lock" and stamp - self.last_power < POWER_COOLDOWN:
             return
         late = time.monotonic() - stamp > INPUT_TTL
-        if not self._accept(action, stamp, late):
-            return
         m = self.mirror
         if action == "down":
+            self.pull = None
+        if not self._accept(action, stamp, late):
+            if action == "down" and m.point is not None:
+                # The last mouse-up was lost. Its finger must not follow this press.
+                self.pending.appendleft(("release", (), 0.0))
+            return
+        if action == "down":
+            self.pull = self._from_top(args[0])
             self.cover_contact = (m.cover.revision, m.s._display_rotation) if m.cover.visible else None
 
         def valid():
@@ -439,7 +472,9 @@ class InputQueue:
                 and self.cover_contact != (m.cover.revision, m.s._display_rotation)
             ):
                 return False
-            return self.active() and self.engine.can_control(self.generation, stamp)
+            if action in ("move", "up") and self.pull is not None and not self._pulling():
+                return False
+            return self.active() and self._can_control(action, stamp)
 
         m.input_valid = valid
         try:
@@ -450,6 +485,8 @@ class InputQueue:
                     await m.browse_cover(args[0][0])
                 else:
                     await self._send(action, args, stamp, late)
+                    if action == "down" and self.pull is not None:
+                        m.input_revision = None  # valid() decides for the rest of this drag.
         except NotReady as exc:
             if action in ("up", "move", "down") and m.point is not None:
                 try:

@@ -3,17 +3,23 @@
 import asyncio
 import time
 import unittest
-from itertools import pairwise
+from itertools import pairwise, product
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE, Mirror, hid
 from iphonedesk.engine import Engine
-from iphonedesk.inputs import INPUT_TTL, InputQueue
+from iphonedesk.inputs import INPUT_TTL, STILL_TTL, InputQueue
 from tests.fixtures import app_screen
 
 START = hid(0.5, 0.5, 0)
 END = hid(0.5, 0.5 + 50 / 874, 0)
+
+
+def home_screen():
+    cover = app_screen()
+    cover.display({"backlightState": "activeOn"})
+    return cover
 
 
 class DragTests(unittest.IsolatedAsyncioTestCase):
@@ -22,11 +28,16 @@ class DragTests(unittest.IsolatedAsyncioTestCase):
         self.engine = Engine()
         self.engine.enabled = self.engine.running = True
         m = self.mirror = object.__new__(Mirror)
-        m.cover = app_screen()
+        m.cover = home_screen()
         self.now = time.monotonic()
         m.input_revision = m.cover.revision
         m.prepare_input = AsyncMock()
-        m.s = NS(_ensure_hid=AsyncMock(), _uhs=NS(send_touchscreen=self.send), _touch_service_id=1)
+        m.s = NS(
+            _ensure_hid=AsyncMock(),
+            _uhs=NS(send_touchscreen=self.send),
+            _touch_service_id=1,
+            _display_rotation=0,
+        )
         self.queue = self.engine.inputs = InputQueue(self.engine, m, self.engine.generation)
         self.enterContext(patch("iphonedesk.inputs.time", monotonic=lambda: self.now))
         self.enterContext(patch("iphonedesk.inputs.asyncio", wraps=asyncio, sleep=self.sleep))
@@ -123,6 +134,153 @@ class DragTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.reports), 3)
         self.assertNotIn(END, [p for _, p, _ in self.reports])
         self.assertEqual(self.reports[-1][:2], (TOUCHSCREEN_STATE_RELEASE, self.reports[1][1]))
+
+    async def pull(self, change, *, start=(0.2, 0.03), rotation=0):
+        """Drag down from start. The iPhone reports a change after the second position."""
+        self.now = max(self.now, time.monotonic()) + 1
+        self.mirror.s._display_rotation = rotation
+        self.mirror.point = None
+        self.mirror.input_revision = self.mirror.cover.revision
+        self.engine.frame_revision = self.mirror.cover.revision
+        self.reports.clear()
+        x, y = start
+        path = [hid(x, y + step * 0.06, rotation) for step in range(10)]
+        self.enqueue("down", path[0])
+        await self.drain()
+        for step, point in enumerate(path[1:]):
+            self.now += 0.02
+            self.enqueue("move", point)
+            await self.drain()
+            if step == 1:
+                change(self.mirror.cover)
+            elif step == 5:  # A picture of the new screen has arrived.
+                self.engine.frame_revision = self.mirror.cover.revision
+        self.enqueue("up", path[-1])
+        await self.drain()
+        self.assertIsNone(self.mirror.point)
+        # The first movement also adds a point halfway.
+        return path, [p for state, p, _ in self.reports if state == TOUCHSCREEN_STATE_CONTACT and p in path]
+
+    async def test_notification_center_can_be_pulled_down_to_the_end(self):
+        results = []
+        self.engine.input_result.connect(lambda *args: results.append(args[1:]))
+
+        def opens(cover):
+            cover.update({"lockScreenVisible": True})
+
+        def returns(cover):
+            cover.update({"lockScreenVisible": True})
+            cover.update({"lockScreenVisible": False})
+
+        for change in (opens, returns):
+            for rotation in (0, 90, 180, 270):
+                self.mirror.cover = home_screen()
+                with self.subTest(change=change.__name__, rotation=rotation):
+                    path, contacts = await self.pull(change, rotation=rotation)
+                    self.assertEqual(contacts, path)
+                    self.assertEqual(self.reports[-1][:2], (TOUCHSCREEN_STATE_RELEASE, path[-1]))
+        self.assertEqual(results, [])
+
+    async def test_a_picture_on_its_way_does_not_interrupt_a_drag(self):
+        results = []
+        self.engine.input_result.connect(lambda *args: results.append(args[1:]))
+        idle = self.engine.idle_frame = Mock()
+        self.engine.frame_time = time.monotonic() - 5  # The screen stood still until the drag began.
+        for start, state in product(((0.2, 0.03), (0.5, 0.3)), ("on its way", "late", "stopped")):
+            alive = state == "on its way"
+
+            def moves(cover, state=state):
+                idle.confirmed.return_value = False
+                idle.receiving.return_value = state != "stopped"
+                if state == "late":
+                    self.engine.still_time -= STILL_TTL
+
+            results.clear()
+            idle.confirmed.return_value = idle.receiving.return_value = True
+            self.engine.still_time = time.monotonic()
+            with self.subTest(start=start, state=state):
+                path, contacts = await self.pull(moves, start=start)
+                self.assertEqual(contacts, path if alive else path[:3])
+                self.assertEqual(bool(results), not alive)
+        self.engine.idle_frame = None
+
+    async def test_a_pull_lets_go_when_the_screen_locks_turns_off_or_rotates(self):
+        def turns_off(cover):
+            cover.display({"backlightState": "off"})
+
+        def locks(cover):
+            cover.display({"backlightState": "off"})
+            cover.update({"lockScreenVisible": True})
+            cover.display({"backlightState": "activeOn"})
+
+        def unknown(cover):
+            cover.update({})
+
+        def rotates(cover):
+            cover.update({"lockScreenVisible": True})
+            self.mirror.s._display_rotation = 90
+
+        # The mouse stands still until the iPhone is open again.
+        def locks_and_opens(cover):
+            cover.update({"lockScreenVisible": True})
+            cover.display({"backlightState": "inactive"})
+            cover.display({"backlightState": "activeOn"})
+            cover.update({"lockScreenVisible": False})
+
+        def standby(cover):
+            cover.update({"lockScreenVisible": True, "standByVisible": True})
+            cover.update({"lockScreenVisible": False})
+
+        def monitor_restarts(cover):
+            cover.update({})
+            cover.update({"lockScreenVisible": False})
+
+        for change in (turns_off, locks, unknown, rotates, locks_and_opens, standby, monitor_restarts):
+            self.mirror.cover = home_screen()
+            with self.subTest(change=change.__name__):
+                path, contacts = await self.pull(change)
+                self.assertEqual(contacts, path[:3])
+                self.assertEqual(self.reports[-1][:2], (TOUCHSCREEN_STATE_RELEASE, path[2]))
+
+    async def test_only_a_drag_from_the_top_edge_continues_onto_a_cover(self):
+        for start, rotation in (((0.2, 0.3), 0), ((0.03, 0.3), 90), ((0.97, 0.3), 0)):
+            self.mirror.cover = home_screen()
+            with self.subTest(start=start, rotation=rotation):
+                path, contacts = await self.pull(
+                    lambda cover: cover.update({"lockScreenVisible": True}), start=start, rotation=rotation
+                )
+                self.assertEqual(contacts, path[:3])
+
+    async def test_a_pull_needs_a_known_display_state(self):
+        # Older developer images send no display events. A lock would look like Notification Center.
+        self.mirror.cover = app_screen()
+        path, contacts = await self.pull(lambda cover: cover.update({"lockScreenVisible": True}))
+        self.assertEqual(contacts, path[:3])
+
+    async def test_a_refused_press_ends_a_pull_whose_mouse_up_was_lost(self):
+        self.engine.frame_revision = self.mirror.cover.revision
+        self.enqueue("down", hid(0.2, 0.03, 0))
+        self.enqueue("move", hid(0.2, 0.12, 0))
+        await self.drain()
+        self.mirror.cover.update({"lockScreenVisible": True})
+        self.enqueue("down", START)
+        await self.drain()
+        self.engine.frame_revision = self.mirror.cover.revision
+        self.enqueue("move", END)
+        self.enqueue("up", END)
+        await self.drain()
+        self.assertEqual(self.reports[-1][:2], (TOUCHSCREEN_STATE_RELEASE, hid(0.2, 0.12, 0)))
+        self.assertNotIn(END, [p for _, p, _ in self.reports])
+
+    async def test_nothing_else_is_sent_while_notification_center_opens(self):
+        self.mirror.key = AsyncMock()
+        self.engine.frame_revision = self.mirror.cover.revision
+        self.enqueue("down", hid(0.2, 0.03, 0))
+        await self.drain()
+        self.mirror.cover.update({"lockScreenVisible": True})
+        self.queue.enqueue("key", (4,), self.now)
+        await self.drain()
+        self.mirror.key.assert_not_awaited()
 
     async def test_stale_while_waiting_to_move_only_lifts(self):
         self.enqueue("down", START)
