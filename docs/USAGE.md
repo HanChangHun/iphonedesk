@@ -76,7 +76,7 @@ While the iPhone is asleep or locked, click **Unlock** below the shared screen a
 
 While you share, text and images you copy on the iPhone go straight to the PC. Paste them there with `Ctrl + V`. **Verification codes and other sensitive text come across too. If you don't want that, turn off Auto-copy from iPhone under ⋯ → Settings → Input while you share.** The setting is saved for each iPhone. If something can't be copied, the app tells you why.
 
-Auto-copy pauses while AI chat or a local tool is using the iPhone. New copies reach the PC again three seconds after the AI finishes its task, or 15 seconds after a local tool's last input.
+Auto-copy pauses when AI chat or a local tool controls the iPhone. It resumes three seconds after the AI finishes its task, or after 60 seconds without AI input even if the task is still running. For local tools, it resumes 15 seconds after the last input. Only items copied after it resumes reach your PC.
 
 Text you type on the PC also passes briefly through the iPhone clipboard. You can move up to 512 KiB of text or an image of 8 MiB and 25 megapixels at a time.
 
