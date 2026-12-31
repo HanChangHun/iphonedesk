@@ -1129,6 +1129,8 @@ ENGLISH = {
         "Text and images you copy on the iPhone now go straight to the PC. "
         "You can turn this off on the Input tab in Settings while sharing."
     ),
+    "화면 위에서 끌어내릴 때 알림 센터가 열리지 않고 닫히던 문제를 고쳤습니다.": "Fixed Notification Center closing again when pulled down from the top.",
+    "멈춰 있던 화면을 끌 때 입력을 취소했다는 안내가 뜨던 문제를 고쳤습니다.": "Fixed a canceled input message that appeared when dragging a still screen.",
     "iPhone이 목록에 있어도 가끔 Wi-Fi로 연결되지 않던 문제를 고쳤습니다.": "Fixed Wi-Fi sometimes not connecting to an iPhone in the list.",
     "웹 페이지에서 복사한 글이 PC로 넘어오지 않던 문제를 고쳤습니다.": (
         "Fixed text copied from web pages not reaching the PC."
