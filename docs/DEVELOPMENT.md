@@ -24,6 +24,20 @@ Edit package versions and hashes only in `requirements.txt`. Builds ship the lis
 
 When you add an app module, list it in both [.gitignore](../.gitignore) and [APP_MODULES](../app/support.py). Otherwise it won't ship and the setup tests fail. New tests and docs need an entry in `.gitignore` too.
 
+## Versioning
+
+Before the first release candidate (RC), review all changes since the latest stable release. Group related improvements and choose one version based on the change with the greatest impact on users. Documentation-only changes leave the app version unchanged.
+
+| Release | When to use it | Example after `3.1.4` |
+| --- | --- | --- |
+| Patch | Fixes, performance or reliability improvements, and refinements to existing features such as button layout or settings | `3.1.5` |
+| Minor | A new capability, such as unlocking an iPhone from the PC, that preserves existing workflows | `3.2.0` |
+| Major | A compatibility break that requires users to pair devices again, migrate data or change CLI or MCP calls | `4.0.0` |
+
+Give a one-line reason for the version in the release commit. For a minor release, name the new task. For a major release, explain what breaks and what users need to do.
+
+Publish the RC as a GitHub pre-release for testing. For example, if you find a bug in `3.1.5-rc.1`, fix it and increment only the RC number to `3.1.5-rc.2`. After verification, drop the suffix and release `3.1.5`. Never change or reuse a published version or tag.
+
 ## Build the Windows installer
 
 You also need the 64-bit .NET Framework C# compiler. No signing key is needed. The installer goes in `.build/<version>/installer/`. The builder reuses the runtime and wheel manifest in `.build/cache/`.
