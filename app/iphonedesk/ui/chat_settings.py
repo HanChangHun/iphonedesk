@@ -137,6 +137,7 @@ class ChatSettings(QWidget):
                 and panel.key is None
                 and not panel.granted
                 and not panel.editor.toPlainText()
+                and not panel.files
                 and not panel.records
                 and self.options == Options(self.options.provider)
             ):

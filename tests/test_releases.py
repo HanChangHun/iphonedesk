@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QLabel
 
 from iphonedesk.ui.releases import (
     AUTO_KEY,
+    CURRENT,
     EXISTING_KEYS,
     RELEASES,
     SEEN_KEY,
@@ -127,8 +128,8 @@ class ReleaseNotesTests(WindowTestCase):
 
     def test_release_catalog_covers_current_version_and_is_ordered_newest_first(self):
         versions = [r.version for r in RELEASES]
-        self.assertIn(VERSION, versions)
-        self.assertEqual(versions[0], VERSION)
+        self.assertEqual(versions[0], CURRENT)
+        self.assertTrue(VERSION == CURRENT or VERSION.startswith(CURRENT + "-rc."))
         self.assertEqual(versions[-1], "1.0.0")
         self.assertEqual(len(versions), len(set(versions)))
         for release in RELEASES:
@@ -150,7 +151,7 @@ class ReleaseNotesTests(WindowTestCase):
         self.assertEqual(dialog.selected, "all")
         self.assertTrue(dialog.auto_check.isChecked())
         labels = [item.text() for item in dialog.body_widget.findChildren(QLabel, "releaseVersion")]
-        self.assertEqual(labels[0], f"v{VERSION}")
+        self.assertEqual(labels[0], f"v{CURRENT}")
         self.assertEqual(len(labels), len(RELEASES))
         index = dialog.picker.findData("1.0.0")
         self.assertGreater(index, 0)

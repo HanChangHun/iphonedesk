@@ -66,7 +66,7 @@ def _response(request_id, body):
 
 class ClaudeChat(Conversation):
     provider = "claude"
-    can_steer = can_use_files = can_search = True
+    can_steer = can_use_files = can_search = can_attach = True
 
     @property
     def steerable(self):
@@ -174,18 +174,26 @@ class ClaudeChat(Conversation):
         self.block = 0
         self.progress.emit("thinking")
         self.watchdog.start(30000)
-        self._steer(self.turn, self._turn_text())
-        self.question = ""
+        self._steer(self.turn, self._turn_text(), self.files)
+        self.question, self.files = "", ()
 
-    def _steer(self, ident, text):
+    def _steer(self, ident, text, files=()):
         """Claude Code reads a later message after the current tool call, or after its reply."""
+        pictures = [
+            {"type": "image", "source": {"type": "base64", "media_type": file.mime, "data": file.data}}
+            for file in files
+            if file.mime
+        ]
         self._send(
             {
                 "type": "user",
                 "uuid": ident,
                 "session_id": self.thread or "",
                 "parent_tool_use_id": None,
-                "message": {"role": "user", "content": text},
+                "message": {
+                    "role": "user",
+                    "content": [{"type": "text", "text": text}, *pictures] if pictures else text,
+                },
             }
         )
 
@@ -308,7 +316,10 @@ class ClaudeChat(Conversation):
                 self._answered()
         elif kind == "assistant":
             if error := message.get("error"):
-                self.stop("login" if error == "authentication_failed" else "failed")
+                # Claude Code takes out a picture that was refused and asks again by itself.
+                # The result line still reports a failure if that didn't help.
+                if error != "invalid_request":
+                    self.stop("login" if error == "authentication_failed" else "failed")
                 return
             for item in message["message"]["content"]:
                 if item["type"] == "tool_use" and item["name"] in NAMES:

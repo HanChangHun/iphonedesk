@@ -32,7 +32,7 @@ Pair only on your own PC and a trusted network. The PC retains access. If you up
 
 Install Codex CLI or Claude Code on your PC and sign in. In [iPhoneDesk chat](docs/USAGE.md#ai-chat), try asking “Start a 10-minute timer” or “Summarize the note I have open.”
 
-You choose whether the AI can see the screen or also control the phone. Your AI provider receives your messages, requested screenshots, relevant saved memories and anything it reads in a PC folder you allow.
+You choose whether the AI can see the screen or also control the phone. Your AI provider receives your messages and attachments, requested screenshots, relevant saved memories and anything it reads in a PC folder you allow.
 
 <p>
   <a href="https://hanchanghun.github.io/iphonedesk/#ai">

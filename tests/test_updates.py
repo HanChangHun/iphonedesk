@@ -125,6 +125,31 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(u.check(stable, self.dir, get), "")
         get.assert_called_once_with(u.LIST, u.LIST_LIMIT)
 
+    def test_a_stable_version_gets_previews_only_when_the_user_asks(self):
+        rc, stable = "1.0.1-rc.1", "1.0.0"
+        previous = "0.9.0"
+        entries = [
+            {"tag_name": "v" + rc, "draft": False, "prerelease": True},
+            {"tag_name": "v" + stable, "draft": False, "prerelease": False},
+        ]
+        self.assertEqual(u.next_version(entries, previous), stable)
+        self.assertEqual(u.next_version(entries, previous, True), rc)
+        self.assertIsNone(u.next_version(entries, rc, True))
+        # Turned off on a preview: only its final version or a later one.
+        self.assertIsNone(u.next_version(entries, rc, False))
+        entries.append({"tag_name": "v1.0.1", "draft": False, "prerelease": False})
+        entries.append({"tag_name": "v1.0.2-rc.1", "draft": False, "prerelease": True})
+        self.assertEqual(u.next_version(entries, rc, False), "1.0.1")
+        self.assertEqual(u.next_version(entries, "1.0.1", True), "1.0.2-rc.1")
+
+        self.urls = {u.LIST: json.dumps(entries[:2]).encode()}
+        seen = Mock(version=rc), None
+        with patch.object(u, "highest", return_value=seen), patch.object(u, "stage"):
+            self.assertEqual(u.offer(stable, self.dir, self.get, True), rc)
+            self.assertEqual(u.offer(stable, self.dir, self.get, False), "")
+            with self.assertRaises(ValueError):  # Without that choice, it means an older listing.
+                u.offer(stable, self.dir, self.get)
+
     def test_only_release_hosts_over_tls(self):
         u.trusted_url(u.LIST)
         u.trusted_url("https://release-assets.githubusercontent.com/file?test=1")
@@ -667,7 +692,7 @@ class ProofTests(unittest.TestCase):
         ):
             u.time.time.return_value = now
             with (
-                patch.object(u, "offer", side_effect=lambda: u.stage(self.version, self.cache, self.get)),
+                patch.object(u, "offer", side_effect=lambda **_: u.stage(self.version, self.cache, self.get)),
                 patch.object(u.threading, "Thread", side_effect=lambda **kw: Mock(start=kw["target"])),
             ):
                 u.Updates.start(obj, manual=False)

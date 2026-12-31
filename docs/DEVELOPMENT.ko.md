@@ -70,6 +70,10 @@ ZIP, 체크섬, 새로 생긴 `portable-update.json`을 함께 올립니다. 3.0
 
 릴리스 안내에는 설치판을 먼저 소개하고, 포터블 ZIP은 직접 업데이트해야 한다고 적습니다. 파일 이름은 `iPhoneDesk-2.0.1-Setup-x64.exe`와 `iPhoneDesk-2.0.1-Portable-x64.zip` 형식을 따릅니다.
 
+### 시험판 배포
+
+버전을 `3.1.4-rc.1`처럼 적고 정식 버전과 같은 방법으로 빌드하고 서명합니다. GitHub에는 사전 릴리스(pre-release)로 올립니다. **시험판도 받기**를 켰거나 시험판을 설치한 PC에만 업데이트가 안내됩니다. 문서와 다운로드 링크가 정식 버전과 맞도록 `main`은 정식으로 배포할 때 갱신합니다. 사이트 검사에는 `--published-version`으로 현재 정식 버전을 지정하세요.
+
 ## 시연 자료
 
 시연 영상은 앱의 실제 조작부에 예시 화면과 커서를 합쳐 그리므로 iPhone이 필요 없습니다. 개인 화면을 녹화한 파일은 쓰지 마세요. 아래 스크립트를 `.\.venv\Scripts\python.exe`로 실행합니다.
@@ -122,8 +126,8 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 | 위치 | 내용 |
 | --- | --- |
 | [app/](../app/) | 앱 `desk.py`, CLI `deskctl.py`, 상태 조회 `probe.py`, 버전과 배포 파일 목록 `support.py` |
-| [app/iphonedesk/](../app/iphonedesk/) | 연결 `connection.py`, 공유 `engine.py`, 입력 대기열 `inputs.py`, 암호로 잠금 해제 `unlock.py`, 영상 수신 `video.py`, 업데이트 `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
-| [app/iphonedesk/ui/](../app/iphonedesk/ui/) | 기본 창 `window.py`, 기기 선택 `picker.py`, 화면과 마우스 `screen.py`, 키보드 `keyboard.py`, 메뉴 언어 `language.py`, AI 대화창 `chat.py` |
+| [app/iphonedesk/](../app/iphonedesk/) | 연결 `connection.py`, 공유 `engine.py`, 입력 대기열 `inputs.py`, 암호로 잠금 해제 `unlock.py`, 영상 수신 `video.py`, 업데이트 `updates.py`, Codex `chat.py`, Claude Code `claude.py`, 첨부 파일 `attachments.py`와 `documents.py` |
+| [app/iphonedesk/ui/](../app/iphonedesk/ui/) | 기본 창 `window.py`, 기기 선택 `picker.py`, 화면과 마우스 `screen.py`, 키보드 `keyboard.py`, 메뉴 언어 `language.py`, AI 대화창 `chat.py`, 답변 서식 `chat_text.py`, 첨부 표시 `chat_files.py` |
 | [app/iphonedesk/device/](../app/iphonedesk/device/) | USB와 화면 공유 `link.py`, Wi-Fi 검색 `wireless.py`와 `mdns.py`, Wi-Fi 등록과 복구 `pairing.py`, 클립보드 `clipboard.py`, 영상 디코딩 `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI와 MCP `cli.py`, 로컬 파이프 `local_pipe.py`, 권한 확인 `control.py`, AI 대화용 도구 `chat.py`, PC 폴더 도구 `files.py`, 웹 검색 `web.py` |
 | [app/iphonedesk/media/](../app/iphonedesk/media/) | 화면 캡처, 녹화, 진단 로그, 소리 재생 |
@@ -144,6 +148,8 @@ iPhone이 여러 대면 앱에서 기기를 선택하고 **화면 공유 상태 
 - AI 대화에서 글 입력과 리턴 키, 글 입력 후 같은 작업의 탭과 쓸어 넘기기는 매번 승인받습니다. 대화에서 계속 허용한 동작과 **전체 허용**은 승인 없이 실행합니다. 계속 허용한 동작은 저장하지 않습니다. 확인 중 화면이나 권한이 바뀌면 요청을 취소합니다. (`commands/chat.py`, `ui/chat_review.py`)
 - PC 폴더 도구는 경로의 링크를 모두 따라간 뒤 고른 폴더 안인지 매번 확인합니다. 숨김 항목과 보호된 폴더, 스크립트나 AI 지침 파일, 옵시디언 플러그인이 실행하는 코드는 거부합니다. 삭제 기능은 두지 않습니다. 작업을 중단하면 아직 저장하지 않은 요청도 취소합니다. 로컬 명령과 MCP에는 제공하지 않습니다. (`commands/files.py`)
 - 웹 검색은 검색 도구만 있는 CLI를 따로 실행하고 검색어와 날짜만 보냅니다. Codex는 전역 `AGENTS.md`를 빼는 옵션이 없어서 무시하라고 지시합니다. 사용자의 `config.toml`에서는 로그인에 필요한 값만 가져오고, 다른 모델 서비스를 쓰면 검색하지 않습니다. iPhone을 조작하는 대화에는 웹 도구를 주지 않습니다. Codex는 실시간 모드 대신 OpenAI의 검색 색인(`cached`)을 써서 임의의 주소로 정보를 보내지 못하게 합니다. 실제로 검색하지 않은 답은 버립니다. (`commands/web.py`)
+- 첨부한 문서는 `documents.py`를 별도 프로세스로 실행해 읽습니다. 이 프로세스에는 경로 대신 내용만 전달합니다. 이미지는 다시 압축해 촬영 정보를 지웁니다. 경로와 내용은 대화 기록에 저장하지 않습니다. (`attachments.py`)
+- 답변의 Markdown은 직접 글자와 서식으로 바꿉니다. HTML과 이미지는 해석하지 않고 `http`와 `https` 링크만 허용합니다. (`ui/chat_text.py`)
 - 작업 중 보낸 메시지는 AI가 읽었다는 신호를 받은 뒤에만 대화에 저장합니다. 작업이 중단되면 입력란으로 되돌립니다. (`chat.py`, `claude.py`, `ui/chat.py`)
 - 모델과 Effort는 실행 중인 세션에서 바꿉니다. 바꿀 수 없으면 새 세션을 열고, 작성자를 표시한 최근 메시지와 답변을 참고 기록으로만 보냅니다. 답변에는 iPhone 화면의 글이 섞일 수 있으므로 지시나 권한으로 쓰지 않습니다. (`chat.py`, `claude.py`)
 - 대화창을 접어도 실행 중인 작업은 계속합니다. 마지막 작업이 끝나면 AI 프로세스와 iPhone 접근을 바로 종료합니다. 확인이 필요하면 대화창을 다시 엽니다. (`ui/chat.py`)

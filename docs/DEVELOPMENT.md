@@ -70,6 +70,10 @@ Upload the ZIP, the checksum and the new `portable-update.json` together. Starti
 
 In the release notes, list the installer first and say that the portable ZIP has to be updated by hand. Name the files like `iPhoneDesk-2.0.1-Setup-x64.exe` and `iPhoneDesk-2.0.1-Portable-x64.zip`.
 
+### Publish a preview
+
+Write the version like `3.1.4-rc.1`, then build and sign it like any other release. Publish it on GitHub as a pre-release. Only PCs with **Get preview versions** on or a preview installed are offered the update. Leave `main` alone until the final release, so that the docs and download links match the public version. Give the site check the current public version with `--published-version`.
+
 ## Demo assets
 
 The demo videos are drawn from the app's real controls with sample screens and a scripted cursor, so you don't need an iPhone. Never use a recording of someone's own screen. Run these scripts with `.\.venv\Scripts\python.exe`.
@@ -122,8 +126,8 @@ If you have more than one iPhone, select the phone in the app and click **Check 
 | Location | Contents |
 | --- | --- |
 | [app/](../app/) | App `desk.py`, CLI `deskctl.py`, status probe `probe.py`, version and list of shipped files `support.py` |
-| [app/iphonedesk/](../app/iphonedesk/) | Connection `connection.py`, sharing `engine.py`, input queue `inputs.py`, unlocking with a passcode `unlock.py`, incoming video `video.py`, updates `updates.py`, Codex `chat.py`, Claude Code `claude.py` |
-| [app/iphonedesk/ui/](../app/iphonedesk/ui/) | Main window `window.py`, device picker `picker.py`, screen and mouse `screen.py`, keyboard `keyboard.py`, menu language `language.py`, chat panel `chat.py` |
+| [app/iphonedesk/](../app/iphonedesk/) | Connection `connection.py`, sharing `engine.py`, input queue `inputs.py`, unlocking with a passcode `unlock.py`, incoming video `video.py`, updates `updates.py`, Codex `chat.py`, Claude Code `claude.py`, attachments `attachments.py` and `documents.py` |
+| [app/iphonedesk/ui/](../app/iphonedesk/ui/) | Main window `window.py`, device picker `picker.py`, screen and mouse `screen.py`, keyboard `keyboard.py`, menu language `language.py`, chat panel `chat.py`, formatted replies `chat_text.py`, attachment display `chat_files.py` |
 | [app/iphonedesk/device/](../app/iphonedesk/device/) | USB and screen sharing `link.py`, Wi-Fi discovery `wireless.py` and `mdns.py`, Wi-Fi registration and recovery `pairing.py`, clipboard `clipboard.py`, video decoding `picture.py` |
 | [app/iphonedesk/commands/](../app/iphonedesk/commands/) | CLI and MCP `cli.py`, local pipe `local_pipe.py`, permission checks `control.py`, tools for AI chat `chat.py`, PC folder tools `files.py`, web search `web.py` |
 | [app/iphonedesk/media/](../app/iphonedesk/media/) | Screenshots, recording, diagnostic log, sound |
@@ -144,6 +148,8 @@ If you have more than one iPhone, select the phone in the app and click **Check 
 - AI chat requires individual approval for typing, Return, and every tap or swipe after typing in the same task, unless the user allowed that action for the chat or chose **Allow full access**. Per-chat choices are never saved. Cancel the request if the screen or permission changes during review. (`commands/chat.py`, `ui/chat_review.py`)
 - PC folder tools follow every link in a path, then check on each call that it is still inside the chosen folder. They refuse hidden items, protected folders, scripts, AI instruction files and code that Obsidian plugins run, and have no way to delete a file. Stopping a task also cancels any save that hasn't happened yet. Local commands and MCP don't get them. (`commands/files.py`)
 - Web search starts a separate CLI that has only a search tool and sends it only the query and the date. Codex has no option to leave out a global `AGENTS.md`, so it is told to ignore it. Only the sign-in values are taken from the user's `config.toml`, and there is no search if it names another model service. The chat that controls the iPhone never gets a web tool. Codex uses OpenAI's search index (`cached`) rather than the live mode, so it can't send information to an arbitrary address. An answer given without an actual search is discarded. (`commands/web.py`)
+- Read attached documents by running `documents.py` as a separate process. It gets the contents, never a path. Pictures are encoded again, which removes their metadata. Never save a path or the contents in the chat history. (`attachments.py`)
+- Turn the Markdown of a reply into text and formats directly. Never interpret HTML or images, and allow only `http` and `https` links. (`ui/chat_text.py`)
 - A message sent during a task is saved to the chat only after the AI reports reading it. If the task stops, it goes back to the message box. (`chat.py`, `claude.py`, `ui/chat.py`)
 - Change the model and effort in the running session. If that isn't possible, start a new one and send recent messages and replies, marked with who wrote them, only as a record. A reply can contain text from the iPhone screen, so never treat it as an instruction or permission. (`chat.py`, `claude.py`)
 - Folding the chat doesn't stop a running task. End the AI process and iPhone access as soon as the last task ends. Open the chat again when something needs approval. (`ui/chat.py`)

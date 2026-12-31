@@ -2,6 +2,7 @@
 
 import sqlite3
 import time
+import unicodedata
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,7 +43,8 @@ CREATE TABLE IF NOT EXISTS messages (
     session_id TEXT NOT NULL REFERENCES sessions(id),
     role TEXT NOT NULL,
     body TEXT NOT NULL,
-    created INTEGER NOT NULL DEFAULT 0
+    created INTEGER NOT NULL DEFAULT 0,
+    files TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS conversation ON messages(session_id, seq);
 """
@@ -84,6 +86,11 @@ def _text(value: str) -> str:
     return value
 
 
+def _folded(text):
+    """Files from a Mac or an iPhone name Korean letters in parts."""
+    return unicodedata.normalize("NFC", text).casefold()
+
+
 class History:
     """One UI-thread connection. Each edit commits before returning."""
 
@@ -93,7 +100,7 @@ class History:
         existing = path.is_file()
         self._db = sqlite3.connect(path, timeout=1)
         try:
-            self._db.create_function("casefold", 1, str.casefold)
+            self._db.create_function("casefold", 1, _folded)
             self._db.executescript(_SCHEMA)
             with self._db:
                 # Include schema changes and the one-time import in the same transaction.
@@ -105,6 +112,8 @@ class History:
                 columns = {row[1] for row in self._db.execute("PRAGMA table_info(messages)")}
                 if "created" not in columns:  # Zero marks a message from before times were kept.
                     self._db.execute("ALTER TABLE messages ADD COLUMN created INTEGER NOT NULL DEFAULT 0")
+                if "files" not in columns:  # Names of attachments, one per line. Never their contents.
+                    self._db.execute("ALTER TABLE messages ADD COLUMN files TEXT NOT NULL DEFAULT ''")
                 if not self._db.execute("PRAGMA table_info(preferences)").fetchone():
                     self._import_preferences()
             # secure_delete applies to future edits. Compact pre-existing databases once,
@@ -229,12 +238,13 @@ class History:
             + """
             WHERE archived = :archived AND (
                 :term = '' OR instr(casefold(title), :term) OR EXISTS (
-                    SELECT 1 FROM messages WHERE session_id = sessions.id AND instr(casefold(body), :term)
+                    SELECT 1 FROM messages WHERE session_id = sessions.id
+                    AND (instr(casefold(body), :term) OR instr(casefold(files), :term))
                 )
             )
             ORDER BY pinned DESC, updated_ns DESC, rowid DESC
             """,
-            {"archived": archived, "term": search.strip().casefold()},
+            {"archived": archived, "term": _folded(search.strip())},
         )
         return [_session(row) for row in rows]
 
@@ -265,14 +275,14 @@ class History:
             self._db.execute("DELETE FROM messages WHERE session_id = ?", (key,))
             self._update("DELETE FROM sessions WHERE id = ?", key)
 
-    def append(self, key: str, role: str, text: str) -> None:
+    def append(self, key: str, role: str, text: str, files: tuple[str, ...] = ()) -> None:
         if role not in ("user", "assistant", "system"):
             raise ValueError("Invalid transcript role")
         with self._db:
             self._update("UPDATE sessions SET updated_ns = ? WHERE id = ?", key, time.time_ns())
             self._db.execute(
-                "INSERT INTO messages (session_id, role, body, created) VALUES (?, ?, ?, ?)",
-                (key, role, _text(text), int(time.time())),
+                "INSERT INTO messages (session_id, role, body, created, files) VALUES (?, ?, ?, ?, ?)",
+                (key, role, _text(text), int(time.time()), "\n".join(files)),
             )
 
     def messages(self, key: str) -> list[tuple[str, str]]:
@@ -285,6 +295,11 @@ class History:
         """When each message was saved, in the same order as messages()."""
         rows = self._db.execute("SELECT created FROM messages WHERE session_id = ? ORDER BY seq", (key,))
         return [row[0] for row in rows]
+
+    def files(self, key: str) -> list[tuple[str, ...]]:
+        """The names of what each message carried, in the same order as messages()."""
+        rows = self._db.execute("SELECT files FROM messages WHERE session_id = ? ORDER BY seq", (key,))
+        return [tuple(filter(None, row[0].split("\n"))) for row in rows]
 
     def select(self, key: str | None, *, defaults: Options | None = None) -> None:
         if key is not None and self.get(key).archived:

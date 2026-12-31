@@ -205,7 +205,7 @@ def _private(name, attributes):
     )
 
 
-def _decode(raw):
+def decode(raw):
     """Return the byte order mark, codec and text so an edit can keep them."""
     for mark, codec in (
         (codecs.BOM_UTF8, "utf-8"),
@@ -396,7 +396,7 @@ class Folder:
     def _find(entry, query):
         """The first matching line."""
         try:
-            text = _decode(Path(entry.path).read_bytes())[2].replace("\r\n", "\n")
+            text = decode(Path(entry.path).read_bytes())[2].replace("\r\n", "\n")
         except (OSError, Refused):
             return None
         start = 0
@@ -409,7 +409,7 @@ class Folder:
 
     def read(self, path, start):
         _, path = self._resolve(path)
-        text = _decode(_load(path))[2].replace("\r\n", "\n")
+        text = decode(_load(path))[2].replace("\r\n", "\n")
         end = start + MAX_TEXT
         return {"text": text[start:end], **({"next": end} if len(text) > end else {})}
 
@@ -453,7 +453,7 @@ class Folder:
         if not path.exists():
             return self.create(path.relative_to(root).as_posix(), text)
         raw = _load(path)
-        _, codec, before = _decode(raw)
+        _, codec, before = decode(raw)
         if before and not before.endswith("\n"):
             text = "\n" + text
         self._check_text(before + text)
@@ -468,7 +468,7 @@ class Folder:
     def edit(self, path, old, new):
         root, path = self._target(path)
         raw = _load(path)
-        mark, codec, text = _decode(raw)
+        mark, codec, text = decode(raw)
         start, end, new = _place(text, old, new)
         text = text[:start] + _newlines(new, text) + text[end:]
         self._check_text(text)

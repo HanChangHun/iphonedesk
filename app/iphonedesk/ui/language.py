@@ -146,8 +146,12 @@ ENGLISH = {
     "이어 가면 이 대화의 최근 메시지와 답변이 {}에 전송됩니다.": (
         "If you continue, recent messages and replies in this chat are sent to {}."
     ),
-    "AI가 본 iPhone 화면과 PC 파일은 보내지 않습니다. 답변에 옮겨 적은 내용은 함께 전송됩니다.": (
-        "iPhone screens and PC files the AI saw aren't sent. Anything it copied into a reply is."
+    (
+        "AI가 본 iPhone 화면과 PC 파일은 보내지 않고, 첨부 파일은 이름만 보냅니다. "
+        "답변에 옮겨 적은 내용은 함께 전송됩니다."
+    ): (
+        "iPhone screens and PC files the AI saw aren't sent, and attachments only by name. "
+        "Anything it copied into a reply is sent."
     ),
     "이어 가기": "Continue",
     "기본 모델": "Default model",
@@ -220,6 +224,47 @@ ENGLISH = {
     "다른 도구가 iPhone을 사용 중입니다.": "Another tool is using the iPhone.",
     "iPhone을 조작할 수 있는 모드로 연결해 주세요.": "Connect your iPhone with control enabled.",
     "메시지는 8,000자까지 보낼 수 있습니다.": "Messages can be up to 8,000 characters.",
+    "파일 첨부": "Attach files",
+    "첨부 취소": "Remove attachment",
+    "첨부할 파일 선택": "Choose files to attach",
+    "이미지와 문서": "Pictures and documents",
+    "모든 파일": "All files",
+    "파일": "File",
+    "붙여 넣은 이미지": "Pasted picture",
+    "읽는 중…": "Reading…",
+    "첨부한 파일을 확인해 줘.": "Please look at the attached files.",
+    "이 AI에는 파일을 첨부할 수 없습니다. 첨부를 취소하고 보내 주세요.": (
+        "This AI can't take attachments. Remove them and send again."
+    ),
+    "첨부 파일을 읽고 있습니다. 잠시 후 보내 주세요.": "Still reading the attachments. Send again in a moment.",
+    "파일은 한 번에 5개까지 첨부할 수 있습니다.": "You can attach up to 5 files at a time.",
+    "첨부한 문서가 너무 깁니다. 나누어 보내 주세요.": (
+        "The attached documents are too long together. Send them separately."
+    ),
+    "파일이 너무 큽니다. 50MB까지 첨부할 수 있습니다.": "This file is too large. The limit is 50 MB.",
+    "이미지가 너무 큽니다. 크기를 줄여서 첨부해 주세요.": "This picture is too large. Attach a smaller copy.",
+    "폴더는 첨부할 수 없습니다. PC 폴더 접근을 사용해 주세요.": (
+        "Folders can't be attached. Use PC folder access instead."
+    ),
+    "빈 파일입니다.": "This file is empty.",
+    "파일을 열 수 없습니다.": "This file can't be opened.",
+    "이 형식은 첨부할 수 없습니다.": "This type of file can't be attached.",
+    "이미지를 열 수 없습니다.": "This picture can't be opened.",
+    "HEIC 사진을 열 수 없습니다. JPEG로 바꿔서 첨부해 주세요.": (
+        "This HEIC photo can't be opened. Attach it as a JPEG."
+    ),
+    "문서를 읽을 수 없습니다.": "This document can't be read.",
+    "문서가 길어서 앞부분만 첨부했습니다.": "Only the beginning is attached, because the document is long.",
+    "글자가 없는 쪽은 첨부하지 못했습니다.": "Pages without text couldn't be attached.",
+    "일부 글자가 빠졌을 수 있습니다.": "Some letters may be missing.",
+    "암호가 걸린 문서는 첨부할 수 없습니다.": "Password-protected documents can't be attached.",
+    "보호된 문서라 내용을 읽을 수 없습니다.": "This document is protected and can't be read.",
+    "문서에서 글자를 찾지 못했습니다. 이미지로 첨부해 주세요.": (
+        "No text was found in this document. Attach it as a picture."
+    ),
+    "다시 보내지 못했습니다. 필요하면 다시 첨부해 주세요.": "Couldn't be sent again. Attach it again if needed.",
+    "링크 열기": "Open link",
+    "링크 주소 복사": "Copy link address",
     "iPhone 접근 꺼짐": "iPhone access off",
     "대화 목록": "Chats",
     "새 대화": "New chat",
@@ -239,10 +284,15 @@ ENGLISH = {
     "설정에서 배터리 사용량을 찾아 줘": "Find battery usage in Settings",
     "{provider}에 메시지 보내기": "Message {provider}",
     "대화와 허용한 화면은 AI 모델에 전송됩니다.": "Chats and approved screens go to the AI model.",
-    "대화와 허용한 화면, 관련 메모리를 AI에 보냅니다.": "Chats, approved screens and relevant memories go to the AI.",
-    "대화와 허용한 화면, PC 폴더의 파일을 AI에 보냅니다.": "Chats, approved screens and PC folder files go to the AI.",
-    "대화와 허용한 화면, 메모리, PC 폴더의 파일을 AI에 보냅니다.": (
-        "Chats, screens, memories and PC folder files go to the AI."
+    "대화와 첨부 파일, 허용한 화면을 AI에 보냅니다.": "Chats, attachments and approved screens go to the AI.",
+    "대화와 첨부 파일, 허용한 화면, 관련 메모리를 AI에 보냅니다.": (
+        "Chats, attachments, approved screens and relevant memories go to the AI."
+    ),
+    "대화와 첨부 파일, 허용한 화면, PC 폴더의 파일을 AI에 보냅니다.": (
+        "Chats, attachments, approved screens and PC folder files go to the AI."
+    ),
+    "대화와 첨부 파일, 허용한 화면, 메모리, PC 폴더의 파일을 AI에 보냅니다.": (
+        "Chats, attachments, screens, memories and PC folder files go to the AI."
     ),
     "이 PC에 메모리를 자동 저장합니다.": "Memories are saved automatically on this PC.",
     "메시지 복사": "Copy message",
@@ -712,6 +762,7 @@ ENGLISH = {
     "새 버전이 있습니다. ‘GitHub에서 보기’를 누르세요.": "Update available. Choose View on GitHub.",
     "배포 페이지를 열 수 없습니다. 인터넷 연결을 확인하세요.": "Can’t open the release page. Check your connection.",
     "업데이트": "Updates",
+    "시험판도 받기": "Get preview versions",
     "업데이트 자동 확인": "Automatically check for updates",
     "새 버전": "Update",
     "설치 및 다시 시작": "Install & restart",
@@ -1045,6 +1096,15 @@ ENGLISH = {
         "See what the AI is doing and for how long. The AI also names each chat."
     ),
     "메시지마다 복사 버튼과 시간이 나옵니다.": ("Each message now has a copy button and its time."),
+    "AI 답변에 제목, 목록, 표 같은 서식이 적용되고 링크도 누를 수 있습니다.": (
+        "AI replies now show headings, lists and tables, and their links open with a click."
+    ),
+    "AI 대화에 이미지와 PDF, Word, Excel, PowerPoint, 한글 문서를 첨부할 수 있습니다.": (
+        "You can attach pictures and PDF, Word, Excel, PowerPoint and Hangul documents to an AI chat."
+    ),
+    "설정에서 ‘시험판도 받기’를 켜면 새 기능을 먼저 써 볼 수 있습니다.": (
+        "Turn on “Get preview versions” in Settings to try new features first."
+    ),
     "AI가 웹에서 최신 정보를 찾을 수 있습니다. 설정의 AI 탭에서 웹 검색을 켜세요.": (
         "The AI can look up current information on the web. Turn on Web search on the AI tab in Settings."
     ),

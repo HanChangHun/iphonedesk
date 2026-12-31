@@ -45,8 +45,10 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Start a task and fold the chat. Wait for it to end and open the chat. Then start a task that types text with **Allow screen and control** and fold the chat again. | The task continues while folded and a notice appears when it ends. In the second task, the chat opens again with the approval prompt. |
 | Open **⋯ → Settings → AI**. Sign out of one CLI and click **Check again**. | The account, plan and default model match what each CLI shows. The signed-out one tells you how to sign in. |
 | Send two messages and stop the task before the AI reads them. | Both return to the message box, and the AI does nothing more. |
+| Drop a PDF, a Word file and a Hangul (HWP) file from File Explorer on the chat. Paste a screenshot and a HEIC photo taken on the iPhone with `Ctrl + V`. Remove one and ask what's in the rest. Try both Codex and Claude Code. | The files appear above the message box, and the AI knows what is in the ones you kept. After you reopen the chat, only the names remain. |
+| Ask for a reply with a heading, a list, a table and a link, then click the link. | The reply is formatted and the link opens in the default browser. Nothing is cut off in a narrow window. |
 | Choose **Allow reading and writing** for a test folder and ask for a new note about what's on the iPhone screen. Switch to **Allow reading only** and ask for a change. | The first request creates the note and shows a saved message. After the switch, the AI can read the note but not change it. |
-| Ask the AI to look up today's weather on the web. Turn on **Web search** under **⋯ → Settings → AI** and ask again. Ask once more and click **Stop task** during the search. Try both Codex and Claude Code. | While it's off, the AI explains how to turn it on. Once on, it searches without asking and answers with source addresses. Stopping also ends the search at once. |
+| Ask the AI to look up today's weather on the web. Turn on **Web search** under **⋯ → Settings → AI** and ask again. Ask once more and click **Stop task** during the search. Try both Codex and Claude Code. | While it's off, the AI explains how to turn it on. Once on, it searches without asking and answers with links to its sources. Stopping also ends the search at once. |
 
 ## Connection and controls
 

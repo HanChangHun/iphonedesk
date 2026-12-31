@@ -2,21 +2,24 @@
 
 import sqlite3
 import tempfile
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, Qt
-from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QTextCursor
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRect, QSettings, Qt, QUrl
+from PySide6.QtGui import QContextMenuEvent, QDragEnterEvent, QDropEvent, QImage, QMouseEvent, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton
 
+from iphonedesk.attachments import CUT, File, Unusable
 from iphonedesk.chat_options import Model, Options
 from iphonedesk.claude import ClaudeChat
 from iphonedesk.commands.control import Commands, View
 from iphonedesk.ui.chat import WIDTH, Bubble, ChatPanel, Composer, MessageFooter
+from iphonedesk.ui.chat_files import Attached, Preparer, Sent
 from iphonedesk.ui.chat_review import InputReview
 from iphonedesk.ui.widgets import DeskDialog
 from tests.fixtures import WindowTestCase, app_screen
@@ -1473,6 +1476,409 @@ class ChatWindowTests(WindowTestCase):
             p.close_btn.click()
             self.assertIsNone(self.engine.control.permission)
 
+    def attach(self, *names, error=""):
+        """Attach made-up files and wait for the worker thread."""
+        p = self.w.chat
+
+        def prepare(source, started):
+            if error:
+                raise Unusable(error)
+            thumb = QImage(8, 8, QImage.Format.Format_RGB32) if source.endswith("png") else None
+            return File(Path(source).name, "eA==", "image/png" if thumb else "", thumb=thumb)
+
+        with (
+            patch("iphonedesk.ui.chat_files.load", side_effect=lambda source: source),
+            patch("iphonedesk.ui.chat_files.prepare", side_effect=prepare),
+        ):
+            p.attach(list(names))
+            end = time.monotonic() + 10
+            while any(not item.file for item in p.files) and time.monotonic() < end:
+                self.app.processEvents()
+                time.sleep(0.002)
+
+    def test_a_reply_is_formatted_while_the_users_words_stay_as_typed(self):
+        p = self.open_chat()
+        self.complete("**굵게** https://e.com", "**결과(표)**입니다.\n[문서](https://e.com/a)")
+        mine, reply = p.scroll.findChildren(Bubble)
+        self.assertEqual(mine.toPlainText(), "**굵게** https://e.com")
+        self.assertEqual(reply.toPlainText(), "결과(표)입니다.\n문서")
+        self.assertEqual(reply.source, "**결과(표)**입니다.\n[문서](https://e.com/a)")
+        # Only a reply with a link is a stop for the Tab key.
+        self.assertEqual(reply.focusPolicy(), Qt.FocusPolicy.StrongFocus)
+        self.assertEqual(mine.focusPolicy(), Qt.FocusPolicy.ClickFocus)
+        with patch("iphonedesk.ui.chat.QDesktopServices.openUrl") as opened:
+            cursor = reply.document().find("문서")
+            spot = reply.cursorRect(cursor).center() - QPoint(8, 0)
+            QTest.mouseClick(reply.viewport(), Qt.MouseButton.LeftButton, pos=spot)
+            opened.assert_called_once_with(QUrl("https://e.com/a"))
+            opened.reset_mock()
+            for address in ("file:///C:/Windows/win.ini", "ms-settings:bluetooth", "https://a@b.com/"):
+                reply.open_link(QUrl(address))
+            opened.assert_not_called()
+        self.assertIsNone(reply.loadResource(2, QUrl("file:///C:/Windows/win.ini")))
+
+    def test_a_long_reply_is_not_formatted_again_for_every_word(self):
+        p = self.open_chat()
+        server = self.start("질문")
+        with patch.object(Bubble, "_fill", autospec=True, side_effect=Bubble._fill) as fill:
+            for word in range(200):
+                server.notify("item/agentMessage/delta", itemId="a", delta=f"낱말{word} ")
+            self.assertLess(fill.call_count, 60)
+            server.notify("turn/completed", turn={"id": "turn", "status": "completed"})
+            self.app.processEvents()
+        reply = p.scroll.findChildren(Bubble)[-1]
+        self.assertTrue(reply.toPlainText().endswith("낱말199"))
+        self.assertFalse(reply.late.isActive())
+
+    def test_a_reply_that_cannot_be_formatted_is_shown_as_it_is(self):
+        p = self.open_chat()
+        with patch("iphonedesk.ui.chat.fill", side_effect=IndexError):
+            self.complete("질문", "**답**")
+        self.assertEqual(p.scroll.findChildren(Bubble)[-1].toPlainText(), "**답**")
+        self.assertEqual(p.records[-1], ("assistant", "**답**"))
+
+    def test_attachments_go_with_one_message_and_only_their_names_stay(self):
+        p = self.open_chat()
+        self.attach("C:/a/화면.png", "C:/a/보고서.hwp")
+        self.assertTrue(p.strip.isVisible())
+        server = self.start("")
+        self.assertEqual((p.files, p.strip.isVisible()), ([], False))
+        sent = server.sent[-1]["params"]["input"]
+        self.assertEqual([item["type"] for item in sent], ["text", "image"])
+        self.assertTrue(sent[0]["text"].endswith(p.ui("첨부한 파일을 확인해 줘.")))
+        self.assertEqual(len(p.scroll.findChildren(Sent)), 1)
+        self.finish(server, "봤습니다.")
+        self.assertEqual(p.db.files(p.key), [("화면.png", "보고서.hwp"), ()])
+        self.assertNotIn("eA==", str(p.db._db.execute("SELECT * FROM messages").fetchall()))
+        self.finish(self.start("다음"), "네")
+        self.assertEqual(len(server.sent[-1]["params"]["input"]), 1)
+        # A new session knows that something was there, but gets neither the file nor a wrong claim.
+        key = p.key
+        p.new_chat()
+        p.select(key)
+        self.assertEqual(len(p.scroll.findChildren(Sent)), 1)
+        text = self.start("이어서").sent[-1]["params"]["input"][0]["text"]
+        self.assertIn("[Attached to this message, no longer available: 화면.png, 보고서.hwp]", text)
+
+    def test_attachments_wait_with_their_message_and_come_back_with_it(self):
+        values = self.remember()
+        p = self.open_chat()
+        server = self.start("작업")
+        self.attach("C:/a/1.png")
+        self.enter("이것도")
+        self.assertEqual(server.sent[-1]["method"], "turn/steer")
+        self.assertEqual(server.sent[-1]["params"]["input"][1]["type"], "image")
+        self.assertEqual(p.files, [])
+        self.read(server, "이것도")
+        self.assertEqual(p.db.files(p.key), [(), ("1.png",)])
+        values["chatRunning"] = "queue"
+        self.attach("C:/a/2.png")
+        self.enter("다음")
+        item = p.waiting[0]
+        p.take_back(item)
+        self.assertEqual((p.editor.toPlainText(), [f.name for f in p.files]), ("다음", ["2.png"]))
+        p.submit()
+        self.attach("C:/a/3.png")
+        p.editor.setPlainText("쓰는 중")
+        p.stop()
+        self.assertEqual(p.editor.toPlainText(), "다음\n\n쓰는 중")
+        self.assertEqual([f.name for f in p.files], ["2.png", "3.png"])
+
+    def test_a_queued_message_takes_its_attachments_into_the_next_task(self):
+        values = self.remember()
+        p = self.open_chat()
+        server = self.start("작업")
+        values["chatRunning"] = "queue"
+        self.attach("C:/a/2.png")
+        self.enter("다음")
+        self.attach("C:/a/draft.png")
+        self.finish(server, "답")
+        self.assertEqual(server.sent[-1]["params"]["input"][1]["type"], "image")
+        self.assertEqual([f.name for f in p.files], ["draft.png"])
+
+    def test_a_failed_start_and_a_pause_never_lose_attachments(self):
+        p = self.open_chat()
+        self.attach("C:/a/1.png")
+        p.editor.setPlainText("봐 줘")
+        p.send_btn.click()
+        p.stop()
+        self.assertEqual((p.editor.toPlainText(), [f.name for f in p.files]), ("봐 줘", ["1.png"]))
+        self.start("봐 줘")
+        p.pause()
+        self.assertEqual(p.files, [])
+        p.resume_btn.click()
+        server = p.client.process
+        for reply in ({}, {"requiresOpenaiAuth": False}, isolated()):
+            server.respond(reply)
+        self.assertEqual(server.sent[-1]["params"]["input"][1]["type"], "image")
+        server.respond({"turn": {"id": "turn"}})
+        self.finish(server, "답")
+        self.assertEqual(p.turn_files, [])
+
+    def test_a_task_that_fails_gives_its_attachments_back_once(self):
+        p = self.open_chat()
+        self.attach("C:/a/1.png")
+        server = self.start("봐 줘")
+        self.attach("C:/a/2.png")
+        self.enter("이것도")
+        self.read(server, "이것도")
+        self.attach("C:/a/draft.png")
+        server.notify("turn/completed", turn={"id": "turn", "status": "failed"})
+        self.assertEqual((p.status, p.turn_files), ("failed", []))
+        self.assertEqual([f.name for f in p.files], ["1.png", "2.png", "draft.png"])
+        self.assertEqual(p.editor.toPlainText(), "")  # The messages are in the chat already.
+        p.editor.setPlainText("다시")
+        p.submit()
+        p.client.stop("failed")  # Before the AI took it
+        self.assertEqual([f.name for f in p.files], ["1.png", "2.png", "draft.png"])
+        self.start("다시")
+        p.stop()
+        self.assertEqual(p.files, [])
+
+    def test_resume_sends_what_fits_and_survives_a_refused_message(self):
+        p = self.open_chat()
+        self.attach(*(f"C:/a/{n}.png" for n in range(4)))
+        server = self.start("작업")
+        self.attach("C:/a/4.png", "C:/a/5.png")
+        self.enter("이것도")
+        self.read(server, "이것도")
+        p.pause()
+        with patch.object(p.preparer, "start"):
+            p.attach(["C:/a/slow.png"])
+        p.editor.setPlainText("보내기")
+        p.submit()
+        self.assertEqual(p.status, "attach_busy")
+        self.assertTrue(p.resume_btn.isVisible())
+        p.detach(p.files[0])
+        self.assertEqual(p.status, "paused")
+        p.editor.clear()
+        p.resume_btn.click()
+        self.assertEqual([item.name for item in p.turn_files], [f"{n}.png" for n in range(5)])
+        self.assertIn(
+            "5.png: " + p.ui("다시 보내지 못했습니다. 필요하면 다시 첨부해 주세요."), p.notice.text()
+        )
+
+    def test_attachments_stay_with_the_draft_of_their_chat(self):
+        p = self.open_chat()
+        self.complete("첫 대화", "답")
+        key = p.key
+        self.attach("C:/a/1.png")
+        p.new_chat()
+        self.assertEqual((p.files, p.strip.isVisible()), ([], False))
+        p.select(key)
+        self.assertEqual([f.name for f in p.files], ["1.png"])
+        # An unsent file must not change the provider of a new chat either.
+        p.new_chat()
+        self.attach("C:/a/2.png")
+        p.settings.installed = ("claude",)
+        p.settings.activate(choose=True)
+        self.assertEqual((p.client.provider, len(p.files)), ("codex", 1))
+
+    def test_a_late_result_only_reaches_the_draft_it_belongs_to(self):
+        p = self.open_chat()
+        self.complete("첫 대화", "답")
+        key = p.key
+        with patch.object(p.preparer, "start") as start:
+            p.attach(["C:/a/slow.png", "C:/a/bad.pdf", "C:/a/gone.png"])
+        slow, bad, gone = (call.args[0] for call in start.call_args_list)
+        p.detach(gone)
+        p.editor.setPlainText("보내기")
+        p.submit()
+        self.assertEqual((p.client.busy, p.status), (False, "attach_busy"))
+        p.new_chat()
+        for item, result in ((slow, File("slow.png", "eA==", "image/png")), (bad, "오류"), (gone, "오류")):
+            p.preparer.done.emit(item, result)
+        self.assertTrue(p.notice.isHidden())
+        p.select(key)
+        self.assertEqual(p.notice.text(), "bad.pdf: 오류")
+        self.assertEqual(p.files, [slow])
+        self.assertTrue(slow.file)
+
+    def test_problems_with_a_file_are_told_beside_its_name(self):
+        p = self.open_chat()
+        self.attach("C:/a/" + "아주긴이름" * 20 + ".pdf", error="문서를 읽을 수 없습니다.")
+        self.assertEqual(p.files, [])
+        self.assertIn(p.ui("문서를 읽을 수 없습니다."), p.notice.text())
+        self.assertLess(len(p.notice.text()), 60)
+        with patch.object(p.preparer, "start"):
+            p.attach([f"C:/a/{n}.png" for n in range(9)])
+        many = p.ui("파일은 한 번에 5개까지 첨부할 수 있습니다.")
+        items = list(p.files)
+        for item, result in zip(
+            items, (File("0", "x", warning=CUT), "오류", "오류", "다른 오류"), strict=False
+        ):
+            p.preparer.done.emit(item, result)
+        told = [many, "0.png: " + p.ui(CUT), "1.png, 2.png: 오류", "3.png: 다른 오류"]
+        self.assertEqual(p.notice.text().split("\n"), told)
+        self.assertEqual((p.files, p.status), ([items[0], items[4]], ""))
+        self.w.set_language("en")
+        self.assertIn(p.ui(CUT), p.notice.text())
+        p.detach(items[4])
+        self.assertTrue(p.notice.isHidden())
+        # The next step of a running task doesn't hide it.
+        self.start("작업")
+        self.attach("C:/a/scan.pdf", error="오류")
+        p.client.progress.emit("iphone_screen")
+        self.assertEqual(p.notice.text(), "scan.pdf: 오류")
+
+    def test_many_problems_leave_room_for_the_chat(self):
+        p = self.open_chat()
+        self.complete("질문", "답")
+        p.problems = [(f"{n}.bin", f"이유 {n}") for n in range(4)]
+        self.w.resize(self.w.width(), 442)
+        self.app.processEvents()
+        self.assertEqual(p.notice.text(), "3.bin: 이유 3")
+        self.assertIn("0.bin: 이유 0", p.notice.toolTip())
+        self.w.resize(self.w.width(), 700)
+        self.app.processEvents()
+        self.assertEqual(len(p.notice.text().split("\n")), 4)
+        self.assertEqual(p.notice.toolTip(), "")
+
+    def test_a_new_chat_drops_unsent_files_and_old_errors_stay_solved(self):
+        p = self.open_chat()
+        p.set_status("options")
+        with patch.object(p.preparer, "start"):
+            p.attach(["C:/a/slow.pdf"])
+        (slow,) = p.files
+        p.editor.setPlainText("보내기")
+        p.submit()
+        self.assertEqual(p.status, "attach_busy")
+        p.preparer.done.emit(slow, File("slow.pdf", "x"))
+        self.assertEqual((p.status, p.notice.isHidden()), ("", True))
+        p.new_chat()
+        self.assertTrue(slow.gone)
+
+    def test_a_removed_file_never_holds_up_the_next_one(self):
+        preparer, reading, stopped = Preparer(None), threading.Event(), threading.Event()
+        slow, picture, late = Attached("slow.pdf"), Attached("1.png"), Attached("2.png")
+        found = []
+        preparer.done.connect(lambda item, result: found.append((item, result)))
+
+        def prepare(name, started):
+            if name == "slow.pdf":
+                started(stopped.set)
+                reading.set()
+                stopped.wait(10)
+            return File(name, "x")
+
+        def wait(count):
+            end = time.monotonic() + 10
+            while len(found) < count and time.monotonic() < end:
+                self.app.processEvents()
+                time.sleep(0.002)
+
+        with (
+            patch("iphonedesk.ui.chat_files.load", side_effect=lambda source: source),
+            patch("iphonedesk.ui.chat_files.prepare", side_effect=prepare),
+        ):
+            preparer.start(slow, "slow.pdf")
+            self.assertTrue(reading.wait(10))
+            preparer.start(picture, "1.png")
+            slow.discard()
+            wait(2)
+            self.assertCountEqual([item for item, _ in found], [slow, picture])
+            preparer.close()
+            preparer.start(late, "2.png")
+            time.sleep(0.05)
+            self.app.processEvents()
+        self.assertEqual(len(found), 2)
+        preparer.lock.release()
+
+    def test_attachments_never_widen_a_narrow_chat(self):
+        p = self.open_chat()
+        p.setFixedWidth(254)
+        thumb = QImage(8, 8, QImage.Format.Format_RGB32)
+        pictures = [Attached(f"{n}.png", File("", "", "image/png", thumb=thumb)) for n in range(5)]
+        for files in (pictures, [Attached("quarterly_revenue_and_expense_forecast_final_v12.docx")]):
+            p.bubble("user", "비교해 줘 " * 9, files)
+            p.bubble("assistant", "줄\n" * 60)  # The scroll bar takes some of the width.
+            for _ in range(4):
+                self.app.processEvents()
+            self.assertTrue(p.scroll.verticalScrollBar().isVisible())
+            self.assertLessEqual(p.scroll.widget().width(), p.scroll.viewport().width())
+
+    def test_tab_scrolls_to_the_next_link(self):
+        p = self.open_chat()
+        p.bubble("assistant", "[가](https://e.com/1)\n\n" + "줄\n\n" * 80 + "[나](https://e.com/2)")
+        for _ in range(4):
+            self.app.processEvents()
+        bar, reply = p.scroll.verticalScrollBar(), p.scroll.findChildren(Bubble)[-1]
+        bar.setValue(0)
+        reply.setFocus()
+        QTest.keyClick(reply, Qt.Key.Key_Tab)
+        QTest.keyClick(reply, Qt.Key.Key_Tab)
+        self.assertEqual(reply.textCursor().charFormat().anchorHref(), "https://e.com/2")
+        self.assertGreater(bar.value(), bar.maximum() - 60)
+
+    def test_too_much_text_or_an_ai_without_attachments_keeps_the_message(self):
+        p = self.open_chat()
+        self.attach("C:/a/1.txt")
+        p.editor.setPlainText("보내기")
+        with patch("iphonedesk.ui.chat.fits", return_value=False):
+            p.submit()
+        self.assertEqual((p.status, p.client.busy, len(p.files)), ("attach_long", False, 1))
+        p.client.can_attach = False
+        p.submit()
+        self.assertEqual((p.status, p.client.busy, len(p.files)), ("attach_off", False, 1))
+        p.sync_send()
+        self.assertFalse(p.attach_btn.isVisible())
+        p.attach(["C:/a/2.txt"])
+        self.assertEqual(len(p.files), 1)
+
+    def test_a_paste_or_drop_attaches_files_and_never_moves_them(self):
+        p = self.open_chat()
+        files, text = QMimeData(), QMimeData()
+        files.setUrls([QUrl.fromLocalFile("C:/a/1.png")])
+        text.setText("글")
+        both = Qt.DropAction.CopyAction | Qt.DropAction.MoveAction
+        buttons = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier
+        with patch.object(p, "attach") as attach:
+            p.editor.insertFromMimeData(files)
+            p.editor.insertFromMimeData(text)
+            self.assertEqual(p.editor.toPlainText(), "글")
+            attach.assert_called_once_with(["C:/a/1.png"])
+        enter = QDragEnterEvent(QPoint(5, 5), both, files, *buttons)
+        p.editor.dragEnterEvent(enter)
+        self.assertFalse(enter.isAccepted())  # The panel takes it instead.
+        p.dragEnterEvent(enter)
+        self.assertTrue(p.box.property("drop"))
+        drop = QDropEvent(QPointF(5, 5), both, files, *buttons)
+        with patch.object(p.preparer, "start"):
+            p.dropEvent(drop)
+        self.assertEqual(drop.dropAction(), Qt.DropAction.CopyAction)
+        self.assertEqual(([item.name for item in p.files], p.box.property("drop")), (["1.png"], False))
+        p.toggle_list()
+        refused = QDragEnterEvent(QPoint(5, 5), both, files, *buttons)
+        p.dragEnterEvent(refused)
+        self.assertFalse(refused.isAccepted())
+
+    def test_removing_an_attachment_by_keyboard_never_types_on_the_iphone(self):
+        self.live()
+        p = self.open_chat()
+        self.attach("C:/a/1.png", "C:/a/2.png")
+        remove = p.strip.findChildren(QPushButton)[0]
+        self.assertIn("1.png", remove.accessibleName())
+        remove.setFocus()
+        QTest.keyClick(remove, Qt.Key.Key_Space)
+        self.assertEqual([item.name for item in p.files], ["2.png"])
+        self.assertIs(self.w.focusWidget(), p.editor)
+        self.w.set_language("en")
+        self.assertIn("2.png", p.strip.findChildren(QPushButton)[0].accessibleName())
+
+    def test_every_button_fits_the_narrowest_chat_during_a_task(self):
+        p = self.open_chat()
+        p.setFixedWidth(254)
+        self.start("작업")
+        self.attach(*(f"C:/a/{n}.png" for n in range(5)))
+        p.editor.setPlainText("다음")
+        for _ in range(4):
+            self.app.processEvents()
+        self.assertTrue(all(button.isVisible() for button in p.tools))
+        right = p.send_btn.mapTo(p, p.send_btn.rect().topRight()).x()
+        self.assertLess(right, p.width())
+        self.assertGreaterEqual(p.attach_btn.x(), p.access_btn.geometry().right())
+        self.assertEqual(p.strip.horizontalScrollBar().maximum(), 0)
+
     def test_plain_text_and_wrapping(self):
         p = self.open_chat()
         answer = "<img src='file:///never'>\n" + "긴 단어와 URL " * 10 + "x" * 350
@@ -1821,7 +2227,7 @@ class ChatWindowTests(WindowTestCase):
             p.choose_provider("claude")
         self.assertEqual(shown, ["Claude Code에서 이어 갈까요?", "취소", "새 대화", "이어 가기"])
         self.assertIn("이어 가면 이 대화의 최근 메시지와 답변이 Claude Code에 전송됩니다.", told)
-        self.assertTrue(any("iPhone 화면과 PC 파일은 보내지 않습니다" in text for text in told))
+        self.assertTrue(any("PC 파일은 보내지 않고, 첨부 파일은 이름만 보냅니다" in text for text in told))
         self.assertIsInstance(p.client, ClaudeChat)
         self.assertEqual((p.key, p.title, p.editor.toPlainText()), (key, title, "쓰는 중"))
         self.assertEqual(p.records, [("user", "동굴 몇 칸?"), ("assistant", "50칸입니다.")])

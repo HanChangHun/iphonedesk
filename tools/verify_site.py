@@ -156,10 +156,14 @@ def main():
     if en.ids != ko.ids:
         raise ValueError(f"Language switching needs matching section IDs ({en.ids ^ ko.ids})")
     version = re.search(
-        r'^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$', (ROOT / "app/support.py").read_text("utf8"), re.MULTILINE
+        r'^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?"$',
+        (ROOT / "app/support.py").read_text("utf8"),
+        re.MULTILINE,
     )
     if not version:
-        raise ValueError("Run this check against a stable release checkout")
+        raise ValueError("Unexpected app version")
+    if version[2] and not args.published_version:
+        cli.error("The pages never link to a preview. Name the public release with --published-version")
     stable = args.published_version or version[1]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", stable) or tuple(map(int, stable.split("."))) > tuple(
         map(int, version[1].split("."))

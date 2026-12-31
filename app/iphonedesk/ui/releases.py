@@ -17,6 +17,7 @@ from iphonedesk.ui.widgets import ChoiceBox, Sheet, ViewOnlyCheck, column, row
 from iphonedesk.updates import order
 from support import VERSION
 
+CURRENT = VERSION.partition("-")[0]  # A preview has the notes of the version that it leads to.
 AUTO_KEY = "releaseNotesAuto"
 SEEN_KEY = "lastSeenVersion"
 # Versions before 3.0.3 never wrote SEEN_KEY. Any of these shows that the app ran before.
@@ -51,6 +52,15 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release(
+        "3.1.4",
+        "2026-12-31",
+        (
+            "AI 답변에 제목, 목록, 표 같은 서식이 적용되고 링크도 누를 수 있습니다.",
+            "AI 대화에 이미지와 PDF, Word, Excel, PowerPoint, 한글 문서를 첨부할 수 있습니다.",
+            "설정에서 ‘시험판도 받기’를 켜면 새 기능을 먼저 써 볼 수 있습니다.",
+        ),
+    ),
     Release(
         "3.1.3",
         "2026-12-31",
@@ -356,7 +366,7 @@ class ReleaseNotes(Sheet):
             self.picker.addItem(ui("전체 버전"), "all")
             for release in RELEASES:
                 label = f"v{release.version}"
-                if release.version == VERSION:
+                if release.version == CURRENT:
                     label += current_suffix
                 self.picker.addItem(label, release.version)
             index = self.picker.findData(self.selected)
@@ -383,7 +393,7 @@ class ReleaseNotes(Sheet):
             ver.setObjectName("releaseVersion")
             ver.setTextFormat(Qt.TextFormat.PlainText)
             head.addWidget(ver)
-            if release.version == VERSION:
+            if release.version == CURRENT:
                 badge = QLabel(ui("현재"))
                 badge.setObjectName("releaseBadge")
                 badge.setTextFormat(Qt.TextFormat.PlainText)

@@ -154,7 +154,8 @@ class SetupTests(unittest.TestCase):
 
         # Walk optional imports as well as those reached by the startup check.
         app = ROOT / "app"
-        pending = {"desk.py", "deskctl.py", "probe.py", "selfcheck.py"}
+        # documents.py runs as a process of its own, so nothing imports it.
+        pending = {"desk.py", "deskctl.py", "probe.py", "selfcheck.py", "iphonedesk/documents.py"}
         required = set()
         while pending:
             name = pending.pop()

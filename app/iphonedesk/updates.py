@@ -287,9 +287,11 @@ def releases(get):
     return entries
 
 
-def next_version(entries, current):
+def next_version(entries, current, previews=None):
+    """The newest release to offer. Without a choice, only a preview version gets the next preview."""
     if not isinstance(entries, list):
         raise TypeError("Invalid list")
+    previews = "-rc." in current if previews is None else previews
     options = []
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("draft") is not False:
@@ -298,7 +300,7 @@ def next_version(entries, current):
         if not isinstance(tag, str) or not tag.startswith("v") or not SEMVER.fullmatch(tag[1:]):
             continue
         candidate = tag[1:]
-        if "-rc." not in current and (entry.get("prerelease") or "-rc." in candidate):
+        if not previews and (entry.get("prerelease") or "-rc." in candidate):
             continue
         if order(candidate) > order(current):
             options.append(candidate)
@@ -408,7 +410,7 @@ def check_progress(item, proof, folder):
         raise ValueError("Release signing key went backwards or changed without rotation")
 
 
-def pending(current, folder):
+def pending(current, folder, previews=None):
     if not folder.is_dir() or not regular(folder):
         return None
     marker = folder / "pending.json"
@@ -418,7 +420,8 @@ def pending(current, folder):
     if entry is None:
         return None
     version = entry["version"]
-    if order(version) <= order(current) or ("-rc." not in current and "-rc." in version):
+    previews = "-rc." in current if previews is None else previews
+    if order(version) <= order(current) or (not previews and "-rc." in version):
         return None
     item, proof = validated(entry)
     check_progress(item, proof, folder)
@@ -463,16 +466,16 @@ def stage(version, folder, get=fetch):
     save(folder, "pending.json", record)
 
 
-def available(current=VERSION, get=fetch):
+def available(current=VERSION, get=fetch, previews=None):
     """Look up a release without downloading an installer or touching the installed cache."""
-    return next_version(releases(get), current) or ""
+    return next_version(releases(get), current, previews) or ""
 
 
-def portable_offer(current=VERSION, get=fetch):
+def portable_offer(current=VERSION, get=fetch, previews=None):
     """Look up a signed ZIP on request. Never fetch the archive or use the installer cache."""
     versions = {}
     for release in releases(get):
-        version = next_version([release], current)
+        version = next_version([release], current, previews)
         if not version:
             continue
         assets = release.get("assets")
@@ -513,28 +516,30 @@ def portable_offer(current=VERSION, get=fetch):
     return item.version
 
 
-def offer(current=VERSION, folder=CACHE, get=fetch):
-    version = available(current, get)
+def offer(current=VERSION, folder=CACHE, get=fetch, previews=None):
+    version = available(current, get, previews)
     seen = highest(folder)
-    if seen and order(seen[0].version) > order(version or current):
+    # The user may stop getting previews after downloading one.
+    left = previews is False and seen and "-rc." in seen[0].version
+    if seen and not left and order(seen[0].version) > order(version or current):
         raise ValueError("Release listing is older than the last verified update")
     return version
 
 
-def check(current=VERSION, folder=CACHE, get=fetch, *, expected=None):
+def check(current=VERSION, folder=CACHE, get=fetch, *, expected=None, previews=None):
     """Stage only the version the user selected, even if the listing has since changed."""
-    version = offer(current, folder, get)
+    version = offer(current, folder, get, previews)
     if expected is not None and version != expected:
         raise ReleaseChanged("Release listing changed")
     if version:
         try:
-            existing = pending(current, folder)
+            existing = pending(current, folder, previews)
         except (InvalidSignature, ValueError, TypeError, KeyError, OSError):
             existing = None
         if existing is not None and existing[0] == version:
             return existing[0]
         stage(version, folder, get)
-        return pending(current, folder)[0]
+        return pending(current, folder, previews)[0]
     return ""
 
 
@@ -558,12 +563,12 @@ def locked_update(path):
         handle.Close()
 
 
-def launch(current, folder, home, expected):
+def launch(current, folder, home, expected, previews=None):
     path = folder / STAGED_FILE
     if not path.is_file():
         return False
     with locked_update(path):
-        result = pending(current, folder)
+        result = pending(current, folder, previews)
         if result != (expected, path):
             return False
         # Setup waits for the window mutex. Keep the app open if CreateProcess fails.
@@ -628,6 +633,10 @@ class Updates(QObject):
         self.portable = portable
         self.offered = ""
         self.enabled = not portable and window.settings.value("updates/automatic", True, type=bool) is True
+        preview = "-rc." in VERSION
+        self.previews = window.settings.value("updates/previews", preview, type=bool) is True
+        if preview and not window.settings.contains("updates/previews"):
+            window.settings.setValue("updates/previews", True)  # Keep getting them after the final version.
         self.busy = False
         self.installing = False
         self.banner = None
@@ -675,6 +684,20 @@ class Updates(QObject):
             self.due()
         else:
             self.timer.stop()
+
+    def toggle_previews(self, value):
+        if self.installing:
+            return
+        self.previews = bool(value)
+        settings = self.window.settings
+        settings.setValue("updates/previews", self.previews)
+        if not self.portable:
+            settings.setValue("updates/last", 0)  # Look again with the new choice.
+        settings.sync()
+        self.generation += 1
+        self.offered = ""
+        self.refresh()
+        self.due()
 
     def refresh(self):
         if self.portable:
@@ -733,7 +756,7 @@ class Updates(QObject):
         self.busy = True
         self.refresh()
         generation = self.generation
-        lookup = portable_offer if self.portable else offer
+        lookup, previews = portable_offer if self.portable else offer, self.previews
         if self.portable:
             self.offered = ""
         selected = self.offered if self.installing else ""
@@ -743,7 +766,9 @@ class Updates(QObject):
         def work():
             success = False
             try:
-                result = check(expected=selected) if selected else lookup()
+                result = (
+                    check(expected=selected, previews=previews) if selected else lookup(previews=previews)
+                )
                 success = True
             except HTTPError as error:
                 with error:
@@ -825,7 +850,11 @@ class Updates(QObject):
             self.window.toast("연결과 저장을 마친 뒤 다시 시도하세요.")
             return
         try:
-            started = version == self.offered and installed() and launch(VERSION, CACHE, INSTALL, version)
+            started = (
+                version == self.offered
+                and installed()
+                and launch(VERSION, CACHE, INSTALL, version, self.previews)
+            )
         except Exception:  # noqa: BLE001 - a failed handoff must leave the app usable
             started = False
         if started:
@@ -854,11 +883,16 @@ class Updates(QObject):
             option.setChecked(self.enabled)
             option.setEnabled(not self.installing)
             option.toggled.connect(self.toggle)
-            if self.offered:
-                label = "다운로드 중…" if self.installing else "설치 및 다시 시작"
-                action = box.addAction(ui(label).replace("&", "&&") + "  v" + self.offered)
-                action.setEnabled(not self.busy)
-                action.triggered.connect(self.install)
+        option = box.addAction(ui("시험판도 받기"))
+        option.setCheckable(True)
+        option.setChecked(self.previews)
+        option.setEnabled(not self.installing)
+        option.toggled.connect(self.toggle_previews)
+        if not self.portable and self.offered:
+            label = "다운로드 중…" if self.installing else "설치 및 다시 시작"
+            action = box.addAction(ui(label).replace("&", "&&") + "  v" + self.offered)
+            action.setEnabled(not self.busy)
+            action.triggered.connect(self.install)
         label = "확인 중…" if self.busy and not self.installing else "지금 확인"
         action = box.addAction(ui(label))
         action.setEnabled(not self.busy)

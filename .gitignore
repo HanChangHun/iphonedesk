@@ -31,6 +31,7 @@
 !/app/iphonedesk/
 /app/iphonedesk/*
 !/app/iphonedesk/__init__.py
+!/app/iphonedesk/attachments.py
 !/app/iphonedesk/chat.py
 !/app/iphonedesk/chat_history.py
 !/app/iphonedesk/chat_options.py
@@ -38,6 +39,7 @@
 !/app/iphonedesk/claude.py
 !/app/iphonedesk/connection.py
 !/app/iphonedesk/diagnostics.py
+!/app/iphonedesk/documents.py
 !/app/iphonedesk/engine.py
 !/app/iphonedesk/inputs.py
 !/app/iphonedesk/memory.py
@@ -88,9 +90,11 @@
 !/app/iphonedesk/ui/__init__.py
 !/app/iphonedesk/ui/accounts.py
 !/app/iphonedesk/ui/chat.py
+!/app/iphonedesk/ui/chat_files.py
 !/app/iphonedesk/ui/chat_memory.py
 !/app/iphonedesk/ui/chat_review.py
 !/app/iphonedesk/ui/chat_settings.py
+!/app/iphonedesk/ui/chat_text.py
 !/app/iphonedesk/ui/diagnostics.py
 !/app/iphonedesk/ui/keyboard.py
 !/app/iphonedesk/ui/language.py
@@ -111,10 +115,12 @@
 /tests/*
 !/tests/__init__.py
 !/tests/fixtures.py
+!/tests/office_files.py
 !/tests/test_accounts.py
 !/tests/test_audio.py
 !/tests/test_capture.py
 !/tests/test_capture_workers.py
+!/tests/test_attachments.py
 !/tests/test_chat.py
 !/tests/test_chat_access.py
 !/tests/test_chat_files.py
@@ -123,12 +129,14 @@
 !/tests/test_chat_ui.py
 !/tests/test_chat_web.py
 !/tests/test_chat_process.py
+!/tests/test_chat_text.py
 !/tests/test_claude.py
 !/tests/test_clipboard.py
 !/tests/test_commands.py
 !/tests/test_compose.py
 !/tests/test_desk.py
 !/tests/test_diagnostics.py
+!/tests/test_documents.py
 !/tests/test_drag.py
 !/tests/test_inputs.py
 !/tests/test_keyboard.py

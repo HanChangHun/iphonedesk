@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 from PySide6.QtWidgets import QApplication
 
 from iphonedesk import claude
+from iphonedesk.attachments import File
 from iphonedesk.chat_options import Model, Options
 from iphonedesk.commands.control import Commands, View
 from iphonedesk.engine import Engine
@@ -91,6 +92,9 @@ class ClaudeTests(unittest.TestCase):
         self.ask()
         self.initialize()
         self.list_tools()
+        self.connected()
+
+    def connected(self):
         self.event(
             "system",
             subtype="init",
@@ -486,6 +490,26 @@ class ClaudeTests(unittest.TestCase):
         self.event("user", uuid=ident, isReplay=True, message={"content": "추가"})
         self.assertEqual((delivered, self.chat.steers), ([], {}))
         self.assertEqual(self.finished, [("", "stopped")])
+
+    def test_attachments_follow_the_text_and_a_refused_one_does_not_end_the_chat(self):
+        picture = File("a.png", "cGl4ZWxz", "image/png")
+        self.chat.ask("무엇이 보여?", [], [picture, File("b.txt", "메모")])
+        self.p = self.chat.process
+        self.initialize()
+        self.list_tools()
+        text, image = self.p.sent[-1]["message"]["content"]
+        self.assertTrue(text["text"].endswith("Current request:\n무엇이 보여?"))
+        self.assertIn('{"name":"b.txt","text":"메모"}', text["text"])
+        source = {"type": "base64", "media_type": "image/png", "data": "cGl4ZWxz"}
+        self.assertEqual(image, {"type": "image", "source": source})
+        self.connected()
+        self.chat.steer("글만", [File("c.txt", "글")])
+        self.assertIsInstance(self.p.sent[-1]["message"]["content"], str)
+        # Claude Code takes the picture out, asks again by itself and goes on.
+        refused = [{"type": "text", "text": "API Error: an image could not be processed"}]
+        self.event("assistant", error="invalid_request", message={"content": refused})
+        self.assertTrue(self.chat.busy)
+        self.assertEqual(self.answers, [])
 
     def test_stop_and_api_errors_revoke_and_keep_diagnostics_out_of_transcript(self):
         self.live()

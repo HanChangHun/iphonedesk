@@ -55,6 +55,7 @@ class PreferenceTests(WindowTestCase):
         self.enterContext(patch.object(updates.QTimer, "singleShot"))
         self.open_window((322, 442))
         self.settings.value.side_effect = lambda name, default=None, **_: default
+        self.enterContext(patch.object(updates, "VERSION", "1.2.0"))
         self.auto = self.enterContext(patch.object(updates, "offer", return_value="1.3.0"))
         self.download = self.enterContext(patch.object(updates, "check", return_value="1.3.0"))
         self.lookup = self.enterContext(patch.object(updates, "portable_offer", return_value="2.0.1"))
@@ -168,7 +169,7 @@ class PreferenceTests(WindowTestCase):
             thread.call_args.kwargs["target"]()
         self.app.processEvents()
         self.assertFalse(u.busy)
-        self.lookup.assert_called_once_with()
+        self.lookup.assert_called_once_with(previews=False)
         self.browser.assert_not_called()
         self.window.set_language("en")
         _, options = self.actions("Updates")
@@ -183,6 +184,35 @@ class PreferenceTests(WindowTestCase):
         self.launch.assert_not_called()
         self.assertIsNone(u.banner)
         self.assertNotIn("updates/last", [c.args[0] for c in self.settings.setValue.call_args_list])
+
+    def test_previews_are_off_until_the_user_turns_them_on_or_installs_one(self):
+        self.window.settings = QSettings(str(self.tmp / "previews.ini"), QSettings.Format.IniFormat)
+        u = self.controller()
+        self.assertFalse(self.actions()[1]["시험판도 받기"].isChecked())
+        self.assertFalse(self.window.settings.contains("updates/previews"))
+        u.complete("1.3.0", True, False, 0)
+        with patch.object(updates.threading, "Thread") as thread:
+            self.actions()[1]["시험판도 받기"].trigger()
+            self.assertEqual((u.previews, u.offered), (True, ""))
+            thread.call_args.kwargs["target"]()  # Look again at once.
+        self.app.processEvents()
+        self.auto.assert_called_once_with(previews=True)
+        self.assertEqual(u.offered, "1.3.0")
+        with patch.object(updates.threading, "Thread") as thread:
+            u.install()
+            thread.call_args.kwargs["target"]()
+            self.app.processEvents()
+        self.launch.assert_called_once_with("1.2.0", updates.CACHE, updates.INSTALL, "1.3.0", True)
+        u.timer.stop()
+        self.assertTrue(self.controller().previews)
+        with patch.object(updates.threading, "Thread"):
+            self.window.updater.toggle_previews(False)
+        # A preview installed by hand never overrides that choice, but counts as one without it.
+        with patch.object(updates, "VERSION", "1.3.0-rc.1"):
+            self.assertFalse(self.controller().previews)
+            self.window.settings.remove("updates/previews")
+            self.assertTrue(self.controller().previews)
+        self.assertTrue(self.controller().previews)  # The final version keeps it.
 
     def test_portable_handles_no_new_version_and_failure(self):
         u = self.controller(portable=True)
@@ -258,7 +288,7 @@ class PreferenceTests(WindowTestCase):
             clock.return_value += 60
             u.due()
             thread.assert_called_once()
-            self.lookup.assert_called_once_with()
+            self.lookup.assert_called_once_with(previews=False)
             u.start(True)
             self.assertEqual(thread.call_count, 2)
             thread.call_args.kwargs["target"]()
@@ -276,7 +306,7 @@ class PreferenceTests(WindowTestCase):
             self.actions()[1]["지금 확인"].trigger()
             thread.call_args.kwargs["target"]()
         self.app.processEvents()
-        self.auto.assert_called_once_with()
+        self.auto.assert_called_once_with(previews=False)
         self.lookup.assert_not_called()
         self.assertTrue(u.banner.isVisible())
         self.assertIn("v1.3.0", u.banner.version.text())
@@ -344,7 +374,7 @@ class PreferenceTests(WindowTestCase):
             self.assertIn("한도", message)
             self.assertIn(time.strftime("%H:%M:%S", time.localtime(reset)), message)
             thread.assert_called_once()
-            self.auto.assert_called_once_with()
+            self.auto.assert_called_once_with(previews=False)
             clock.return_value = reset
             restored.due()
             self.assertEqual(thread.call_count, 2)
@@ -385,7 +415,7 @@ class PreferenceTests(WindowTestCase):
             u.start(True)
             thread.assert_called_once()
             self.auto.assert_not_called()
-            self.download.assert_called_once_with(expected="1.3.0")
+            self.download.assert_called_once_with(expected="1.3.0", previews=False)
             self.launch.assert_not_called()
             quit_app.assert_not_called()
             clock.return_value = reset
@@ -394,7 +424,9 @@ class PreferenceTests(WindowTestCase):
             thread.call_args.kwargs["target"]()
             self.app.processEvents()
             self.assertEqual(self.download.call_count, 2)
-            self.launch.assert_called_once_with(updates.VERSION, updates.CACHE, updates.INSTALL, "1.3.0")
+            self.launch.assert_called_once_with(
+                updates.VERSION, updates.CACHE, updates.INSTALL, "1.3.0", False
+            )
             quit_app.assert_called_once_with()
 
     def test_periodic_check_does_not_redisplay_a_dismissed_version(self):
@@ -459,8 +491,10 @@ class PreferenceTests(WindowTestCase):
             quit_app.assert_not_called()
             thread.call_args.kwargs["target"]()
             self.app.processEvents()
-            self.download.assert_called_once_with(expected="1.3.0")
-            self.launch.assert_called_once_with(updates.VERSION, updates.CACHE, updates.INSTALL, "1.3.0")
+            self.download.assert_called_once_with(expected="1.3.0", previews=False)
+            self.launch.assert_called_once_with(
+                updates.VERSION, updates.CACHE, updates.INSTALL, "1.3.0", False
+            )
             close.assert_not_called()
             quit_app.assert_called_once_with()
 

@@ -87,6 +87,8 @@ def run_window(*, local_stats_port=None):
         engine.closing = True
         engine.change(False)
     engine.thread.join(2)
+    if w.chat:
+        w.chat.preparer.close()
 
 
 if __name__ == "__main__":

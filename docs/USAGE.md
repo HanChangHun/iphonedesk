@@ -102,7 +102,7 @@ First install Codex CLI or Claude Code on your PC and sign in with `codex login`
 2. Connect your iPhone, click **iPhone access off** below the message box and choose **Allow screen only**, **Allow screen and control** or **Allow full access**.
 3. Send a task, such as "Use Calculator to add 2 and 3."
 
-The line below the last message shows what the AI is doing and for how long. The AI also names each chat. To rename one, select it under **Chats** and press `F2`. The AI never replaces a name you chose. Click the copy button below a message to copy all of it.
+The line below the last message shows what the AI is doing and for how long. The AI also names each chat. To rename one, select it under **Chats** and press `F2`. The AI never replaces a name you chose. Click the copy button below a message to copy all of it. Links in replies open in your default browser.
 
 The current task and its queue keep running when you fold the chat. The chat opens again if something needs your approval, and iPhoneDesk tells you when the task ends. To stop it, click **Stop task** in the chat.
 
@@ -120,6 +120,17 @@ iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider
 
 See the signed-in account, plan and default model under **⋯ → Settings → AI**. Checking them sends no message and uses no AI quota.
 
+### Attach files
+
+Click the paper clip below the message box, drop files on the chat or paste them with `Ctrl + V`. You don't need a connected iPhone.
+
+- You can attach pictures (including HEIC), PDF, Word, Excel, PowerPoint, Hangul (HWP, HWPX) and text files. The old Excel format, `.xls`, isn't supported.
+- Attach up to 5 files at a time, each up to 50 MB. Documents can total 100,000 characters per message.
+- Only the text of a document is sent. To show a figure or a scanned page, attach it as a picture.
+- Large pictures are made smaller, and details such as where a picture was taken are removed before sending.
+
+Attachments go to the AI provider. The chat history on this PC keeps only their names. Text in a document could trick the AI, so turn off iPhone control before you attach a file you don't trust.
+
 ### Send messages during a task
 
 You can send messages while the AI is working. Choose how they're sent with the arrow or lines button that appears below the message box during a task, or under **⋯ → Settings → AI**.
@@ -135,13 +146,13 @@ You can pick another model or **Effort** even during a task. It applies from the
 
 When you switch between Codex and Claude Code, choose **Continue** or **New chat**. If you continue, your next message also sends this chat's recent messages and replies to the new AI provider. Each AI needs its own access to your iPhone and PC folder.
 
-The AI remembers iPhone screens and files it has seen only while the chat stays open. If you fold the chat, stop a task, open another chat, or change **Fast** or the AI, or if iPhone access ends, it gets only the recent messages and replies again. Ask it to look again if needed.
+The AI remembers attachments and the iPhone screens and files it has seen only while the chat stays open. If you fold the chat, stop a task, open another chat, or change **Fast** or the AI, or if iPhone access ends, it gets only the recent messages and replies again. Ask it to look again or attach the file again if needed.
 
 ### PC folder
 
 The AI can read and update notes on your PC, such as an Obsidian vault, while it works with your iPhone. Click the folder button below the message box, choose **Allow reading only** or **Allow reading and writing** and select a folder. This is off by default. Once on, it stays on in new chats and after you reopen the app until you choose **PC folder access off**. iPhoneDesk remembers your choice for each AI provider.
 
-- The AI can read text files such as `.md`, `.txt`, `.csv` and `.json`. It can write only `.md`, `.txt`, `.csv` and `.tsv`. Word, Hangul and PDF files aren't supported.
+- The AI can read text files such as `.md`, `.txt`, `.csv` and `.json`. It can write only `.md`, `.txt`, `.csv` and `.tsv`. It can't read Word, Hangul and PDF files here, so [attach them to a message](#attach-files).
 - It can't delete or move files, but it can change or erase everything in them. There is no undo, so back up important notes first.
 - Inside the folder, hidden files, folders that start with a dot such as `.obsidian`, and Windows and app settings folders are off limits. The AI can't change notes with content that could run, such as Templater commands.
 
@@ -164,7 +175,7 @@ Click the bookmark at the top of the chat to open **Memory**. In **Personalizati
 
 **Save automatically from chats** is on by default. iPhoneDesk looks for preferences and recent changes in new messages you send. It does this on your PC and skips old conversations and screen contents. Temporary memories such as a recent move expire after 30 days. Turn off **Use memories** to stop both automatic saving and sending memories.
 
-The provider you choose receives your messages, approved screens and anything the AI reads in your PC folder. iPhoneDesk sends up to four relevant memories per request, totaling at most 600 characters. Sharing memories between providers is off by default.
+The provider you choose receives your messages, attachments, approved screens and anything the AI reads in your PC folder. iPhoneDesk sends up to four relevant memories per request, totaling at most 600 characters. Sharing memories between providers is off by default.
 
 Search or edit entries under **Saved memories**. Click the trash icon to delete one or **Delete all** to clear the selected provider’s memories. This leaves your chats and previously sent data intact. Chats, memories and your preferred name are stored unencrypted in `%LOCALAPPDATA%\iPhoneDesk\chat`. To erase them all, quit the app and delete that folder.
 
@@ -228,6 +239,8 @@ To see recent sessions on the iPhone, open the same screen as for [unpairing](#r
 To open the installed app when you sign in, turn on **⋯ → Settings → General → Start with Windows**. The portable app doesn't have this setting.
 
 The installed app looks for a new version about every six hours. To check manually, choose **⋯ → Settings → General → Updates → Check now**. When there's a new version, click **Install & restart**. In v1.2.0 and earlier, choose **⋯ → Updates → Check now**, wait until the update is ready and quit the app to install it.
+
+To try new features before they are released, turn on **⋯ → Settings → General → Updates → Get preview versions**. Previews may have unknown problems.
 
 In the portable app, choose **⋯ → Settings → General → Updates → Check now**. The app enables **View on GitHub** only when the new release's signed record matches the ZIP size and hash on GitHub. Download the ZIP yourself, [verify it](SECURITY.md#verify-the-first-download) and extract it to a new folder. Quit the old app with **⋯ → Quit**, then run the new one. It keeps your settings.
 

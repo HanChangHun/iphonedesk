@@ -62,6 +62,28 @@ def icon(symbol, color=FG):
         line((4, 6), (20, 6))
         line((4, 12), (20, 12))
         line((4, 18), (13, 18))
+    elif symbol == "attach":
+        p.translate(12, 12)
+        p.rotate(40)
+        p.translate(-12, -12)
+        clip = QPainterPath(QPointF(17, 9))
+        clip.lineTo(17, 16)
+        clip.arcTo(QRectF(7, 11, 10, 10), 0, -180)
+        clip.lineTo(7, 6.5)
+        clip.arcTo(QRectF(7, 3, 7, 7), 180, -180)
+        clip.lineTo(14, 15.5)
+        clip.arcTo(QRectF(10, 13.5, 4, 4), 0, -180)
+        clip.lineTo(10, 8.5)
+        p.drawPath(clip)
+    elif symbol == "file":
+        line((5, 3), (13.5, 3), (19, 8.5), (19, 21), (5, 21), (5, 3))
+        line((13.5, 3), (13.5, 8.5), (19, 8.5))
+        line((8.5, 13), (15.5, 13))
+        line((8.5, 17), (13, 17))
+    elif symbol == "image":
+        box(3, 4, 18, 16, 2.5)
+        p.drawEllipse(QPointF(8.5, 9.5), 1.6, 1.6)
+        line((4, 17.5), (10, 13), (13, 15.5), (17, 11), (20.5, 14.5))
     elif symbol == "folder":
         line((3, 19), (3, 5), (9, 5), (11.5, 8), (21, 8), (21, 19), (3, 19))
     elif symbol == "memory":

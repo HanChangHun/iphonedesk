@@ -174,8 +174,8 @@ class _Server:
                 deliver(reason)
 
 
-def run_once(command, text, *, timeout, started, last=()):
-    """Run a one-time command on this thread. Return its JSON lines and whether it took too long.
+def run_once(command, data, *, timeout, started, last=()):
+    """Give a one-time command its input on this thread. Return its JSON lines and whether it took too long.
 
     started receives a function that ends the command early. A line whose type is in last is the
     final one, so don't wait for the command to clean up after it.
@@ -193,7 +193,7 @@ def run_once(command, text, *, timeout, started, last=()):
                 timer.cancel()
                 server.stop()
 
-    server.outbox.put(text.encode("utf-8", "replace"))
+    server.outbox.put(data if isinstance(data, bytes) else data.encode("utf-8", "replace"))
     server.outbox.put(None)
     timer = threading.Timer(timeout, expire)
     timer.daemon = True

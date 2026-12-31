@@ -106,6 +106,7 @@ if not worker.ready_before_tunnel or "pmd_pytcp" not in sys.modules:
             "iphonedesk/memory_text.py",
             "iphonedesk/chat.py",
             "iphonedesk/commands/chat.py",
+            "iphonedesk/ui/chat_text.py",
             "iphonedesk/ui/language.py",
         }
         for path in sorted(ROOT.rglob("*.py")):

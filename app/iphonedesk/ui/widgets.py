@@ -55,6 +55,23 @@ def column(parent, margins=(0, 0, 0, 0), gap=0):
     return c
 
 
+class OneLine(QLabel):
+    """Shorten to the available width. The full text never widens the window."""
+
+    def __init__(self, text):
+        super().__init__()
+        self.source = " ".join(text.split())
+        self.setObjectName("chatNote")
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setAccessibleName(self.source)
+        self.setToolTip(self.source[:400].replace("<", "‹"))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self.source, Qt.TextElideMode.ElideRight, self.width()))
+
+
 class TitleBar(QWidget):
     """A single compact caption row. Windows handles dragging and snapping."""
 

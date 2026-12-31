@@ -32,7 +32,7 @@ Windows 11 x64와 iOS 27 이상이 필요합니다. 처음에는 USB 케이블�
 
 PC에 Codex CLI나 Claude Code를 설치하고 로그인하세요. [iPhoneDesk 채팅](USAGE.ko.md#ai와-대화하기)에서 Codex에 “10분 타이머를 시작해 줘”라고 하거나 Claude Code에 “열어 둔 메모를 요약해 줘”라고 요청할 수 있습니다.
 
-AI에 화면만 보여 줄지, 조작까지 허용할지 선택할 수 있습니다. 대화 내용과 AI가 요청한 화면, 관련 메모리, 허용한 PC 폴더에서 읽은 내용은 선택한 AI 제공자에게 전송됩니다.
+AI에 화면만 보여 줄지, 조작까지 허용할지 선택할 수 있습니다. 대화 내용과 첨부 파일, AI가 요청한 화면, 관련 메모리, 허용한 PC 폴더에서 읽은 내용은 선택한 AI 제공자에게 전송됩니다.
 
 <p>
   <a href="https://hanchanghun.github.io/iphonedesk/ko/#ai">

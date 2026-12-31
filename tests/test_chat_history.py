@@ -2,6 +2,7 @@
 
 import sqlite3
 import time
+import unicodedata
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -230,6 +231,10 @@ class HistoryTests(unittest.TestCase):
             with self.subTest(query=query):
                 self.assertEqual(self.history.list_sessions(query), [self.history.get(key)])
         self.assertEqual(self.history.list_sessions("' OR 1=1 --"), [])
+        # A Mac or an iPhone spells the letters of a Korean file name in parts.
+        self.history.append(key, "user", "확인", (unicodedata.normalize("NFD", "분기 보고서.hwp"),))
+        for query in ("보고서", unicodedata.normalize("NFD", "보고서")):
+            self.assertEqual(self.history.list_sessions(query), [self.history.get(key)])
 
     def test_local_archive_and_restore_keep_messages(self):
         first = self.history.create("첫 대화")
@@ -373,3 +378,28 @@ class HistoryTests(unittest.TestCase):
             self.history.messages("unknown")
         self.assertEqual(self.history.list_sessions(), [before])
         self.assertEqual(self.history.messages(key), [])
+
+    def test_only_the_names_of_attachments_are_kept(self):
+        key = self.history.create("표")
+        self.history.append(key, "user", "비교해 줘", ("화면.png", "보고서.hwp"))
+        self.history.append(key, "assistant", "네")
+        self.assertEqual(self.history.messages(key), [("user", "비교해 줘"), ("assistant", "네")])
+        self.assertEqual(self.history.files(key), [("화면.png", "보고서.hwp"), ()])
+        self.assertEqual([session.id for session in self.history.list_sessions("보고서")], [key])
+        self.assertEqual(self.history.list_sessions("없는 파일"), [])
+        self.history.delete(key)
+        self.assertEqual(self.history._db.execute("SELECT COUNT(*) FROM messages").fetchone(), (0,))
+
+    def test_an_older_version_can_still_use_the_same_database(self):
+        key = self.history.create("대화")
+        self.history.append(key, "user", "질문", ("a.png",))
+        # What 3.1.3 runs.
+        with self.history._db as db:
+            db.execute(
+                "INSERT INTO messages (session_id, role, body, created) VALUES (?, ?, ?, ?)",
+                (key, "assistant", "답", 1),
+            )
+        self.history.close()
+        reopened = History(self.folder)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.files(key), [("a.png",), ()])
