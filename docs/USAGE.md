@@ -74,11 +74,11 @@ While the iPhone is asleep or locked, click **Unlock** below the shared screen a
 
 ## Clipboard
 
-To bring text and images you copy on the iPhone to the PC, turn on **Auto-copy from iPhone** under **⋯ → Settings → Input**. **Verification codes and other sensitive text come across too, so turn it on only when you need it.**
+While you share, text and images you copy on the iPhone go straight to the PC. Paste them there with `Ctrl + V`. **Verification codes and other sensitive text come across too. If you don't want that, turn off Auto-copy from iPhone under ⋯ → Settings → Input while you share.** The setting is saved for each iPhone. If something can't be copied, the app tells you why.
 
-Auto-copy pauses while AI chat or a local tool has control permission. Screen-only access keeps it running. Three seconds after you revoke control, new copies reach the PC again.
+Auto-copy pauses while AI chat or a local tool is using the iPhone. New copies reach the PC again three seconds after the AI finishes its task, or 15 seconds after a local tool's last input.
 
-Text you type on the PC also passes briefly through the iPhone clipboard. You can move up to 512 KiB of text or an 8 MiB image at a time.
+Text you type on the PC also passes briefly through the iPhone clipboard. You can move up to 512 KiB of text or an image of 8 MiB and 25 megapixels at a time.
 
 If iPhoneDesk warns about clipboard protection, copy harmless plain text on the iPhone and try typing again. The app stops typing when it can't preserve an item's privacy settings.
 

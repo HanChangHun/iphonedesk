@@ -103,6 +103,9 @@ class PhoneAccess:
         """Invalidate open decisions even if the next turn keeps the same device grant."""
         self._pending = None
         self._typed = False
+        control, token = self.engine.control, self._token
+        if token is not None and control is not None and control.permission is token:
+            control.release_copies()
 
     @property
     def active_grant(self):

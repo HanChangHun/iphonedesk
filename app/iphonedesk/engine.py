@@ -92,6 +92,7 @@ class Engine(QObject):
     input_result = Signal(int, str, bool, str)
     finished = Signal()
     phone_copy = Signal(object)
+    copy_refused = Signal(object, str, str)
     receiving_error = Signal(object)
     media_changed = Signal(int, object)
     media_notice = Signal(int, str)
@@ -256,7 +257,7 @@ class Engine(QObject):
         self.refresh_receiving()
 
     def refresh_receiving(self, settle=0.0):
-        """Restart from a new baseline without changing the user's auto-copy preference."""
+        """Restart from a new baseline, after settle seconds, without changing the user's preference."""
         if settle:
             self._copy_after = time.monotonic() + settle
         self._copy_epoch = object()
@@ -281,7 +282,7 @@ class Engine(QObject):
             and self.running
             and not self.paused
             and not self.view_only
-            and not (commands and commands.controlling)
+            and not (commands and commands.acting)
             and time.monotonic() >= self._copy_after
         ):
             return token, epoch
@@ -794,7 +795,12 @@ class Engine(QObject):
             self.control = Commands(self, m, gen)
             tasks.append(asyncio.create_task(self.inputs.run()))
             self.receiver = m.receiver = Receiver(
-                rsd, m.cover, lambda: self.receiving(gen), self.phone_copy.emit, self.receiving_error.emit
+                rsd,
+                m.cover,
+                lambda: self.receiving(gen),
+                self.phone_copy.emit,
+                self.copy_refused.emit,
+                self.receiving_error.emit,
             )
         with self._selection_lock:
             if not self.current(gen):

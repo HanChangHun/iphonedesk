@@ -423,16 +423,29 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.c.enable())
         self.listener = self.c.listener
 
-    async def test_local_control_also_suspends_opted_in_auto_copy(self):
+    async def test_auto_copy_waits_only_while_a_local_tool_uses_the_phone(self):
+        def receiving():
+            return self.e.receiving(self.e.generation)
+
         self.e.target = "test"
         self.e.set_receiving(True)
-        self.assertTrue(self.c.controlling)
-        self.assertIsNone(self.e.receiving(self.e.generation))
+        before = receiving()
+        view = await self.view()
+        self.assertIsNotNone(before)
+        self.assertEqual(receiving(), before)  # Neither permission nor reading the screen can copy.
+        with patch("iphonedesk.commands.control.TOOL_HOLD", 0.2):
+            self.assertTrue((await self.command("tap", view=view, x=5, y=5))["ok"])
+        self.assertTrue(self.c.acting)
+        self.assertIsNone(receiving())
+        await asyncio.sleep(0.25)
+        self.assertFalse(self.c.acting)
+        self.assertNotIn(receiving(), (None, before))
+        self.assertTrue((await self.command("tap", view=await self.view(), x=5, y=5))["ok"])
         with patch("iphonedesk.commands.control.COPY_SETTLE", 0.05):
             self.c.disable()
-        self.assertIsNone(self.e.receiving(self.e.generation))
+        self.assertIsNone(receiving())
         await asyncio.sleep(0.1)
-        self.assertIsNotNone(self.e.receiving(self.e.generation))
+        self.assertIsNotNone(receiving())
 
     async def test_one_client_and_explicit_pairing_for_every_grant(self):
         stranger = local_pipe.Client()

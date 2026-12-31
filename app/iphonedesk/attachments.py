@@ -284,7 +284,7 @@ def _picture(raw):
     reader = QImageReader(buffer)  # Without a file name, only the content decides the format.
     kind = bytes(reader.format()).decode()
     if kind not in QT_FORMATS:
-        return _shrink(_heif(raw)), False
+        return _shrink(heif(raw)), False
     reader.setAutoTransform(True)
     size = reader.size()
     if (fit := _fit(size.width(), size.height())) != size:
@@ -295,7 +295,7 @@ def _picture(raw):
     return image, kind not in LOSSY
 
 
-def _heif(raw):
+def heif(raw):
     """HEIC from an iPhone, or AVIF. FFmpeg opens them, while Windows may need a codec from its store."""
     if raw[4:8] != b"ftyp" or raw[8:12] not in (b"heic", b"heix", b"mif1", b"msf1", b"avif"):
         raise Unusable(UNKNOWN)

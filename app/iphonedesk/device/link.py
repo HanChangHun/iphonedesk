@@ -1049,12 +1049,16 @@ class Mirror:
             for uti in item.get("types", [])
         ):
             raise NotReady("클립보드를 보존할 수 없습니다. PC에서 복사한 뒤 Ctrl+V를 누르세요.")
+        if self.receiver is not None:
+            self.receiver.borrow(revision)
         return previous
 
     async def transfer(self, payload, *, paste=True, restore=False, typing=False):
         """Explicit transfer to the phone. Never read the Windows clipboard in the background."""
         self.ensure_current()
         self.validate_payload(payload)
+        if self.receiver is not None and not await self.receiver.free():
+            raise NotReady("iPhone 클립보드를 읽는 중입니다. 잠시 뒤 다시 시도하세요.")
         if paste:
             await self.s._ensure_keyboard()
         self.ensure_current()
@@ -1098,6 +1102,8 @@ class Mirror:
                         current = await pb.get(data_policy=POLICY_PROMISE_SECONDARY)
                         if written == clip_revision(current) and self.clip_matches(current, payload):
                             await self.write_clipboard(pb.set(previous))
+                            if self.receiver is not None:
+                                self.receiver.give_back()
 
     async def paste(self, text):
         await self.transfer(text, restore=True)

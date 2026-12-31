@@ -238,7 +238,7 @@ class Preferences(Sheet):
             w.media_ui.state.recording,
             w.chat_active,
             bool(control and control.enabled),
-            bool(control and control.controlling),
+            bool(control and control.acting),
             e.receive_token is not None,
             w.passcode.allowed,
         )

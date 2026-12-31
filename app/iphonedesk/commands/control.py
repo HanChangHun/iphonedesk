@@ -24,6 +24,9 @@ INTERRUPTED = "Input interrupted. Check the phone before trying again."
 VIEW_SECONDS = 45.0
 PAIR_SECONDS = 60.0
 IDLE_SECONDS = 300.0
+# What an automated input copies must not reach the PC. A task in the app also ends its own hold.
+TASK_HOLD = 60.0
+TOOL_HOLD = 15.0
 COPY_SETTLE = 3.0
 READ_ONLY = "Screen access only. A new approval in iPhoneDesk is required to control the phone."
 UNAUTHORIZED = "Client not approved. Request status and compare the code in iPhoneDesk."
@@ -112,6 +115,7 @@ class Commands:
         self.epoch = 0
         self.view = None
         self.settle_until = 0.0
+        self.acting_until = 0.0
 
     @property
     def enabled(self):
@@ -156,19 +160,26 @@ class Commands:
         return cover.revision
 
     @property
-    def controlling(self):
-        grant = self.permission
-        # Only an explicitly read-only grant may coexist with auto-copy. Teardown
-        # must still revoke a partially constructed or already invalid grant.
-        return grant is not None and getattr(grant, "control", True) is not False
+    def acting(self):
+        """Whether an AI task or a local tool has just used the iPhone. Auto-copy waits meanwhile."""
+        return time.monotonic() < self.acting_until
+
+    def _hold_copies(self, token):
+        with self.guard:
+            hold = TASK_HOLD if token.peer is None else TOOL_HOLD
+            self.acting_until = time.monotonic() + hold
+            self.engine.refresh_receiving(hold)
+
+    def release_copies(self):
+        """The task is over. The iPhone may still finish a copy that its last tap started."""
+        with self.guard:
+            if self.acting and self.engine.control is self:
+                self.engine.refresh_receiving(COPY_SETTLE)
+            self.acting_until = 0.0
 
     def _set_permission(self, grant):
-        # Automated taps must not silently copy phone data to the Windows clipboard.
-        previous = self.controlling
         self.permission = grant
-        if previous != self.controlling and self.engine.control is self:
-            # The iPhone may still finish a copy that the last automated tap started.
-            self.engine.refresh_receiving(COPY_SETTLE if previous else 0.0)
+        self.release_copies()
 
     def _replace_chat(self, control, revision):
         # A different identity invalidates queued input and in-flight screen replies.
@@ -459,6 +470,7 @@ class Commands:
                     job.finish(fail(STALE))
                     return
                 switching = job.operation == "button" and job.args["button"] == "switcher"
+                self._hold_copies(job.permission)
                 await self.apply(job.operation, job.args, view)
             if not self.record(job.permission, job.operation):
                 job.cancel()

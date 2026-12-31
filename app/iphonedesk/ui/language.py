@@ -54,6 +54,7 @@ ERROR_PREFIXES = (
     "USB 연결을 확인해 주세요. (",
     "전송 결과를 확인하지 못했습니다. (",
     "iPhone 잠금과 USB 연결을 확인해 주세요. (",
+    "PC로 가져올 수 없는 형식입니다. (",
 )
 
 ENGLISH = {
@@ -807,8 +808,30 @@ ENGLISH = {
     ),
     "iPhone → PC 자동 복사": "Auto-copy from iPhone",
     "iPhone → PC 자동 복사 (일시 중지)": "Auto-copy from iPhone (paused)",
-    "AI 또는 로컬 도구의 조작 권한이 해제되면 자동 복사를 시작합니다.": (
-        "Auto-copy starts once the AI or local tool no longer has control."
+    "AI나 로컬 도구의 조작이 끝나면 자동 복사를 시작합니다.": (
+        "Auto-copy starts once the AI or local tool has finished."
+    ),
+    "iPhone에서 복사한 내용을 PC로 가져왔습니다.": "Copied from your iPhone to the PC.",
+    "iPhone에서 복사한 내용을 PC로 가져왔습니다. ⋯ → 설정 → 입력에서 자동 복사를 끌 수 있습니다.": (
+        "Copied from your iPhone to the PC. You can turn this off in ⋯ → Settings → Input."
+    ),
+    "보호된 내용이라 PC로 가져오지 않았습니다.": "This copy is protected, so it stayed on the iPhone.",
+    "PC로 가져올 수 없는 형식입니다.": "This kind of copy can’t reach the PC.",
+    "PC로 가져올 수 없는 형식입니다. (": "This kind of copy can’t reach the PC. (",
+    "너무 커서 PC로 가져오지 못했습니다. 글은 512 KB, 이미지는 8 MB와 2,500만 화소까지 됩니다.": (
+        "Too large to copy to the PC. The limit is 512 KB for text, and 8 MB or 25 megapixels for an image."
+    ),
+    "iPhone 클립보드를 읽는 중입니다. 잠시 뒤 다시 시도하세요.": (
+        "Still reading the iPhone clipboard. Try again in a moment."
+    ),
+    "여러 개를 한꺼번에 복사하면 PC로 가져올 수 없습니다. 하나씩 복사하세요.": (
+        "Several items at once can’t reach the PC. Copy them one at a time."
+    ),
+    "iPhone이 제때 응답하지 않아 복사한 내용을 가져오지 못했습니다.": (
+        "The iPhone didn’t send this copy in time."
+    ),
+    "PC에서 새로 복사한 내용이 있어 iPhone에서 복사한 내용은 가져오지 않았습니다.": (
+        "Kept the newer copy from the PC instead of the one from the iPhone."
     ),
     "iPhone 클립보드의 보호 설정을 유지하려면 다른 일반 텍스트를 복사한 뒤 다시 시도하세요.": (
         "The iPhone clipboard is protected. Copy ordinary text on your iPhone first, then try again."
@@ -1101,6 +1124,13 @@ ENGLISH = {
     ),
     "AI 대화에 이미지와 PDF, Word, Excel, PowerPoint, 한글 문서를 첨부할 수 있습니다.": (
         "You can attach pictures and PDF, Word, Excel, PowerPoint and Hangul documents to an AI chat."
+    ),
+    "iPhone에서 복사한 글과 이미지가 PC로 바로 넘어옵니다. 공유 중에 설정의 입력 탭에서 끌 수 있습니다.": (
+        "Text and images you copy on the iPhone now go straight to the PC. "
+        "You can turn this off on the Input tab in Settings while sharing."
+    ),
+    "웹 페이지에서 복사한 글이 PC로 넘어오지 않던 문제를 고쳤습니다.": (
+        "Fixed text copied from web pages not reaching the PC."
     ),
     "설정에서 ‘시험판도 받기’를 켜면 새 기능을 먼저 써 볼 수 있습니다.": (
         "Turn on “Get preview versions” in Settings to try new features first."

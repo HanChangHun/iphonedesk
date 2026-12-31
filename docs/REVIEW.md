@@ -69,9 +69,11 @@ If you use both USB and Wi-Fi, check each one.
 | Press `Ctrl + ↑` and pick an app, then click the bell twice. | The app opens. Notification Center opens and closes, and the next click works. |
 | Type `서울` in the World Clock search field and wait. Clear it and type `Seoul`. | Each word goes in once and the iPhone picture stays put. |
 | Click the keyboard button in the bottom bar, write something and press `Esc`. | Nothing reaches the iPhone. |
-| Turn on **⋯ → Settings → Input → Auto-copy from iPhone** and copy text on the phone. Close the window with **×**, copy something else, then open it again and reconnect. | Only the first text reaches the PC. The setting survives the reconnect. |
+| Copy text on the iPhone and paste it on the PC. Try Messages, Safari, Notes and Photos. | Text and photos reach the PC with a notice. If something can't be copied, the notice says why. |
+| Copy text on the iPhone, close the window with **×** and copy something else. Open the window again and reconnect. | Only the first text reaches the PC. |
+| Turn off **⋯ → Settings → Input → Auto-copy from iPhone** and copy text. Reconnect and copy again. | Neither text reaches the PC. |
 | With auto-copy on, turn the iPhone display off while sharing, then wake and unlock it and copy new text. | Auto-copy is still on and the new text reaches the PC. |
-| With auto-copy on, leave Input settings open. Give AI chat screen-only access, allow control, then return to screen only. Copy different text at each step. | The setting shows **paused** only during control. Only the first and third copies reach the PC. |
+| Leave Input settings open and allow AI chat to control the iPhone. Copy different text before a task, while the AI opens an app, and five seconds after the task ends. | The setting shows **paused** only while the AI uses the iPhone. Only the first and third copies reach the PC. |
 | Copy a word on the PC and paste it with `Ctrl + V`. | It goes in once. |
 | Scroll the city list and stop. Resize the window and look again. | Note any blur, ghosting, stutter or misplaced clicks. |
 | Start recording and an AI task, and minimize the window for a minute. Open it, then lock Windows. | Sharing, recording and the AI task continue while minimized, and the picture moves again at once. Locking Windows ends sharing. |

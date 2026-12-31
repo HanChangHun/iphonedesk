@@ -43,6 +43,16 @@ from support import APP_NAME, STATE, VERSION
 
 FRAME_POLL_MS = 8
 ROUTE_LABEL_WIDTH = 364
+FORMAT_REFUSED = "PC로 가져올 수 없는 형식입니다. ("
+COPY_REFUSALS = {
+    "protected": "보호된 내용이라 PC로 가져오지 않았습니다.",
+    "format": "PC로 가져올 수 없는 형식입니다.",
+    "size": "너무 커서 PC로 가져오지 못했습니다. 글은 512 KB, 이미지는 8 MB와 2,500만 화소까지 됩니다.",
+    "several": "여러 개를 한꺼번에 복사하면 PC로 가져올 수 없습니다. 하나씩 복사하세요.",
+    "slow": "iPhone이 제때 응답하지 않아 복사한 내용을 가져오지 못했습니다.",
+    "busy": "PC 클립보드가 사용 중입니다. iPhone에서 다시 복사하세요.",
+    "newer": "PC에서 새로 복사한 내용이 있어 iPhone에서 복사한 내용은 가져오지 않았습니다.",
+}
 
 
 class SaveNotice(QDialog):
@@ -148,6 +158,7 @@ class Window(QWidget):
         self.engine.wait_changed.connect(self.wait_changed)
         self.engine.input_result.connect(self.input_result)
         self.engine.phone_copy.connect(self.receive_copy)
+        self.engine.copy_refused.connect(self.copy_refused)
         self.engine.receiving_error.connect(self.receiving_failed)
         self.engine.finished.connect(self.done)
 
@@ -675,9 +686,7 @@ class Window(QWidget):
     def _show_session(self, message, preview):
         target = self.engine.target
         self.engine.set_receiving(
-            not preview
-            and target
-            and self.settings.value("receiveClipboard/" + target, False, type=bool) is True
+            not preview and target and self.settings.value("receiveClipboard/" + target, True, type=bool)
         )
         self.update_composition()
         self.picker.preferred = self.engine.transport
@@ -1206,9 +1215,12 @@ class Window(QWidget):
         self.settings.setValue("receiveClipboard/" + target, bool(enabled))
         self.settings.sync()
         self.engine.set_receiving(enabled)
+        if self.settings.status() == QSettings.Status.AccessError:
+            self.toast("설정을 저장할 수 없습니다. 폴더 쓰기 권한을 확인하세요.")
+            return
         control = self.engine.control
-        if enabled and control and control.controlling:
-            self.toast("AI 또는 로컬 도구의 조작 권한이 해제되면 자동 복사를 시작합니다.")
+        if enabled and control and control.acting:
+            self.toast("AI나 로컬 도구의 조작이 끝나면 자동 복사를 시작합니다.")
             return
         self.toast(
             "공유 중에 이 iPhone에서 새로 복사한 내용을 PC로 가져옵니다."
@@ -1233,6 +1245,10 @@ class Window(QWidget):
         if self.accepts_copy(scope) and not self.isMinimized():
             self.toast("iPhone 클립보드에 재연결 중…")
 
+    def copy_refused(self, scope, reason, kind):
+        if self.accepts_copy(scope):  # A minimized window shows it once it is back.
+            self.toast(FORMAT_REFUSED + kind + ")" if kind else COPY_REFUSALS[reason])
+
     def receive_copy(self, item, attempt=0):
         if not self.accepts_copy(item.scope) or time.monotonic() - item.started > 5:
             return
@@ -1242,12 +1258,25 @@ class Window(QWidget):
         from iphonedesk.device import clipboard as phone_clipboard
 
         try:
-            phone_clipboard.publish(item, int(self.winId()))
+            taken = phone_clipboard.publish(item, int(self.winId()))
         except phone_clipboard.winclip.error:
             if attempt < 3:
                 QTimer.singleShot(45, lambda: self.receive_copy(item, attempt + 1))
-            elif not self.isMinimized():
-                self.toast("PC 클립보드가 사용 중입니다. iPhone에서 다시 복사하세요.")
+            else:
+                self.toast(COPY_REFUSALS["busy"])
+            return
+        if not taken:
+            self.toast(COPY_REFUSALS["newer"])
+        elif self.isMinimized():
+            if self.toast_source.startswith(FORMAT_REFUSED) or self.toast_source in COPY_REFUSALS.values():
+                self.message.hide()  # It was about an older copy.
+        elif self.settings.value("receiveClipboardNotice", False, type=bool):
+            self.toast("iPhone에서 복사한 내용을 PC로 가져왔습니다.")
+        else:
+            self.settings.setValue("receiveClipboardNotice", True)
+            self.toast(
+                "iPhone에서 복사한 내용을 PC로 가져왔습니다. ⋯ → 설정 → 입력에서 자동 복사를 끌 수 있습니다."
+            )
 
     def send_clip(self, action, payload):
         self.transferring = True
@@ -1408,7 +1437,7 @@ class Window(QWidget):
             check(settings, ui("PC 키보드로 입력"), self.pc_mode, self.set_pc_mode)
             receiving = self.engine.receive_token is not None
             control = self.engine.control
-            suspended = receiving and control and control.controlling
+            suspended = receiving and control and control.acting
             label = "iPhone → PC 자동 복사 (일시 중지)" if suspended else "iPhone → PC 자동 복사"
             check(settings, ui(label), receiving, self.set_receiving).setEnabled(bool(self.engine.target))
             check(settings, ui("홈 바 클릭과 더블클릭"), self.media_ui.home_bar, self.media_ui.set_home_bar)
