@@ -1129,6 +1129,7 @@ ENGLISH = {
         "Text and images you copy on the iPhone now go straight to the PC. "
         "You can turn this off on the Input tab in Settings while sharing."
     ),
+    "iPhone이 목록에 있어도 가끔 Wi-Fi로 연결되지 않던 문제를 고쳤습니다.": "Fixed Wi-Fi sometimes not connecting to an iPhone in the list.",
     "웹 페이지에서 복사한 글이 PC로 넘어오지 않던 문제를 고쳤습니다.": (
         "Fixed text copied from web pages not reaching the PC."
     ),
