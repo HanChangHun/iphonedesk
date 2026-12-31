@@ -109,7 +109,8 @@ class PhonePicker(QWidget):
 
     def _picker_heading(self):
         heading = QHBoxLayout()
-        heading.setSpacing(10)
+        # Leave the English title room between the logo and refresh button at minimum width.
+        heading.setSpacing(8)
         glyph = QLabel()
         glyph.setPixmap(icon("logo").pixmap(QSize(37, 37)))
         heading.addWidget(glyph)

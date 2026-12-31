@@ -23,6 +23,7 @@ class Session:
     updated: int
     options: Options = _DEFAULT_OPTIONS
     named: bool = False  # The user or the AI chose this name.
+    context_start: int = 0  # Never disclose messages before the last provider handover's agreed window.
 
 
 _SCHEMA = """
@@ -54,17 +55,26 @@ _SETTINGS = {
     "effort": "TEXT NOT NULL DEFAULT ''",
     "fast": "INTEGER NOT NULL DEFAULT 0",
     "named": "INTEGER NOT NULL DEFAULT 0",
+    "context_start": "INTEGER NOT NULL DEFAULT 0",
 }
 _SESSIONS = (
-    "SELECT id, title, pinned, archived, updated_ns, provider, model, effort, fast, named FROM sessions"
+    "SELECT id, title, pinned, archived, updated_ns, provider, model, effort, fast, named, context_start "
+    "FROM sessions"
 )
 
 
 def _session(row) -> Session:
-    key, title, pinned, archived, updated_ns, provider, model, effort, fast, named = row
+    key, title, pinned, archived, updated_ns, provider, model, effort, fast, named, context_start = row
     options = Options(provider, model, effort, fast == 1)
     return Session(
-        key, title, bool(pinned), bool(archived), updated_ns // 1_000_000_000, options, bool(named)
+        key,
+        title,
+        bool(pinned),
+        bool(archived),
+        updated_ns // 1_000_000_000,
+        options,
+        bool(named),
+        context_start,
     )
 
 
@@ -212,16 +222,18 @@ class History:
                 )
             self._remember(options)
 
-    def move(self, key: str, options: Options) -> None:
-        """Continue a chat with another provider. Its messages stay as they are."""
+    def move(self, key: str, options: Options, *, context_start: int) -> None:
+        """Keep the full transcript for display, but share only the agreed tail with the new provider."""
         with self._db:
             self._update(
-                "UPDATE sessions SET provider = ?, model = ?, effort = ?, fast = ? WHERE id = ?",
+                "UPDATE sessions SET provider = ?, model = ?, effort = ?, fast = ?, "
+                "context_start = max(context_start, ?) WHERE id = ?",
                 key,
                 options.provider,
                 options.model,
                 options.effort,
                 options.fast,
+                context_start,
             )
             self._remember(options)
 

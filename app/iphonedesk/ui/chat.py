@@ -63,6 +63,7 @@ from iphonedesk.attachments import (
     pick,
 )
 from iphonedesk.chat import GONE, Chat
+from iphonedesk.chat_context import recent
 from iphonedesk.chat_history import History
 from iphonedesk.chat_options import PROVIDERS, Options
 from iphonedesk.claude import ClaudeChat
@@ -769,6 +770,7 @@ class ChatPanel(QWidget):
         self.drafts = {}
         self.follow = True
         self.records = []
+        self.context_start = 0
         self.times = []
         self.attached = []  # For each record, what it carried
         self.files = []  # For the next message
@@ -2138,16 +2140,18 @@ class ChatPanel(QWidget):
         self.client.titling = self._untitled()
         if self.client.provider in ("codex", "claude"):
             self.client.memory = self.db.memory
-        self.client.ask(text, self._history(), *self._payload(files))
+        history = self._history() if self.client.needs_history else ()
+        self.client.ask(text, history, *self._payload(files))
         self.sync_send()
         self.win.update_brand()
         return True
 
     def _history(self):
         """What a new AI session gets to know. Say where a message carried something that it can't see."""
+        start = self.context_start
         return [
             (role, "\n".join([body, GONE.format(", ".join(item.name for item in files))]) if files else body)
-            for (role, body), files in zip(self.records, self.attached, strict=True)
+            for (role, body), files in zip(self.records[start:], self.attached[start:], strict=True)
         ]
 
     @stored
@@ -2229,7 +2233,9 @@ class ChatPanel(QWidget):
 
     @stored
     def hand_over(self, provider):
-        self.db.move(self.key, self.db.preferred(provider) or Options(provider))
+        start, _ = recent(self._history())
+        options = self.db.preferred(provider) or Options(provider)
+        self.db.move(self.key, options, context_start=self.context_start + start)
         self.select(self.key)
 
     @stored
@@ -2309,6 +2315,7 @@ class ChatPanel(QWidget):
         self.title = session.title if session else ""
         self.named = bool(session and session.named)
         self.records, self.times = records, times
+        self.context_start = session.context_start if session else 0
         self.attached = [tuple(map(Attached, group)) for group in names]
         self.turn_files = []
         self._reset_feed()

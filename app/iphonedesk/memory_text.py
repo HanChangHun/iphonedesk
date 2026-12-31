@@ -28,6 +28,11 @@ _UNSAFE = re.compile(
 )
 
 
+def sensitive(text: str) -> bool:
+    """Screen both saved notes and additional excerpts from old conversations."""
+    return bool(_PRIVATE.search(text) or _UNSAFE.search(text))
+
+
 def clean_note(text: str) -> str:
     if not isinstance(text, str) or not text:
         raise ValueError("Invalid memory")
@@ -36,8 +41,7 @@ def clean_note(text: str) -> str:
         not 1 <= len(note) <= MAX_TEXT
         or not note.isprintable()
         or not any(c.isalnum() for c in note)
-        or _PRIVATE.search(note)
-        or _UNSAFE.search(note)
+        or sensitive(note)
     ):
         raise ValueError("Invalid or sensitive memory")
     return note
@@ -95,7 +99,7 @@ _PARTICLE = re.compile(
 )
 
 
-def _words(text, *, stems_only=False):
+def keywords(text, *, stems_only=False):
     terms = set()
     for word in re.findall(r"[가-힣]+|[a-z][a-z0-9]+", text):
         if len(word) < 2 or _FILLER.fullmatch(word):
@@ -144,7 +148,7 @@ def extract(text: str) -> tuple[str, str, bool] | None:
     )
     if not (prefix or suffix or ad_choice or _PREFERENCE.search(statement)):
         return None
-    words = _words(statement, stems_only=True)
+    words = keywords(statement, stems_only=True)
     if not topics and not words:
         return None
     topic = topics[0] if topics else "detail:" + " ".join(sorted(words))
@@ -160,5 +164,5 @@ def relevance(question: str, note: str) -> float:
     if "설정" in query or "settings" in query:
         tags.add("settings")
     topics = tags.intersection(_topics(body))
-    words = _words(query) & _words(body)
+    words = keywords(query) & keywords(body)
     return 2.0 * len(words) + len(topics)

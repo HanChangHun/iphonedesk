@@ -146,7 +146,13 @@ You can pick another model or **Effort** even during a task. It applies from the
 
 When you switch between Codex and Claude Code, choose **Continue** or **New chat**. If you continue, your next message also sends this chat's recent messages and replies to the new AI provider. Each AI needs its own access to your iPhone and PC folder.
 
-The AI remembers attachments and the iPhone screens and files it has seen only while the chat stays open. If you fold the chat, stop a task, open another chat, or change **Fast** or the AI, or if iPhone access ends, it gets only the recent messages and replies again. Ask it to look again or attach the file again if needed.
+### Continue a chat after restarting
+
+When you send a message in an existing chat, iPhoneDesk sends the AI recent messages and replies saved on this PC. In long chats it also looks for the opening request, decisions and older exchanges related to your question. Naming the topic, as in “What train time did we pick?”, helps it find the right exchange. Some details can be missed.
+
+iPhoneDesk selects excerpts on your PC without a separate AI call. The text sent counts toward input tokens. Each AI session can restore up to 24,000 characters of chat text, including up to 2,400 from older exchanges. **New chat** starts without the previous transcript. [Memories](#memory-and-response-style) apply separately.
+
+Folding the chat, stopping a task, opening another chat, changing **Fast** or the AI, or losing iPhone access can also start a fresh AI session. Ask the AI to check the iPhone screen or PC files again if needed. Only attachment names are kept, so attach the files again if needed.
 
 ### PC folder
 

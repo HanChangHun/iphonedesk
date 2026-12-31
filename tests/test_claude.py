@@ -440,6 +440,24 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual([sent["type"] for sent in self.p.sent], ["user"])
         self.chat.stop()
 
+    def test_only_a_fresh_session_gets_the_opening_and_recent_messages(self):
+        history = [("user", "Plan a trip to Kyoto"), ("assistant", "Start at the station.")]
+        history += [("user", "what next?"), ("assistant", "walk")] * 20
+        for _ in range(2):
+            self.chat.ask("continue", history)
+            self.p = self.chat.process
+            self.initialize()
+            self.list_tools()
+            content = self.p.sent[-1]["message"]["content"]
+            self.assertIn("Plan a trip to Kyoto", content)
+            self.assertIn("walk", content)
+            self.connected()
+            self.event("result", subtype="success", result="ok")
+            self.chat.ask("Kyoto", history)
+            self.assertEqual(self.p.sent[-1]["message"]["content"], "Kyoto")
+            self.event("result", subtype="success", result="ok")
+            self.chat.reset_context()
+
     def test_a_refused_change_starts_a_new_session_with_the_conversation(self):
         self.live()
         self.event("result", subtype="success", result="답")

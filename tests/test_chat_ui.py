@@ -386,6 +386,64 @@ class ChatWindowTests(WindowTestCase):
         self.assertEqual(p.records, [("user", "첫 질문"), ("assistant", "서울의 날씨")])
         self.assertEqual(p.client.access.mode, "off")
 
+    def test_restart_restores_only_selected_chat_and_looks_up_an_older_answer_once(self):
+        p = self.open_chat()
+        other = p.db.create("다른 대화")
+        p.db.append(other, "user", "등대 위치는 비공개")
+        key = p.db.create("여행")
+        p.db.append(key, "user", "바다 여행을 계획해 줘", ("여행.png",))
+        p.db.append(key, "assistant", "일정을 정해요.")
+        p.db.append(key, "user", "기차로 확정")
+        p.db.append(key, "assistant", "첫차로 갈게요.")
+        p.db.append(key, "user", "등대 위치는?")
+        p.db.append(key, "assistant", "항구 동쪽이에요.")
+        for i in range(20):
+            p.db.append(key, "user", f"경유지 {i}")
+            p.db.append(key, "assistant", f"장소 {i}")
+        p.db.select(key)
+        p.shutdown()
+        self.open_chat()
+        self.assertEqual(p.key, key)
+        self.assertIsNone(p.client.process)
+        self.assertEqual(p.client.access.mode, "off")
+        server = self.start("계속해 줘")
+        parts = server.sent[-1]["params"]["input"]
+        self.assertEqual(len(parts), 1)
+        text = parts[0]["text"]
+        for included in ("바다 여행", "no longer available: 여행.png", "기차로 확정", "장소 19"):
+            self.assertIn(included, text)
+        self.assertNotIn("등대", text)
+        self.finish(server, "이어서 하겠습니다.")
+        self.finish(self.start("등대는 어디 있었지?"), "동쪽입니다.")
+        text = server.sent[-1]["params"]["input"][0]["text"]
+        self.assertIn("항구 동쪽이에요.", text)
+        for excluded in ("비공개", "바다 여행", "장소 19"):
+            self.assertNotIn(excluded, text)
+        self.finish(self.start("등대 위치 다시 알려줘"), "네")
+        self.assertNotIn("항구 동쪽이에요.", server.sent[-1]["params"]["input"][0]["text"])
+        self.assertEqual(len(p.db.messages(key)), 52)
+        p.new_chat()
+        text = self.start("등대 위치").sent[-1]["params"]["input"][0]["text"]
+        self.assertNotIn("동쪽", text)
+
+    def test_handover_keeps_older_excerpts_out_of_the_new_provider_after_restart(self):
+        p = self.open_chat()
+        key = p.db.create("남겨 둘 대화")
+        p.db.append(key, "user", "이전 제공자에서만 볼 결정")
+        p.db.append(key, "assistant", "비공개")
+        for i in range(20):
+            p.db.append(key, "user", f"질문 {i}")
+            p.db.append(key, "assistant", f"답변 {i}")
+        p.select(key)
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.choose_provider("claude")
+        p.shutdown()
+        self.open_chat()
+        self.assertEqual(p.client.provider, "claude")
+        self.assertEqual(len(p.records), 42)
+        self.assertEqual(p._history(), p.records[2:])
+        self.assertEqual(p.db.messages(key), p.records)
+
     @staticmethod
     def rename_dialog(title):
         def rename(dialog):

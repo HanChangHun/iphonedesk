@@ -34,6 +34,7 @@
 !/app/iphonedesk/__init__.py
 !/app/iphonedesk/attachments.py
 !/app/iphonedesk/chat.py
+!/app/iphonedesk/chat_context.py
 !/app/iphonedesk/chat_history.py
 !/app/iphonedesk/chat_options.py
 !/app/iphonedesk/chat_process.py

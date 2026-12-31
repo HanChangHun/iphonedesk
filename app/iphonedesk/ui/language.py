@@ -1119,6 +1119,13 @@ ENGLISH = {
         "See what the AI is doing and for how long. The AI also names each chat."
     ),
     "메시지마다 복사 버튼과 시간이 나옵니다.": ("Each message now has a copy button and its time."),
+    "앱을 다시 켜고 긴 AI 대화를 이어 가면 처음 요청과 결정 사항, 질문에 관련된 예전 문답을 골라 함께 보냅니다.": (
+        "When you resume a long AI chat after restarting, iPhoneDesk includes selected earlier messages "
+        "such as your first request, decisions and exchanges related to your question."
+    ),
+    "작은 창에서 영문 iPhone 선택 화면의 제목이 잘리던 문제를 고쳤습니다.": (
+        "The English “Choose an iPhone” heading now fits in small windows."
+    ),
     "클릭해도 화면이 그대로면 입력 연결을 확인합니다. 계속 반응이 없으면 터치와 키보드를 자동으로 다시 연결합니다.": (
         "If the screen stays the same after a click, iPhoneDesk checks the input connection. "
         "If clicks still have no effect, it reconnects touch and keyboard automatically."
