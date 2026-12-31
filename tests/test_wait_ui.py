@@ -154,7 +154,7 @@ class WaitFlowTests(WaitTestCase):
             w.composer,
         ):
             self.assertFalse(item.isVisible())
-        self.assertFalse(w.picker.retry_timer.isActive() or w.picker.scan_delay.isActive())
+        self.assertFalse(w.picker.scan_delay.isActive())
         w.toggle_sidebar()
         self.assertTrue(w.show_sidebar_btn.isVisible())
         self.assertFalse(w.navigation.isVisible())

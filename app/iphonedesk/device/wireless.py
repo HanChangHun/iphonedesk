@@ -12,6 +12,7 @@ from pymobiledevice3 import bonjour
 from pymobiledevice3.exceptions import (
     PyMobileDevice3Exception,
     RemotePairingCompletedError,
+    UserDeniedPairingError,
 )
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.remote.siphash import validate_auth_tag
@@ -20,6 +21,7 @@ from pymobiledevice3.remote.tunnel_service import PEER_ALT_IRK_KEY
 from iphonedesk.device import mdns, profile, wifi_address, wifi_trust
 from iphonedesk.device.link import (
     TARGET,
+    TRANSPORT_ERRORS,
     DisplayService,
     LinkLost,
     NotReady,
@@ -47,6 +49,17 @@ PAIRING_MISSING = wifi_trust.MISSING
 LAN_REQUIRED = "PC를 iPhone과 같은 공유기에 연결하세요."
 WIFI_SCAN_LIMIT = 5.25
 MDNS_REPLY_LIMIT = 512
+# With its screen off, an iPhone can ignore a PC for a few seconds. One request covers such a gap
+# and then stops. It is up to the user to try again.
+CONNECT_LIMIT = 8  # The last moment to start an attempt.
+OPEN_LIMIT = 10  # One attempt that the phone has answered.
+RETRY_PAUSE = 0.7
+SEARCH_PAUSE = 1.5
+REFUSED_LIMIT = 4  # After every address that answered fails the signature check.
+ROUTE_LIMIT = 3
+
+# Where each phone last answered. A hint to try first, never proof of identity, and never saved.
+_last_routes = {}
 
 
 def registered():
@@ -59,6 +72,7 @@ def forget_wifi(target):
         raise NotReady("기기 목록을 새로고침해 주세요.")
     pins = read_hashes(WIFI_TARGET, wifi=True)
     save_address(target, "")
+    _last_routes.pop(target, None)
     try:
         wifi_trust.record_path(WIFI_TARGET.parent, target).unlink(missing_ok=True)
     except OSError:
@@ -252,8 +266,10 @@ def local_route(host, routes):
     return source in routes and peer in routes[source]
 
 
-async def browse_remotepairing(*, timeout):
-    return await mdns.browse(bonjour.REMOTEPAIRING_SERVICE_NAME, timeout=timeout, limit=MDNS_REPLY_LIMIT)
+async def browse_remotepairing(*, timeout, enough=None):
+    return await mdns.browse(
+        bonjour.REMOTEPAIRING_SERVICE_NAME, timeout=timeout, limit=MDNS_REPLY_LIMIT, enough=enough
+    )
 
 
 def authenticated_phones(answer, keys):
@@ -283,9 +299,18 @@ def bonjour_matches(replies, keys, routes, seen):
     return sorted(matches, key=lambda entry: (matches[entry].version, matches[entry], entry))
 
 
-async def _discovery_window(keys, routes, hints, seen, timeout):
+async def _discovery_window(keys, routes, hints, seen, timeout, *, listing):
     """Run the saved-address checks alongside one Bonjour collection window."""
-    browser = asyncio.create_task(browse_remotepairing(timeout=timeout))
+
+    missing = set(keys)
+
+    def enough(services):
+        # IPv6 is only a fallback, so an IPv6 answer alone does not end the wait for IPv4.
+        matches = bonjour_matches(services, keys, routes, set())
+        missing.difference_update(digest for digest, host, _ in matches if ":" not in host)
+        return missing <= {digest for digest, _, _ in seen}
+
+    browser = asyncio.create_task(browse_remotepairing(timeout=timeout, enough=enough if listing else None))
     direct = [
         asyncio.create_task(wifi_address.resolve(digest, host, keys[digest], routes))
         for digest, host in hints.items()
@@ -312,7 +337,7 @@ async def _discovery_window(keys, routes, hints, seen, timeout):
 
 
 async def endpoints(keys, *, listing=False):
-    """List authenticated routes or try alternatives for one selected phone."""
+    """List authenticated routes, or every one from the first window in which one phone answers."""
     if not keys:
         return
     routes = lan_interfaces()
@@ -323,12 +348,12 @@ async def endpoints(keys, *, listing=False):
     resolved = set()
     # A tether can answer before Wi-Fi. Space retries beyond the one-second
     # multicast suppression window (RFC 6762 §6), even after a recent refresh.
-    for attempt, timeout in enumerate((1.2, 2.4, 1.2)):
-        if not listing and attempt == 2 and seen:
+    for timeout in (1.2, 2.4, 1.2):
+        if not listing and seen:
             break
         # A quick reply from one phone must not shorten another phone's search.
         pending = {digest: host for digest, host in hints.items() if digest not in resolved}
-        replies = _discovery_window(keys, routes, pending, seen, timeout)
+        replies = _discovery_window(keys, routes, pending, seen, timeout, listing=listing)
         async with contextlib.aclosing(replies):
             async for match in replies:
                 if match in seen:
@@ -340,15 +365,62 @@ async def endpoints(keys, *, listing=False):
                     return
 
 
-async def addresses(serial):
-    keys = {device_hash(serial): record_key(serial)}
-    async with contextlib.aclosing(endpoints(keys)) as stream:
-        count = 0
-        async for _, host, port in stream:
-            yield host, port
-            count += 1
-            if count == 3:
-                return
+async def addresses(serial, refused=None):
+    """Offer the routes of one phone until the time of this request runs out.
+
+    A failed attempt says little about an address, because the phone may have been asleep. Only a
+    failed signature check, which the caller adds to refused, rules one out.
+    """
+    refused = set() if refused is None else refused
+    digest = device_hash(serial)
+    keys = {digest: record_key(serial)}
+    routes = lan_interfaces()
+    if not routes:
+        raise NotReady(LAN_REQUIRED)
+    tries, answered, changed = {}, set(), asyncio.Event()
+    last = _last_routes.get(digest)
+    if last and local_route(last[0], routes):
+        tries[last] = 0
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + CONNECT_LIMIT
+
+    async def search():
+        while loop.time() < deadline:
+            with contextlib.suppress(OSError, NotReady):
+                async with contextlib.aclosing(endpoints(keys)) as stream:
+                    async for _, *route in stream:
+                        address = tuple(route)
+                        if address not in answered and len(answered - refused) < ROUTE_LIMIT:
+                            answered.add(address)
+                            tries.setdefault(address, 0)
+                            changed.set()
+            # Stay clear of the one-second multicast suppression window.
+            await asyncio.sleep(SEARCH_PAUSE)
+
+    searching = asyncio.create_task(search())
+    try:
+        while (left := deadline - loop.time()) > 0:
+            # The remembered route counts only until the phone answers somewhere else.
+            confirmed = answered - refused
+            usable = [a for a in tries if a not in refused and (not confirmed or a in confirmed)]
+            address = min(usable, key=tries.get, default=None)
+            if address is None or tries[address]:
+                pause = RETRY_PAUSE if address else REFUSED_LIMIT if answered else left
+                changed.clear()
+                try:
+                    await asyncio.wait_for(changed.wait(), min(pause, left))
+                    continue
+                except TimeoutError:
+                    if address is None or pause >= left or loop.time() >= deadline:
+                        break
+            tries[address] += 1
+            yield address
+        # Another device at the remembered address says nothing about the phone.
+        refused &= answered
+    finally:
+        searching.cancel()
+        await asyncio.gather(searching, return_exceptions=True)
 
 
 async def usb_listing():
@@ -382,8 +454,10 @@ async def wifi_listing():
     try:
         # A stalled Bonjour browser must not discard a working USB result.
         async with asyncio.timeout(WIFI_SCAN_LIMIT):
-            async for digest, host, _ in endpoints(keys, listing=True):
-                ips.setdefault(digest, host)
+            async for digest, host, port in endpoints(keys, listing=True):
+                if digest not in ips:
+                    ips[digest] = host
+                    _last_routes[digest] = host, port
     except NotReady:
         issues.update(dict.fromkeys(keys.keys() - ips.keys(), LAN_REQUIRED))
     except OSError:
@@ -459,8 +533,8 @@ async def discover(on_usb=None):
 async def _verified_tunnel(serial, check):
     from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
 
-    rejected = False
-    async with contextlib.aclosing(addresses(serial)) as candidates:
+    refused, recognized = set(), False
+    async with contextlib.aclosing(addresses(serial, refused)) as candidates:
         async for address in candidates:
             check()
             conn = UserspaceRsdTunnel(
@@ -471,9 +545,9 @@ async def _verified_tunnel(serial, check):
             )
             try:
                 try:
-                    rsd = await asyncio.wait_for(conn.aopen(), 7)
-                except wifi_trust.UnverifiedPeer:
-                    rejected = True
+                    rsd = await asyncio.wait_for(conn.aopen(), OPEN_LIMIT)
+                except (wifi_trust.UnverifiedPeer, UserDeniedPairingError):
+                    refused.add(address)
                     check()
                     continue
                 except (OSError, asyncio.IncompleteReadError, PyMobileDevice3Exception):
@@ -482,19 +556,26 @@ async def _verified_tunnel(serial, check):
                 check()
                 if rsd.udid != serial or not str(rsd.product_type).startswith("iPhone"):
                     raise NotReady("등록한 iPhone과 달라서 Wi-Fi 연결을 중단했습니다.", code=Code.IDENTITY)
+                recognized = True
                 supported_version(rsd.product_version)
-                if not await asyncio.wait_for(rsd.get_developer_mode_status(), 4):
+                try:
+                    developer = await asyncio.wait_for(rsd.get_developer_mode_status(), 4)
+                except (*TRANSPORT_ERRORS, OSError):
+                    check()
+                    continue
+                if not developer:
                     raise NotReady(
                         "iPhone의 설정 → 개인정보 보호 및 보안에서 개발자 모드를 켜 주세요.",
                         code=Code.DEVELOPER_MODE,
                     )
+                _last_routes[device_hash(serial)] = address
                 await candidates.aclose()
                 check()
                 yield rsd, address[0]
                 return
             finally:
                 await close_tunnel(conn)
-    if rejected:
+    if refused and not recognized:
         raise NotReady(wifi_trust.MISMATCH, code=Code.IDENTITY)
     raise LinkLost(NO_ROUTE)
 

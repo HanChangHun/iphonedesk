@@ -191,15 +191,18 @@ def instances(reply, service):
             yield ServiceInstance(name, host, port, addresses, texts.get(name, {}))
 
 
-async def browse(service, *, timeout, limit):
-    """Collect the services that answer within the timeout. Raise OSError if Windows cannot search."""
+async def browse(service, *, timeout, limit, enough=None):
+    """Collect the services that answer within the timeout, or until enough(new services) is true.
+
+    Raise OSError if Windows cannot search.
+    """
     service = _plain(service)
     loop, queue, key = asyncio.get_running_loop(), asyncio.Queue(), next(_keys)
     request = _Request(
         version=1, query=service, type=QTYPE_PTR, options=BYPASS_CACHE, callback=_answered, context=key
     )
     handle = _Handle()
-    replies = []
+    found = []
     _searches[key] = lambda reply: loop.call_soon_threadsafe(queue.put_nowait, reply)
     try:
         if error := API.DnsStartMulticastQuery(ctypes.byref(request), ctypes.byref(handle)):
@@ -207,10 +210,13 @@ async def browse(service, *, timeout, limit):
         try:
             with suppress(TimeoutError):
                 async with asyncio.timeout(timeout):
-                    while len(replies) < limit:
-                        replies.append(await queue.get())
+                    for _ in range(limit):
+                        services = list(instances(await queue.get(), service))
+                        found += services
+                        if enough and enough(services):
+                            break
         finally:
             API.DnsStopMulticastQuery(ctypes.byref(handle))
     finally:
         del _searches[key]
-    return [found for reply in replies for found in instances(reply, service)]
+    return found

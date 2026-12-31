@@ -1,5 +1,7 @@
 """Select an approved iPhone, refresh its routes and confirm changes to local registrations."""
 
+from dataclasses import replace
+
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
@@ -19,7 +21,6 @@ from iphonedesk.ui.style import icon
 from iphonedesk.ui.widgets import DeskDialog, PhoneList, SetupSteps, ViewOnlyCheck, button
 from support import APP_NAME
 
-REDISCOVERY_MS = (2000, 5000, 10000, 20000)
 REVOKE_PAIRING = "페어링을 해제하려면 iPhone에서 설정 → 개인정보 보호 및 보안 → 안전 점검을 여세요."
 
 
@@ -34,16 +35,13 @@ class PhonePicker(QWidget):
         self.chosen = None
         self.scanning = False
         self.keep_selection = False
-        self.retry_timer = QTimer(self)
-        self.retry_timer.setSingleShot(True)
-        self.retry_timer.timeout.connect(self.retry_discovery)
-        self.retry_count = 0
         self.confirming = False
         self.notice = ""
         self.scan_delay = QTimer(self)
         self.scan_delay.setSingleShot(True)
         self.scan_delay.timeout.connect(self.rescan_after_change)
         self.refresh_on_complete = False
+        self.outdated = False
         self.hint_source = ""
         self.sharing_hint = ""
         self.unfinished = {
@@ -182,10 +180,11 @@ class PhonePicker(QWidget):
         )
 
     def device_changed(self):
-        self.scan_delay.start(750)
+        self.outdated = True
+        if self.win.state == "pause" and not self.engine.minimized:
+            self.scan_delay.start(750)
 
     def stop_timers(self):
-        self.retry_timer.stop()
         self.scan_delay.stop()
 
     def prepare_search(self):
@@ -196,7 +195,6 @@ class PhonePicker(QWidget):
 
     def reset_scan(self):
         self.stop_timers()
-        self.retry_count = 0
         self.refresh_on_complete = False
         self.scanning = self.keep_selection = False
 
@@ -208,7 +206,14 @@ class PhonePicker(QWidget):
         if state == "pause":
             if self.engine.transport == "wifi":
                 self.preferred = "wifi"
-            self.scan_phones()
+            phone = self.selected_phone()
+            if self.notice and self.engine.transport == "wifi" and phone and phone.ip and not self.outdated:
+                # The attempt has just searched. Leave the next one to the user.
+                self.picker_hint()
+                if not self.win.isMinimized():  # Otherwise it is shown once the window is back.
+                    self.notice = ""
+            else:
+                self.scan_phones()
         self.connection_choices()
 
     def mark_sharing(self, digest, pending):
@@ -232,36 +237,8 @@ class PhonePicker(QWidget):
             return "이전 공유가 끝났는지 iPhone의 기기 허브에서 확인하세요."
         return ""
 
-    def can_retry(self):
-        phone = self.selected_phone()
-        return (
-            self.win.state == "pause"
-            and not self.scanning
-            and not self.win.closing
-            and not self.engine.minimized
-            and self.retry_count < len(REDISCOVERY_MS)
-            and phone is not None
-            and phone.allowed
-            and phone.wifi
-            and not phone.available
-            and not phone.needs_pairing
-        )
-
-    def schedule_discovery(self):
-        self.retry_timer.stop()
-        if self.can_retry():
-            self.retry_timer.start(REDISCOVERY_MS[self.retry_count])
-
-    def retry_discovery(self):
-        if not self.win.isVisible() or not self.can_retry():
-            return
-        if self.confirming:
-            self.schedule_discovery()
-            return
-        self.scan_phones(automatic=True)
-
     def rescan_after_change(self):
-        if self.scanning:
+        if self.scanning or self.confirming:
             self.refresh_on_complete = True
         else:
             self.scan_phones()
@@ -272,7 +249,7 @@ class PhonePicker(QWidget):
             self.win.settings.setValue("phones/" + digest, name)
             self.win.settings.sync()
 
-    def scan_phones(self, *, automatic=False, keep_usb=False):
+    def scan_phones(self, *, keep_usb=False):
         if (
             self.win.state != "pause"
             or self.win.closing
@@ -282,14 +259,13 @@ class PhonePicker(QWidget):
         ):
             return
         if self.engine.request_scan():
-            self.retry_timer.stop()
-            self.retry_count = self.retry_count + 1 if automatic else 0
             phone = self.selected_phone()
+            # A Wi-Fi connection does its own search, so it need not wait for this one.
             self.keep_selection = bool(
-                phone and phone.allowed and phone.wifi and not phone.ip and (keep_usb or not phone.usb)
+                phone and phone.allowed and phone.wifi and (phone.ip or keep_usb or not phone.usb)
             )
             self.scanning = True
-            if not self.keep_selection:
+            if not self.keep_selection or phone.ip:
                 self.show_hint(self.notice or "iPhone을 찾고 있습니다…")
             self.connection_choices()
 
@@ -325,6 +301,10 @@ class PhonePicker(QWidget):
             and phone.allowed
             and phone.usb
         ):
+            known = self.selected_phone()
+            if known and known.digest == phone.digest:
+                # The Wi-Fi search is still running, so its last result stays.
+                phone = replace(phone, ip=known.ip)
             self.show_phones(gen, [phone], "", partial=True)
 
     def show_phones(self, gen, phones, hint, *, partial=False):
@@ -335,6 +315,7 @@ class PhonePicker(QWidget):
         if self.refresh_on_complete:
             if not partial:
                 self.scanning = self.keep_selection = self.refresh_on_complete = False
+                self.connection_choices()
                 self.scan_delay.start(50)
             return
         self.scanning = self.keep_selection = partial
@@ -350,10 +331,9 @@ class PhonePicker(QWidget):
             hint = "선택한 iPhone이 없습니다. 다시 선택하세요."
         self.picker_hint(hint)
         self.connection_choices()
-        if partial:
-            return
-        self.notice = ""
-        self.schedule_discovery()
+        if not partial:
+            self.notice = ""
+            self.outdated = self.scan_delay.isActive()
 
     def selected_phone(self):
         selection = self.phones.selectedItems()
@@ -364,11 +344,14 @@ class PhonePicker(QWidget):
     def select_phone(self):
         phone = self.selected_phone()
         if phone:
+            if phone.digest != self.chosen and self.notice not in (
+                profile.INTERRUPTED,
+                profile.RECOVERY_FAILED,
+            ):
+                self.notice = ""  # It was about the other phone.
             self.chosen = phone.digest
-            self.retry_count = 0
             self.picker_hint()
         self.connection_choices()
-        self.schedule_discovery()
 
     def preferred_mode(self, phone):
         if phone.ip and (not phone.usb or self.preferred == "wifi"):
@@ -463,6 +446,9 @@ class PhonePicker(QWidget):
             )
         finally:
             self.confirming = False
+            if self.refresh_on_complete and not self.scanning:
+                self.refresh_on_complete = False
+                self.scan_delay.start(50)
 
     def confirm_device(self, mode, title, paragraphs, *, details=()):
         phone = self.selected_phone()
@@ -482,7 +468,11 @@ class PhonePicker(QWidget):
         )
         approved = self._confirm(dialog)
         dialog.deleteLater()
-        if not approved or self.selected_phone() != phone:
+        current = self.selected_phone()
+        if not approved or not current or current.digest != phone.digest:
+            return
+        # A refresh can end behind the dialog. What it found over Wi-Fi makes no difference here.
+        if not (current.wifi if mode == "forget" else current.usb and current.allowed == phone.allowed):
             return
         if mode != "forget":
             self.win.toggle(mode)

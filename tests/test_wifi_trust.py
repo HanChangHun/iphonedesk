@@ -1,6 +1,11 @@
 """Offline RemotePairing contract tests. All test identities are disposable."""
 
+import asyncio
+import contextlib
+import socket
+import ssl
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
@@ -180,6 +185,142 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
             await wifi_trust.provider(self.directory, SERIAL, ("192.0.2.2", 1234))
         close.assert_awaited_once()
 
+    @contextlib.asynccontextmanager
+    async def tunnel(self, port, key=b"K" * 32, host="127.0.0.1"):
+        """Open only the encrypted transport of a tunnel to this PC."""
+
+        @contextlib.asynccontextmanager
+        async def established(tunnel, _metadata):
+            yield tunnel
+
+        service = wifi_trust.VerifiedTunnel(self.enroll(), host, 1234, 1)
+        service.encryption_key = key
+        with (
+            patch.object(service, "create_tcp_listener", return_value={"port": port}),
+            patch.object(service, "_established", established),
+        ):
+            async with service.start_tcp_tunnel() as tunnel:
+                yield tunnel
+
+    async def test_tunnel_transport_uses_the_agreed_key_and_closes_without_the_phone(self):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.maximum_version = ssl.TLSVersion.TLSv1_2
+        context.set_ciphers("PSK")
+        context.set_psk_server_callback(lambda _identity: b"K" * 32)
+        done = threading.Event()
+        self.addCleanup(done.set)
+
+        def serve(listener):
+            for _ in range(2):
+                conn, _address = listener.accept()
+                with conn, contextlib.suppress(OSError), context.wrap_socket(conn, server_side=True) as tls:
+                    tls.sendall(tls.recv(5))
+                    done.wait(10)  # Never confirms that the connection has ended.
+
+        for host, family in (("127.0.0.1", socket.AF_INET), ("::1", socket.AF_INET6)):
+            done.clear()
+            with self.subTest(host=host), socket.create_server((host, 0), family=family) as listener:
+                port = listener.getsockname()[1]
+                worker = threading.Thread(target=serve, args=(listener,), daemon=True)
+                worker.start()
+                with self.assertRaises(OSError):
+                    async with self.tunnel(port, key=b"X" * 32, host=host):
+                        self.fail("Accepted another key")
+                async with self.tunnel(port, host=host) as tunnel:
+                    tunnel._writer.write(b"hello")
+                    self.assertEqual(await tunnel._reader.readexactly(5), b"hello")
+                    tunnel._writer.close()
+                    async with asyncio.timeout(wifi_trust.CLOSE_TIMEOUT + 2):
+                        with contextlib.suppress(OSError):
+                            await tunnel._writer.wait_closed()
+                done.set()
+                await asyncio.to_thread(worker.join, 5)
+
+    async def test_cancelling_while_a_failed_start_is_undone_still_closes_the_connection(self):
+        closed = asyncio.Event()
+
+        async def close():
+            await asyncio.sleep(0.1)
+            closed.set()
+
+        writer = Mock(is_closing=Mock(return_value=False), wait_closed=close)
+        task = asyncio.create_task(wifi_trust._Transport(Mock(), writer).stop_tunnel())
+        await asyncio.sleep(0.02)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        writer.close.assert_called_once()
+        self.assertTrue(closed.is_set())
+
+    async def test_another_server_at_the_address_is_refused_at_once(self):
+        service = wifi_trust.VerifiedTunnel(self.enroll(), "192.0.2.2", 1234, 1)
+        for data, error in (
+            (b"HTTP/1.1 400 Bad Request\r\n\r\n", wifi_trust.UnverifiedPeer),
+            (b"RPPairing\x00\x04{}", wifi_trust.ConnectionTerminatedError),
+        ):
+            service._reader = asyncio.StreamReader()
+            service._reader.feed_data(data)
+            if error is wifi_trust.ConnectionTerminatedError:
+                service._reader.feed_eof()
+            with self.subTest(data=data), self.assertRaises(error):
+                await asyncio.wait_for(service.receive_response(), 1)
+        service._reader = asyncio.StreamReader()
+        service._reader.feed_data(b'RPPairing\x00\x08{"a": 1}')
+        self.assertEqual(await service.receive_response(), {"a": 1})
+
+    async def test_whatever_another_device_answers_only_ends_this_attempt(self):
+        self.enroll()
+        for wrong, seen in (
+            (AttributeError(), wifi_trust.ConnectionTerminatedError),
+            (RecursionError(), wifi_trust.ConnectionTerminatedError),
+            (ValueError(), wifi_trust.ConnectionTerminatedError),
+            (ConnectionResetError(), ConnectionResetError),
+            (wifi_trust.UnverifiedPeer(), wifi_trust.UnverifiedPeer),
+            (asyncio.CancelledError(), asyncio.CancelledError),
+        ):
+            with (
+                self.subTest(wrong=wrong),
+                patch.object(RemotePairingTunnelService, "connect", side_effect=wrong),
+                patch.object(RemotePairingTunnelService, "close") as close,
+                self.assertRaises(seen),
+            ):
+                await wifi_trust.provider(self.directory, SERIAL, ("192.0.2.2", 1234))
+            close.assert_awaited_once()
+
+        async def silent(_service, *, autopair):
+            await asyncio.Event().wait()
+
+        with (
+            patch.object(RemotePairingTunnelService, "connect", silent),
+            patch.object(wifi_trust, "VERIFY_TIMEOUT", 0.02),
+            self.assertRaises(TimeoutError),
+        ):
+            await wifi_trust.provider(self.directory, SERIAL, ("192.0.2.2", 1234))
+
+    async def test_phone_that_stops_answering_cannot_block_the_event_loop(self):
+        loop = asyncio.get_running_loop()
+        sockets = []
+
+        async def silent(sock, _address):
+            sockets.append(sock)
+            await asyncio.Event().wait()
+
+        with patch.object(loop, "sock_connect", silent):
+            with patch.object(wifi_trust, "CONNECT_TIMEOUT", 0.05), self.assertRaises(TimeoutError):
+                async with self.tunnel(9):
+                    self.fail("Opened without an answer")
+
+            async def wait():
+                async with self.tunnel(9):
+                    self.fail("Opened without an answer")
+
+            task = asyncio.create_task(wait())
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertEqual([sock.fileno() for sock in sockets], [-1, -1])
+
     async def test_provider_requires_both_peer_and_connection_confirmation(self):
         self.enroll()
 
@@ -202,7 +343,7 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejected_provider_cannot_open_a_session_or_update_an_address(self):
         self.enroll()
 
-        async def addresses(_serial):
+        async def addresses(_serial, *_args, **_options):
             yield "192.0.2.2", 1234
 
         connection = AsyncMock()

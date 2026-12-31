@@ -19,7 +19,6 @@ from iphonedesk.commands.chat import PhoneAccess
 from iphonedesk.device import clipboard as sync
 from iphonedesk.device import wireless
 from iphonedesk.device.link import Mirror, NotReady, device_hash
-from iphonedesk.ui import picker as desk_picker
 from iphonedesk.ui import window as desk_window
 from iphonedesk.ui.window import COPY_REFUSALS, FORMAT_REFUSED
 from tests.fixtures import WindowTestCase, app_screen, service_context, stop_task, video_frame
@@ -1250,7 +1249,6 @@ class PreferenceTests(WindowTestCase):
         offline = wireless.Phone(self.a, "Test", wifi=True)
         with (
             patch("iphonedesk.device.link.Mirror", return_value=mirror),
-            patch.object(desk_picker, "REDISCOVERY_MS", (20, 40)),
             patch.object(
                 wireless,
                 "discover",
@@ -1269,6 +1267,8 @@ class PreferenceTests(WindowTestCase):
             api.GetClipboardSequenceNumber.return_value = 4
             e.thread.start()
             try:
+                wait_until(w.picker.retry_btn.isEnabled)
+                w.picker.retry_btn.click()
                 wait_until(w.picker.wifi_btn.isEnabled)
                 self.assertEqual(discover.await_count, 2)
                 self.assertFalse(e.enabled)

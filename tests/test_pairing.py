@@ -302,7 +302,7 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
         self.usb = self.enterContext(patch.object(connection, "tunnel"))
         self.addCleanup(self.usb.assert_not_called)
 
-    async def addresses(self, serial):
+    async def addresses(self, serial, *_args, **_options):
         self.assertEqual(serial, SERIAL)
         yield "192.168.1.20", 49000
 

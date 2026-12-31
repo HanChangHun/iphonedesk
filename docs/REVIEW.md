@@ -59,6 +59,7 @@ If you use both USB and Wi-Fi, check each one.
 | Select an offline iPhone and click **Find iPhone again**. | Finding it doesn't start sharing. |
 | In **Find by IP address…**, save the address of a registered iPhone. Unplug USB and press `F5`. | The IP address appears and you can click **Use Wi-Fi**. |
 | Open the same menu and click **Cancel**. Open it again, clear the field and click **Delete address**. | Canceling keeps the address. Deleting removes only the address. |
+| Turn off the iPhone screen, wait a minute and click **Use Wi-Fi**. If it fails, turn the screen on and click again. | After a failure the app doesn't search or connect by itself, and **Use Wi-Fi** is ready to click. It connects once the screen is on. |
 | Pair again, connect over Wi-Fi twice, then remove the iPhone from the Wi-Fi list. | The same iPhone appears both times. Removing it deletes only that phone’s app-specific Wi-Fi key, name and address. |
 | Install a new version, start it for the first time, then find a registered iPhone and connect over Wi-Fi. | No Windows firewall prompt appears. |
 | Switch the menu language and reopen the app. | The choice sticks and also changes the sidebar tooltips and tray menu. |

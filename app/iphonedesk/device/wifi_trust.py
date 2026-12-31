@@ -1,7 +1,13 @@
 """Keep app-owned Wi-Fi identities and authenticate each new RemotePairing transport."""
 
+import asyncio
+import contextlib
+import ipaddress
+import json
 import plistlib
 import re
+import socket
+import ssl
 from stat import S_ISREG
 from uuid import uuid4
 
@@ -13,17 +19,20 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from pymobiledevice3.exceptions import PairingError
+from pymobiledevice3.exceptions import ConnectionTerminatedError, PairingError, PyMobileDevice3Exception
 from pymobiledevice3.remote.pair_setup import PairingDataComponentTLVBuf as TLV
 from pymobiledevice3.remote.pair_setup import PairingDataComponentType as Field
 from pymobiledevice3.remote.tunnel_service import (
+    OSUTIL,
     PEER_ALT_IRK_KEY,
+    REPAIRING_PACKET_MAGIC,
     RemotePairingLockdownService,
+    RemotePairingTcpTunnel,
     RemotePairingTunnelService,
 )
 from PySide6.QtCore import QIODevice, QSaveFile
 
-from iphonedesk.device.link import device_hash
+from iphonedesk.device.link import device_hash, finish_cleanup
 from iphonedesk.device.profile import NotReady
 from iphonedesk.diagnostics import Code
 
@@ -33,6 +42,9 @@ SAVE_FAILED = "이 PC에 Wi-Fi 등록 정보를 저장하지 못했습니다."
 _LABEL = "iPhoneDesk Wi-Fi v1"
 _NO_UI = 1  # CRYPTPROTECT_UI_FORBIDDEN. Do not use CRYPTPROTECT_LOCAL_MACHINE.
 MAX_RECORD = 16 * 1024
+CONNECT_TIMEOUT = 3.5  # Windows repeats an unanswered request after one and three seconds.
+VERIFY_TIMEOUT = 5  # Includes connecting. Another device may accept a connection and stay silent.
+CLOSE_TIMEOUT = 2
 
 
 def record_path(directory, digest):
@@ -200,6 +212,12 @@ def _verify_peer(response, ephemeral, pinned):
         raise UnverifiedPeer(MISMATCH) from None
 
 
+class _Transport(RemotePairingTcpTunnel):
+    async def stop_tunnel(self):
+        # A cancellation while a failed start is being undone would leave the connection open.
+        await finish_cleanup(super().stop_tunnel())
+
+
 class VerifiedTunnel(RemotePairingTunnelService):
     """Use the library handshake and transport, adding its missing device signature check."""
 
@@ -245,17 +263,64 @@ class VerifiedTunnel(RemotePairingTunnelService):
             self._expected = 0
         return response
 
+    async def receive_response(self):
+        """The library ignores the first bytes, then waits for data that another server never sends."""
+        reader = self.reader
+        try:
+            if await reader.readexactly(len(REPAIRING_PACKET_MAGIC)) != REPAIRING_PACKET_MAGIC:
+                raise UnverifiedPeer(MISMATCH)
+            size = int.from_bytes(await reader.readexactly(2))
+            return json.loads(await reader.readexactly(size))
+        except (asyncio.IncompleteReadError, OSError) as error:
+            raise ConnectionTerminatedError from error
+
+    @contextlib.asynccontextmanager
+    async def start_tcp_tunnel(self):
+        """The library's version, except that a sleeping iPhone cannot block the event loop.
+
+        It connects synchronously and can wait 30 seconds for the peer to confirm the end of TLS.
+        """
+        port = (await self.create_tcp_listener())["port"]
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_2
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # The key agreed with the verified peer authenticates both ends.
+        self._set_psk_ciphers(context)
+        context.set_psk_client_callback(lambda hint: (None, self.encryption_key))
+        if ipaddress.ip_address(self.hostname).version == 6:
+            family, address = socket.AF_INET6, (self.hostname, port, 0, 0)
+        else:
+            family, address = socket.AF_INET, (self.hostname, port)
+        sock = socket.socket(family, socket.SOCK_STREAM)
+        try:
+            sock.setblocking(False)
+            loop = asyncio.get_running_loop()
+            await asyncio.wait_for(loop.sock_connect(sock, address), CONNECT_TIMEOUT)
+            OSUTIL.set_keepalive(sock)
+            reader, writer = await asyncio.open_connection(
+                sock=sock, ssl=context, server_hostname="", ssl_shutdown_timeout=CLOSE_TIMEOUT
+            )
+        except BaseException:
+            sock.close()
+            raise
+        async with self._established(_Transport(reader, writer), self.auxiliary_metadata) as result:
+            yield result
+
 
 async def provider(directory, serial, address):
-    from pymobiledevice3.remote.userspace_tunnel import REMOTEPAIRING_CONNECT_TIMEOUT, TunnelProvider
+    from pymobiledevice3.remote.userspace_tunnel import TunnelProvider
 
     record = load(directory, device_hash(serial))
-    service = VerifiedTunnel(record, *address, REMOTEPAIRING_CONNECT_TIMEOUT)
+    service = VerifiedTunnel(record, *address, CONNECT_TIMEOUT)
     try:
-        await service.connect(autopair=False)
+        async with asyncio.timeout(VERIFY_TIMEOUT):
+            await service.connect(autopair=False)
         if not service._verified:
             raise UnverifiedPeer(MISMATCH)
         return TunnelProvider(service)
-    except BaseException:
+    except BaseException as error:
         await service.close()
-        raise
+        if not isinstance(error, Exception) or isinstance(error, (OSError, PyMobileDevice3Exception)):
+            raise
+        # Another device at the address can answer with anything.
+        raise ConnectionTerminatedError from error

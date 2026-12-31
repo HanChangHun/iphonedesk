@@ -1662,12 +1662,7 @@ class Window(QWidget):
         if event.message == 0x02E0 and hasattr(self, "shell_identity"):  # WM_DPICHANGED
             QTimer.singleShot(0, self.shell_identity.refresh)
         # USB device change
-        if (
-            event.message == 0x219
-            and event.wParam == 7
-            and self.state == "pause"
-            and not self.engine.minimized
-        ):
+        if event.message == 0x219 and event.wParam == 7:
             self.picker.device_changed()
         if (event.message == 0x02B1 and event.wParam in (2, 4, 6, 7)) or (
             event.message == 0x218 and event.wParam in (4, 6, 18)

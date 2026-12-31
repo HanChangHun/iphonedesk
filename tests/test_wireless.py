@@ -1,6 +1,7 @@
 """Offline Wi-Fi registration, authenticated discovery and reconnection."""
 
 import asyncio
+import contextlib
 import unittest
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, patch
@@ -344,8 +345,8 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
                 "iphonedesk.device.wireless.local_route", side_effect=lambda ip, r: ip.startswith("192.168.")
             ) as route,
         ):
-            addresses = [a async for a in wireless.addresses("phone")]
-            self.assertEqual(addresses, [("192.168.0.8", 49153)])
+            async with contextlib.aclosing(wireless.addresses("phone")) as stream:
+                self.assertEqual(await anext(stream), ("192.168.0.8", 49153))
             self.assertEqual(browse.await_count, 2)
             self.assertNotIn("192.168.0.199", [c.args[0] for c in route.call_args_list])
 
@@ -377,7 +378,7 @@ class WirelessTests(unittest.IsolatedAsyncioTestCase):
     async def test_wireless_rechecks_identity_and_does_not_fall_back(self):
         endpoint = ("192.168.0.8", 49153)
 
-        async def candidates(serial):
+        async def candidates(serial, *_args, **_options):
             yield endpoint
 
         with (

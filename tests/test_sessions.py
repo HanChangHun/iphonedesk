@@ -141,7 +141,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancelled_wifi_tunnel_cannot_change_saved_address(self):
         gen = self.start("wifi")
 
-        async def addresses(serial):
+        async def addresses(serial, *_args, **_options):
             yield "192.0.2.8", 4444
 
         with (
@@ -212,7 +212,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                 await self.check_tunnel_shutdown(route)
 
     async def check_tunnel_shutdown(self, route):
-        async def addresses(serial):
+        async def addresses(serial, *_args, **_options):
             yield "192.0.2.8", 4444
 
         started, finish, closed = asyncio.Event(), asyncio.Event(), asyncio.Event()

@@ -9,16 +9,19 @@ import socket
 import struct
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from pymobiledevice3 import bonjour
+from pymobiledevice3.exceptions import InvalidServiceError, UserDeniedPairingError
 from pymobiledevice3.remote.siphash import compute_auth_tag
 
-from iphonedesk.device import mdns, wifi_address, wireless
-from iphonedesk.device.link import NotReady, device_hash
+from iphonedesk.device import mdns, wifi_address, wifi_trust, wireless
+from iphonedesk.device.link import LinkLost, NotReady, device_hash
+from iphonedesk.diagnostics import Code
 from iphonedesk.engine import Engine
 from iphonedesk.ui import window as desk
 from tests.fixtures import WindowTestCase
@@ -294,6 +297,34 @@ class MulticastTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(mdns, "RECORD_LIMIT", 3):  # The address is the fourth record.
             self.assertEqual(await self.collect(packet()), [])
 
+    async def test_search_ends_as_soon_as_every_phone_has_answered(self):
+        api = WindowsSearch(packet(key=b"C" * 16), packet(), packet(ip=NEW))
+        with patch.object(mdns, "API", api), patch.object(wireless, "local_route", return_value=True):
+
+            async def search(keys, *packets):
+                api.packets = packets
+                window = wireless._discovery_window(keys, LAN, {}, set(), 0.4, listing=True)
+                started = asyncio.get_running_loop().time()
+                found = [match async for match in window]
+                return found, asyncio.get_running_loop().time() - started
+
+            found, seconds = await search({PHONE: KEY}, packet(key=b"C" * 16), packet())
+            self.assertEqual(found, [(PHONE, HOST, PORT)])
+            self.assertLess(seconds, 0.3)
+            # Another phone is still missing, or only the fallback address has arrived.
+            # Each reply is checked once, however many arrive.
+            with patch.object(wireless, "validate_auth_tag", return_value=False) as checks:
+                self.assertEqual((await search({PHONE: KEY}, *[packet()] * 40))[0], [])
+            self.assertEqual(checks.call_count, 80)
+            for keys, *packets in (
+                ({PHONE: KEY, OTHER: b"B" * 16}, packet()),
+                ({PHONE: KEY}, packet(ip="fd00::3")),
+            ):
+                found, seconds = await search(keys, *packets)
+                self.assertEqual(len(found), 1)
+                self.assertGreater(seconds, 0.3)
+        self.assertEqual(api.unfreed, 0)
+
     async def test_records_of_different_replies_are_never_joined(self):
         raw = packet()
         offset = 12
@@ -313,9 +344,228 @@ class MulticastTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([ip for _, ip, _ in matches], ["192.168.22.5", HOST, "fd00::5", "fd00::10"])
 
 
+class ConnectTests(unittest.IsolatedAsyncioTestCase):
+    """One click on Wi-Fi connect, with a phone that does not answer every time."""
+
+    def setUp(self):
+        self.routes = self.enterContext(patch.dict(wireless._last_routes, clear=True))
+        self.enterContext(patch.object(wireless, "lan_interfaces", return_value=LAN))
+        self.enterContext(patch.object(wireless, "local_route", return_value=True))
+        self.enterContext(patch.object(wireless, "selected_phone", return_value="sample"))
+        self.enterContext(patch.object(wireless, "record_key", return_value=KEY))
+        self.enterContext(patch.object(wireless, "RETRY_PAUSE", 0.01))
+        self.enterContext(patch.object(wireless, "SEARCH_PAUSE", 0.01))
+        self.enterContext(patch.object(wifi_address, "read", return_value=""))
+        self.browser = self.enterContext(patch.object(wireless, "browse_remotepairing"))
+        self.browser.side_effect = self.search
+        self.answers = [answer(HOST)]
+        self.searching = 0
+        self.tunnel = self.enterContext(patch("pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel"))
+        self.tunnel.side_effect = self.open
+        self.tried, self.closed = [], []
+        self.results = []
+
+    async def search(self, **kw):
+        self.searching += 1
+        try:
+            await asyncio.sleep(0)
+            if not self.answers:
+                await asyncio.sleep(0.02)
+            return self.answers
+        finally:
+            self.searching -= 1
+
+    def open(self, **options):
+        address = options["provider_factory"].args[2]
+        self.tried.append(address)
+        result = self.results.pop(0) if self.results else None
+        rsd = AsyncMock(udid="sample", product_type="iPhone17,1", product_version="27.1")
+        rsd.peer_info = {"Services": {wireless.DisplayService.SERVICE_NAME: {}}}
+        rsd.get_developer_mode_status.return_value = True
+        conn = AsyncMock()
+        conn.aopen.return_value = rsd
+        conn.aclose.side_effect = lambda: self.closed.append(address)
+        if callable(result):
+            result(conn, rsd)
+        else:
+            conn.aopen.side_effect = result
+        return conn
+
+    async def connect(self, limit=2):
+        with patch.object(wireless, "CONNECT_LIMIT", limit):
+            async with asyncio.timeout(5), wireless.connect(PHONE) as rsd:
+                self.assertEqual(self.searching, 0)
+                return rsd
+
+    async def test_the_same_address_is_tried_again_after_a_lost_attempt(self):
+        def lost_after_opening(conn, rsd):
+            rsd.get_developer_mode_status.side_effect = TimeoutError
+
+        self.results = [
+            ConnectionResetError(),
+            TimeoutError(),
+            asyncio.IncompleteReadError(b"", 9),
+            lost_after_opening,
+        ]
+        await self.connect()
+        self.assertEqual(self.tried, [(HOST, PORT)] * 5)
+        self.assertEqual(self.closed, self.tried)
+
+    async def test_a_silent_attempt_ends_and_the_next_one_connects(self):
+        def silent(conn, rsd):
+            conn.aopen.side_effect = asyncio.Event().wait
+
+        self.results = [silent]
+        with patch.object(wireless, "OPEN_LIMIT", 0.05):
+            await self.connect()
+        self.assertEqual(self.tried, [(HOST, PORT)] * 2)
+
+    async def test_the_listed_route_is_used_without_waiting_for_another_search(self):
+        with (
+            patch.object(wireless, "registered_phones", return_value={PHONE}),
+            patch.object(wireless, "matching_records", return_value={PHONE: "sample"}),
+        ):
+            _, ips, _ = await wireless.wifi_listing()
+        self.assertEqual(ips, {PHONE: HOST})
+        self.browser.side_effect = OSError
+        await self.connect()
+        self.assertEqual(self.tried, [(HOST, PORT)])
+
+    async def test_a_new_address_replaces_the_remembered_one(self):
+        self.routes[PHONE] = HOST, PORT
+        self.answers = [answer(NEW)]
+        self.results = [TimeoutError(), TimeoutError(), TimeoutError()]
+        await self.connect()
+        self.assertEqual(self.tried, [(HOST, PORT)] + [(NEW, PORT)] * 3)
+        self.assertEqual(self.routes[PHONE], (NEW, PORT))
+
+    async def test_an_address_that_fails_the_signature_check_is_tried_once(self):
+        self.routes[PHONE] = HOST, PORT
+        self.answers = [answer(NEW)]
+        self.results = [wifi_trust.UnverifiedPeer("other device")]
+        await self.connect()
+        self.assertEqual(self.tried, [(HOST, PORT), (NEW, PORT)])
+        self.tried.clear()
+        self.results = [wifi_trust.UnverifiedPeer("other device")] * 9
+        with patch.object(wireless, "REFUSED_LIMIT", 0.1), self.assertRaises(NotReady) as refused:
+            await self.connect(limit=60)
+        self.assertEqual(refused.exception.code, Code.IDENTITY)
+        self.assertEqual(self.tried, [(NEW, PORT)])
+
+    async def test_another_device_at_the_old_address_does_not_blame_a_missing_phone(self):
+        self.routes[PHONE] = HOST, PORT
+        self.answers, self.results = [], [wifi_trust.UnverifiedPeer("other device")]
+        with patch.object(wireless, "REFUSED_LIMIT", 0.05), self.assertRaises(LinkLost) as lost:
+            await self.connect(limit=0.3)
+        self.assertEqual(str(lost.exception), wireless.NO_ROUTE)
+        self.assertEqual(self.tried, [(HOST, PORT)])
+
+    async def test_a_faster_dead_address_does_not_hide_the_working_one(self):
+        async def search(*, timeout, enough):
+            # The working address answers only once.
+            replies.append([answer(HOST)] if replies else [answer(HOST), answer(NEW)])
+            return replies[-1][:1] if enough and enough(replies[-1][:1]) else replies[-1]
+
+        for failure in (
+            ConnectionResetError(),
+            wifi_trust.UnverifiedPeer("other device"),
+            UserDeniedPairingError(),
+        ):
+            replies = []
+            self.browser.side_effect = search
+            self.results = [failure]
+            self.tried.clear()
+            self.routes.clear()
+            with self.subTest(failure=failure):
+                with patch.object(wireless, "RETRY_PAUSE", 0.1):
+                    await self.connect()
+                self.assertEqual(self.tried, [(HOST, PORT), (NEW, PORT)])
+
+    async def test_a_refused_address_does_not_hide_the_remembered_one(self):
+        self.routes[PHONE] = HOST, PORT
+        self.answers = [answer(NEW)]
+        self.results = [TimeoutError(), wifi_trust.UnverifiedPeer("copied advertisement"), None]
+        await self.connect()
+        self.assertEqual(self.tried, [(HOST, PORT), (NEW, PORT), (HOST, PORT)])
+
+    async def test_a_recognized_phone_is_not_reported_as_another_device(self):
+        def lost_after_opening(conn, rsd):
+            rsd.get_developer_mode_status.side_effect = TimeoutError
+
+        self.answers = [answer(HOST), answer(NEW)]
+        self.results = [wifi_trust.UnverifiedPeer("other device")] + [lost_after_opening] * 99
+        with self.assertRaises(LinkLost):
+            await self.connect(limit=0.1)
+        self.assertEqual(self.tried.count((HOST, PORT)), 1)
+
+    async def test_a_busy_event_loop_cannot_start_anything_after_the_limit(self):
+        self.routes[PHONE] = HOST, PORT
+        self.answers, self.results = [], [ConnectionResetError()] * 9
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.05, time.sleep, 0.3)
+        with patch.object(wireless, "RETRY_PAUSE", 0.1), self.assertRaises(LinkLost):
+            await self.connect(limit=0.2)
+        self.assertEqual(self.tried, [(HOST, PORT)])
+
+    async def test_no_attempt_starts_after_the_limit(self):
+        self.results = [ConnectionResetError()] * 9
+        with patch.object(wireless, "RETRY_PAUSE", 0.15), self.assertRaises(LinkLost):
+            await self.connect(limit=0.2)
+        self.assertEqual(len(self.tried), 2)
+
+    async def test_an_answer_that_cannot_change_is_not_repeated(self):
+        def without_lockdown(conn, rsd):
+            rsd.get_developer_mode_status.side_effect = InvalidServiceError("missing", "example", "27.1")
+
+        self.results = [without_lockdown]
+        with self.assertRaises(InvalidServiceError):
+            await self.connect()
+        self.assertEqual((len(self.tried), len(self.closed)), (1, 1))
+
+    async def test_a_missing_phone_ends_the_attempt_at_the_limit(self):
+        for known in ({}, {PHONE: (HOST, PORT)}):
+            self.routes.update(known)
+            self.answers, self.results = [], [ConnectionRefusedError()] * 999
+            started = asyncio.get_running_loop().time()
+            with self.subTest(known=known), self.assertRaises(LinkLost) as lost:
+                await self.connect(limit=0.2)
+            self.assertEqual(str(lost.exception), wireless.NO_ROUTE)
+            self.assertGreaterEqual(asyncio.get_running_loop().time() - started, 0.18)
+            self.assertEqual(bool(self.tried), bool(known))
+        self.assertEqual(self.searching, 0)
+
+    async def test_many_answers_cannot_crowd_out_an_address(self):
+        self.answers = [answer(f"192.168.22.{n}") for n in range(100, 140)]
+        self.results = [ConnectionRefusedError()] * 6
+        await self.connect()
+        self.assertEqual(len(set(self.tried)), wireless.ROUTE_LIMIT)
+
+    async def test_cancelling_stops_the_search_and_the_open_attempt(self):
+        def silent(conn, rsd):
+            conn.aopen.side_effect = asyncio.Event().wait
+
+        for answers in ([], [answer(HOST)]):
+            self.answers, self.results = answers, [silent]
+            self.tried.clear()
+            self.closed.clear()
+            task = asyncio.create_task(self.connect(limit=60))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with self.subTest(answers=len(answers)), self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertEqual((self.searching, len(self.closed)), (0, len(answers)))
+
+    async def test_no_network_is_reported_at_once(self):
+        with patch.object(wireless, "lan_interfaces", return_value={}), self.assertRaises(NotReady) as none:
+            await self.connect(limit=60)
+        self.assertEqual(str(none.exception), wireless.LAN_REQUIRED)
+        self.browser.assert_not_called()
+
+
 class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.saved = {}
+        self.enterContext(patch.dict(wireless._last_routes, clear=True))
         self.enterContext(patch.object(wifi_address, "read", side_effect=lambda d: self.saved.get(d, "")))
         self.write = self.enterContext(patch.object(wifi_address, "save"))
         self.enterContext(patch.object(wireless, "lan_interfaces", return_value=LAN))
@@ -479,7 +729,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.write.assert_not_called()
 
     async def test_remember_changed_ip_only_after_matching_tunnel_and_only_for_opted_in_phone(self):
-        async def candidates(serial):
+        async def candidates(serial, *_args, **_options):
             yield NEW, PORT
 
         with (

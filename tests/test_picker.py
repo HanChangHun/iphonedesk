@@ -10,11 +10,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QScrollArea
 
 from iphonedesk import engine
-from iphonedesk.device import link, wireless
+from iphonedesk.device import link, profile, wireless
 from iphonedesk.device.link import device_hash
 from iphonedesk.diagnostics import Code
 from iphonedesk.engine import Engine
-from iphonedesk.ui import picker as desk_picker
 from iphonedesk.ui import window as desk
 from iphonedesk.ui.keyboard import CTRL, SHIFT, K
 from iphonedesk.ui.screen import LEFT, MIDDLE, RIGHT
@@ -612,28 +611,88 @@ class PreviewTests(WindowTestCase):
         self.assertIn(self.phone.digest, self.window.picker.unfinished)
         self.assertFalse(self.engine.enabled)
 
-    def test_retry_is_bounded_and_a_button_press_restarts_discovery_only(self):
+    def test_an_offline_phone_is_searched_for_only_on_request(self):
         phone = self.offline()
+        picker = self.window.picker
         with patch.object(self.engine, "request_scan", return_value=True) as scan:
-            for delay in desk_picker.REDISCOVERY_MS:
-                self.assertTrue(self.window.picker.retry_timer.isActive())
-                self.assertEqual(self.window.picker.retry_timer.interval(), delay)
-                self.window.picker.retry_discovery()
-                self.assertFalse(self.window.picker.retry_timer.isActive())
-                self.assertTrue(self.window.picker.scanning)
-                self.assertEqual(self.window.picker.selected_phone(), phone)
-                self.assertFalse(self.window.picker.retry_btn.isEnabled())
-                self.window.toggle("wifi")
-                self.offline()
-            self.assertFalse(self.window.picker.retry_timer.isActive())
-            self.window.picker.retry_discovery()
-            self.assertEqual(scan.call_count, len(desk_picker.REDISCOVERY_MS))
-            QTest.mouseClick(self.window.picker.retry_btn, LEFT)
-            self.assertEqual(scan.call_count, len(desk_picker.REDISCOVERY_MS) + 1)
+            QTest.qWait(50)
+            scan.assert_not_called()
+            self.assertFalse(picker.scan_delay.isActive())
+            QTest.mouseClick(picker.retry_btn, LEFT)
+            scan.assert_called_once_with()
+            self.assertTrue(picker.scanning)
+            self.assertEqual(picker.selected_phone(), phone)
+            self.assertFalse(picker.retry_btn.isEnabled())
+            self.window.toggle("wifi")
             self.offline()
-            self.assertEqual(self.window.picker.retry_timer.interval(), desk_picker.REDISCOVERY_MS[0])
+            self.assertTrue(picker.retry_btn.isEnabled())
+            scan.assert_called_once_with()
         self.assertFalse(self.engine.enabled)
         self.engine.send.assert_not_called()
+
+    def test_a_failed_wifi_connection_waits_for_the_next_click(self):
+        phone = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
+        picker = self.window.picker
+        with patch.object(self.engine, "request_scan", return_value=True) as scan:
+            for usb_changed in ("", "before", "during"):
+                picker.show_phones(self.engine.generation, [phone], "")
+                self.assertFalse(picker.outdated)
+                if usb_changed == "before":
+                    picker.device_changed()
+                    picker.scan_phones()  # A refresh that started too early to see the change.
+                    picker.show_phones(self.engine.generation, [phone], "")
+                self.engine.enabled = False
+                scan.reset_mock()
+                QTest.mouseClick(picker.wifi_btn, LEFT)
+                self.assertEqual(self.engine.transport, "wifi")
+                if usb_changed == "during":
+                    picker.device_changed()
+                self.window.status("pause", wireless.NO_ROUTE)
+                with self.subTest(usb_changed=usb_changed):
+                    self.assertEqual(scan.call_count, int(bool(usb_changed)))
+                    self.assertEqual(picker.hint_source, wireless.NO_ROUTE)
+                    self.assertEqual(picker.selected_phone(), phone)
+                    self.assertTrue(picker.wifi_btn.isEnabled())
+            # F5 says what it does instead of repeating the old failure.
+            picker.show_phones(self.engine.generation, [phone], "")
+            picker.scan_phones()
+            self.assertEqual(picker.hint_source, "iPhone을 찾고 있습니다…")
+            # The end of a share still refreshes the list.
+            picker.show_phones(self.engine.generation, [phone], "")
+            self.window.status("live", "Wi-Fi  ·  iOS 27")
+            scan.reset_mock()
+            self.window.status("pause", engine.READY)
+            scan.assert_called_once_with()
+
+    def test_a_phone_with_an_address_can_be_connected_while_the_list_refreshes(self):
+        phone = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
+        picker = self.window.picker
+        picker.show_phones(0, [phone], "")
+        with patch.object(self.engine, "request_scan", return_value=True):
+            picker.scan_phones()
+        self.assertTrue(picker.scanning)
+        self.assertEqual(picker.hint_source, "iPhone을 찾고 있습니다…")
+        self.assertFalse(picker.scan_btn.isEnabled())
+        self.assertTrue(picker.wifi_btn.isVisible() and picker.wifi_btn.isEnabled())
+        QTest.mouseClick(picker.wifi_btn, LEFT)
+        self.assertEqual((self.engine.target, self.engine.transport), (phone.digest, "wifi"))
+        self.assertTrue(self.engine.enabled)
+
+    def test_usb_and_a_known_address_both_stay_usable_while_the_list_refreshes(self):
+        both = wireless.Phone(self.phone.digest, "Example", usb=True, wifi=True, ip="192.0.2.31")
+        wired = wireless.Phone(both.digest, "Example", usb=True, wifi=True)
+        for start in (both, wireless.Phone(both.digest, "Example", wifi=True, ip=both.ip)):
+            picker = self.window.picker
+            picker.show_phones(0, [start], "")
+            with self.subTest(usb=start.usb), patch.object(self.engine, "request_scan", return_value=True):
+                picker.scan_phones()
+                self.assertTrue(picker.wifi_btn.isEnabled())
+                picker.show_usb(0, wired)
+                self.assertEqual(picker.selected_phone(), both)
+                self.assertTrue(picker.wifi_btn.isEnabled() and picker.connect_btn.isEnabled())
+                picker.show_phones(0, [wired], "")
+                self.assertFalse(picker.wifi_btn.isVisible() and picker.wifi_btn.isEnabled())
+        self.assertFalse(self.engine.enabled)
 
     def test_wifi_reappearing_during_retry_requires_a_new_click_and_keeps_the_warning(self):
         self.window.picker.mark_sharing(self.phone.digest, True)
@@ -641,12 +700,11 @@ class PreviewTests(WindowTestCase):
         fresh = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
         QTest.mousePress(self.window.picker.retry_btn, LEFT)
         with patch.object(self.engine, "request_scan", return_value=True):
-            self.window.picker.retry_discovery()
+            self.window.picker.scan_phones()
             self.window.picker.show_phones(0, [fresh], "")
             self.app.processEvents()
             QTest.mouseRelease(self.window.picker.retry_btn, LEFT)
         self.assertFalse(self.engine.enabled)
-        self.assertFalse(self.window.picker.retry_timer.isActive())
         self.assertTrue(self.window.picker.retry_btn.isHidden())
         self.assertTrue(self.window.picker.sharing_note.isHidden())
         self.assertIn("화면 공유 상태 확인", self.window.picker.description.text())
@@ -657,29 +715,10 @@ class PreviewTests(WindowTestCase):
         self.assertTrue(self.engine.enabled)
         self.assertEqual((self.engine.target, self.engine.transport), (fresh.digest, "wifi"))
 
-    def test_retries_do_not_continue_on_the_wrong_phone_or_in_the_background(self):
-        offline = self.offline()
-        other = wireless.Phone(link.device_hash("other"), "Another", usb=True)
-        with patch.object(self.engine, "request_scan", return_value=True) as scan:
-            self.window.picker.show_phones(0, [offline, other], "")
-            self.window.picker.phones.setCurrentRow(1)
-            self.assertFalse(self.window.picker.retry_timer.isActive())
-            self.window.picker.retry_discovery()
-            self.window.picker.show_usb(0, self.phone)
-            self.assertEqual(self.window.picker.selected_phone(), other)
-            self.window.picker.phones.setCurrentRow(0)
-            self.assertTrue(self.window.picker.retry_timer.isActive())
-            self.window.showMinimized()
-            self.app.processEvents()
-            self.assertFalse(self.window.picker.retry_timer.isActive())
-            self.window.picker.retry_discovery()
-            scan.assert_not_called()
-        self.assertFalse(self.engine.enabled)
-
     def test_usable_usb_during_a_search_and_late_wifi_result_cannot_switch_transport(self):
         self.offline()
         with patch.object(self.engine, "request_scan", return_value=True):
-            self.window.picker.retry_discovery()
+            self.window.picker.scan_phones()
             wired = wireless.Phone(self.phone.digest, "Example", usb=True, wifi=True)
             self.window.picker.show_usb(0, wired)
             self.assertTrue(self.window.picker.scanning)
@@ -689,15 +728,13 @@ class PreviewTests(WindowTestCase):
             self.assertFalse(self.window.picker.retry_btn.isEnabled())
             QTest.mouseClick(self.window.picker.connect_btn, LEFT)
             self.window.picker.show_phones(0, [self.phone], "")
-            self.window.picker.retry_discovery()
+            self.window.picker.scan_phones()
             self.assertEqual(self.window.state, "loading")
             self.assertEqual((self.engine.target, self.engine.transport), (self.phone.digest, "usb"))
             self.assertTrue(self.engine.enabled)
-            self.assertFalse(self.window.picker.retry_timer.isActive())
 
     def test_pairing_repair_requires_missing_key_wired_phone_and_confirmation(self):
         self.offline(wireless.PAIRING_MISSING)
-        self.assertFalse(self.window.picker.retry_timer.isActive())
         usb = wireless.Phone(self.phone.digest, "Example", True, True, wifi_issue=wireless.PAIRING_MISSING)
         self.window.picker.show_phones(0, [usb], wireless.PAIRING_MISSING)
         self.assertEqual(self.window.picker.wifi_btn.text(), "Wi-Fi 재등록")
@@ -706,7 +743,116 @@ class PreviewTests(WindowTestCase):
             QTest.mouseClick(self.window.picker.wifi_btn, LEFT)
             ask.assert_called_once()
         self.assertFalse(self.engine.enabled)
-        self.assertFalse(self.window.picker.retry_timer.isActive())
+
+    def test_a_result_for_one_phone_is_not_shown_for_another(self):
+        first = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
+        second = wireless.Phone(link.device_hash("other"), "Another", wifi=True, ip="192.0.2.32")
+        picker = self.window.picker
+        for notice, kept in (("현재 기기 허브 화면 공유가 없습니다.", False), (profile.INTERRUPTED, True)):
+            picker.chosen = first.digest
+            picker.show_phones(0, [first, second], "")
+            picker.notice = notice
+            with self.subTest(notice=notice), patch.object(self.engine, "request_scan", return_value=True):
+                picker.scan_phones()
+                self.assertEqual(picker.hint_source, notice)
+                picker.phones.setCurrentRow(1)
+                self.assertEqual(picker.selected_phone(), second)
+                picker.show_phones(0, [first, second], "")
+                self.assertEqual(picker.hint_source, notice if kept else "")
+
+    def test_a_refresh_that_ends_behind_the_dialog_does_not_undo_forgetting(self):
+        phone = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
+        picker = self.window.picker
+
+        def answer(_dialog):
+            picker.show_phones(0, [wireless.Phone(phone.digest, "Example", wifi=True)], wireless.OFFLINE)
+            return desk.QDialog.DialogCode.Accepted
+
+        picker.show_phones(0, [phone], "")
+        with (
+            patch.object(self.engine, "request_scan", return_value=True),
+            patch.object(desk.DeskDialog, "exec", answer),
+            patch.object(wireless, "forget_wifi") as forget,
+        ):
+            picker.scan_phones()
+            picker.forget_wifi()
+        forget.assert_called_once_with(phone.digest)
+
+    def test_a_refresh_behind_the_dialog_does_not_undo_registering_unless_the_cable_is_gone(self):
+        phone = wireless.Phone(self.phone.digest, "Example", usb=True, wifi=True, ip="192.0.2.31")
+        picker = self.window.picker
+        for usb in (False, True):
+
+            def answer(_dialog, usb=usb):
+                picker.show_phones(0, [wireless.Phone(phone.digest, "Example", usb=usb, wifi=True)], "")
+                return desk.QDialog.DialogCode.Accepted
+
+            picker.show_phones(0, [phone], "")
+            with (
+                self.subTest(usb=usb),
+                patch.object(self.engine, "request_scan", return_value=True),
+                patch.object(desk.DeskDialog, "exec", answer),
+            ):
+                picker.scan_phones()
+                picker.register_wifi()
+                self.assertEqual(self.engine.enabled, usb)
+        self.assertEqual(self.engine.transport, "register")
+
+    def test_a_usb_change_while_hidden_is_not_forgotten(self):
+        phone = wireless.Phone(self.phone.digest, "Example", usb=True, wifi=True, ip="192.0.2.31")
+        picker = self.window.picker
+        picker.show_phones(self.engine.generation, [phone], "")
+        with patch.object(self.engine, "request_scan", return_value=True) as scan:
+            self.engine.minimized = True
+            picker.device_changed()
+            self.assertFalse(picker.scan_delay.isActive())
+            self.engine.minimized = False
+            picker.scan_phones()
+            # The click ends that refresh before it could report the missing cable.
+            QTest.mouseClick(picker.wifi_btn, LEFT)
+            self.engine.enabled = False
+            self.window.status("pause", wireless.NO_ROUTE)
+            self.assertEqual(scan.call_count, 2)
+
+    def test_a_usb_change_behind_a_dialog_refreshes_the_list_afterwards(self):
+        phone = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
+        picker = self.window.picker
+
+        def plug_in(_dialog):
+            picker.rescan_after_change()
+            picker.show_phones(0, [phone], "")
+            picker.scan_delay.stop()
+            picker.rescan_after_change()
+            self.assertTrue(picker.scan_btn.isEnabled())
+            return desk.QDialog.DialogCode.Rejected
+
+        picker.show_phones(0, [phone], "")
+        with (
+            patch.object(self.engine, "request_scan", return_value=True) as scan,
+            patch.object(desk.DeskDialog, "exec", plug_in),
+        ):
+            picker.scan_phones()
+            picker.forget_wifi()
+            scan.assert_called_once_with()
+            self.assertTrue(picker.scan_delay.isActive())
+            picker.scan_delay.timeout.emit()
+            self.assertEqual(scan.call_count, 2)
+
+    def test_a_failure_while_minimized_is_shown_when_the_window_returns(self):
+        phone = wireless.Phone(self.phone.digest, "Example", wifi=True, ip="192.0.2.31")
+        picker = self.window.picker
+        with patch.object(self.engine, "request_scan", return_value=True):
+            picker.show_phones(self.engine.generation, [phone], "")
+            QTest.mouseClick(picker.wifi_btn, LEFT)
+            self.window.showMinimized()
+            self.app.processEvents()
+            self.engine.enabled = False
+            self.window.status("pause", wireless.NO_ROUTE)
+            self.window.showNormal()
+            self.app.processEvents()
+            picker.show_phones(self.engine.generation, [phone], "")
+        self.assertEqual(picker.hint_source, wireless.NO_ROUTE)
+        self.assertTrue(picker.wifi_btn.isEnabled())
 
     def test_forgetting_while_discovering_cannot_restore_the_forgotten_phone(self):
         self.offline()
@@ -715,7 +861,7 @@ class PreviewTests(WindowTestCase):
             patch.object(desk.DeskDialog, "exec", return_value=desk.QDialog.DialogCode.Accepted),
             patch.object(wireless, "forget_wifi") as forget,
         ):
-            self.window.picker.retry_discovery()
+            self.window.picker.scan_phones()
             self.window.picker.forget_wifi()
             forget.assert_called_once_with(self.phone.digest)
             self.assertEqual(self.window.picker.phones.count(), 0)
@@ -723,7 +869,6 @@ class PreviewTests(WindowTestCase):
             self.window.picker.show_phones(0, [self.phone], "")
             self.assertEqual(self.window.picker.phones.count(), 0)
             self.assertTrue(self.window.picker.scan_delay.isActive())
-            self.assertFalse(self.window.picker.retry_timer.isActive())
             self.assertFalse(self.engine.enabled)
 
     def test_device_change_during_scan_schedules_one_refresh(self):

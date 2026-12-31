@@ -140,6 +140,7 @@ If you have more than one iPhone, select the phone in the app and click **Check 
 - Each share gets a new input queue, and only the current queue may mark text as sent. (`inputs.py`)
 - A still screen and a dead stream aren't the same thing. If the last frame is old, accept input only when the sender's count matches what was received. (`video.py`)
 - Searching for devices never changes saved addresses or opens a tunnel. A Wi-Fi connection checks the device signature against the enrolled key, verifies the device identifier and never falls back to USB. (`wireless.py`, `wifi_trust.py`)
+- An iPhone with its screen off can go silent for seconds. A click on **Use Wi-Fi** therefore tries the same address again for up to 8 seconds, and only a wrong signature rules one out. After that, the app searches or connects again only when the user asks. The last address that answered is kept in memory only and tried first. (`wireless.py`, `picker.py`)
 - Search through Windows instead of opening the mDNS port in the app. Each version runs from a new path, so an open port would bring up the firewall prompt after every update. (`mdns.py`)
 - Protect Wi-Fi keys with DPAPI for the current Windows account. A failed registration must leave the existing key in place. If registration is interrupted, remove only what that attempt added. (`pairing.py`)
 - Prepare the developer image only when the user starts a connection. (`connection.py`)
