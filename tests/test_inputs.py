@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE, LinkLost, Mirror, hid
 from iphonedesk.device.profile import NotReady
 from iphonedesk.engine import Engine
-from iphonedesk.inputs import AUTO_RECOVER_COOLDOWN, MAX_PENDING, UNLOCK_PRIME_DELAY, InputQueue
+from iphonedesk.inputs import AUTO_RECOVER_COOLDOWN, MAX_PENDING, STALE_FRAME, UNLOCK_PRIME_DELAY, InputQueue
 from tests.fixtures import app_screen, service_context, stop_task
 
 
@@ -228,6 +228,35 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m.prepare_input.assert_not_awaited()
         self.m.key.assert_not_awaited()
         self.m.transfer.assert_not_awaited()
+
+    async def test_new_picture_cannot_revive_input_queued_during_a_video_gap(self):
+        results = []
+        self.m.gesture = AsyncMock()
+        self.m.paste = AsyncMock()
+        self.e.input_result.connect(lambda _, action, ok, message: results.append((action, ok, message)))
+
+        def reset():
+            # The picture is stale, but the stream has not paused yet. It recovers before dequeue.
+            self.e.frame_time = self.e.still_time = time.monotonic() - 2
+            self.enqueue("down", (20, 30))
+            self.enqueue("up", (20, 30))
+            self.enqueue("key", 80)
+            self.enqueue("scroll", [(1, 2, 3, 4)], 0.1)
+            self.enqueue("typing", "draft")
+            self.enqueue("paste", "text")
+            self.e.frame_time = time.monotonic()
+            self.enqueue("key", 81)
+
+        self.m.reset_input.side_effect = reset
+        self.enqueue("reset")
+        await self.drain()
+        self.m.touch.assert_not_awaited()
+        self.m.prepare_input.assert_awaited_once_with("key")
+        self.m.key.assert_awaited_once_with(81)
+        self.assertEqual(
+            [action for action, ok, message in results if not ok and message == STALE_FRAME],
+            ["down", "key", "scroll", "typing", "paste"],
+        )
 
     async def test_expired_command_is_never_replayed(self):
         self.enqueue("key", 80, age=3)

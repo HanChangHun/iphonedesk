@@ -129,7 +129,7 @@ class WaitFlowTests(WaitTestCase):
         self.live(view_only=False)
         w = self.window
         w.pc.setText("draft")
-        w.chat = Mock(docked_width=0)
+        w.chat = Mock(docked_width=0, client=Mock(busy=False))
         w.chat.has_focus.return_value = False
         self.addCleanup(setattr, w, "chat", None)
         control = self.engine.control = Mock(enabled=False)
@@ -587,7 +587,7 @@ class WaitControlTests(WaitTestCase):
 
     def test_wait_never_takes_focus_from_ai_chat(self):
         self.live()
-        self.window.chat = Mock(docked_width=0)
+        self.window.chat = Mock(docked_width=0, client=Mock(busy=False))
         self.window.chat.has_focus.return_value = True
         self.addCleanup(setattr, self.window, "chat", None)
         with patch.object(self.wait, "setFocus") as focus:

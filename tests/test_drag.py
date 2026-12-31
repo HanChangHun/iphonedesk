@@ -243,7 +243,11 @@ class DragTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.reports[-1][:2], (TOUCHSCREEN_STATE_RELEASE, path[2]))
 
     async def test_only_a_drag_from_the_top_edge_continues_onto_a_cover(self):
-        for start, rotation in (((0.2, 0.3), 0), ((0.03, 0.3), 90), ((0.97, 0.3), 0)):
+        path, contacts = await self.pull(
+            lambda cover: cover.update({"lockScreenVisible": True}), start=(0.2, 0.079)
+        )
+        self.assertEqual(contacts, path)
+        for start, rotation in (((0.2, 0.081), 0), ((0.2, 0.3), 0), ((0.03, 0.3), 90), ((0.97, 0.3), 0)):
             self.mirror.cover = home_screen()
             with self.subTest(start=start, rotation=rotation):
                 path, contacts = await self.pull(
@@ -258,13 +262,22 @@ class DragTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(contacts, path[:3])
 
     async def test_a_refused_press_ends_a_pull_whose_mouse_up_was_lost(self):
+        await self.refused_press(during_enqueue=True)
+
+    async def test_a_press_that_expires_in_the_queue_ends_the_previous_pull(self):
+        await self.refused_press(during_enqueue=False)
+
+    async def refused_press(self, *, during_enqueue):
         self.engine.frame_revision = self.mirror.cover.revision
         self.enqueue("down", hid(0.2, 0.03, 0))
         self.enqueue("move", hid(0.2, 0.12, 0))
         await self.drain()
-        self.mirror.cover.update({"lockScreenVisible": True})
+        if during_enqueue:
+            self.mirror.cover.update({"lockScreenVisible": True})
         self.enqueue("down", START)
-        await self.drain()
+        if not during_enqueue:
+            self.mirror.cover.update({"lockScreenVisible": True})
+            await self.drain()
         self.engine.frame_revision = self.mirror.cover.revision
         self.enqueue("move", END)
         self.enqueue("up", END)

@@ -157,6 +157,16 @@ class InputQueue:
             return
         if self.engine.control is not None:
             self.engine.control.changed()
+        # A new frame may arrive while an earlier action waits for HID. Never let it
+        # authorize a press, key or transfer made while the picture was stale.
+        needs_picture = action not in ("move", "up", "release", "reset", "keyboard", "wake")
+        if needs_picture and not self.engine.can_control(self.generation, stamp):
+            self.result(action, False, STALE_FRAME)
+            if action != "down":
+                return
+            # A lost mouse-up must not let later moves continue the previous contact.
+            self.queued_origin = None
+            action, args, stamp = "release", (), 0.0
         if action == "down":
             self.queued_origin = args[0]
         if action in ("move", "scroll") and self.pending and self.pending[-1][0] == action:
