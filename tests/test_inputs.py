@@ -273,6 +273,21 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m.reset_input.assert_awaited_once()
         self.m.transfer.assert_not_awaited()
 
+    async def test_refused_press_on_full_queue_still_resets_the_previous_contact_after_resume(self):
+        self.e.input_cutoff = time.monotonic() - 5
+        self.m.point = (10, 20)
+        self.m.reset_input.side_effect = lambda: setattr(self.m, "point", None)
+        for _ in range(MAX_PENDING):
+            self.enqueue("key", 80)
+        self.e.frame_time = time.monotonic() - 2
+        self.enqueue("down", (20, 30))
+        self.e.frame_time = time.monotonic()
+        self.enqueue("move", (40, 50))
+        await self.drain()
+        self.m.reset_input.assert_awaited_once()
+        self.m.key.assert_not_awaited()
+        self.m.touch.assert_not_awaited()
+
     async def test_failure_drops_queued_commands(self):
         self.m.key.side_effect = OSError()
         self.enqueue("key", 42)

@@ -166,7 +166,7 @@ class InputQueue:
                 return
             # A lost mouse-up must not let later moves continue the previous contact.
             self.queued_origin = None
-            action, args, stamp = "release", (), 0.0
+            action, args = "release", ()  # Keep the timestamp for a possible overflow reset.
         if action == "down":
             self.queued_origin = args[0]
         if action in ("move", "scroll") and self.pending and self.pending[-1][0] == action:
@@ -184,7 +184,7 @@ class InputQueue:
             # A reset releases any half-finished gesture. Never replay the backlog.
             self.discard()
             self.pending.append(("reset", (), stamp))
-            if action not in ("reset", "up"):
+            if action not in ("reset", "up", "release"):
                 self.result(action, False, "입력 대기열이 가득 차서 취소했습니다.")
         else:
             self.pending.append((action, args, stamp))
