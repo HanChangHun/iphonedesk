@@ -118,6 +118,8 @@ class _Server:
             while not self.closed and (line := self.outbox.get()) is not None:
                 pipe.write(line)
                 pipe.flush()
+            if not self.closed:
+                pipe.close()  # A one-time command starts working when its input ends.
         except (OSError, ValueError):
             self.stop()
 
@@ -170,6 +172,38 @@ class _Server:
         finally:
             with suppress(RuntimeError):  # The window may have already been destroyed.
                 deliver(reason)
+
+
+def run_once(command, text, *, timeout, started, last=()):
+    """Run a one-time command on this thread. Return its JSON lines and whether it took too long.
+
+    started receives a function that ends the command early. A line whose type is in last is the
+    final one, so don't wait for the command to clean up after it.
+    """
+    server, lines, late = _Server(), [], threading.Event()
+
+    def expire():
+        late.set()
+        server.stop()
+
+    def deliver(line):
+        if isinstance(line, dict):
+            lines.append(line)
+            if line.get("type") in last:
+                timer.cancel()
+                server.stop()
+
+    server.outbox.put(text.encode("utf-8", "replace"))
+    server.outbox.put(None)
+    timer = threading.Timer(timeout, expire)
+    timer.daemon = True
+    timer.start()
+    try:
+        started(server.stop)
+        server.run(deliver, lambda: command)
+    finally:
+        timer.cancel()
+    return lines, late.is_set()
 
 
 class ChatProcess(QObject):

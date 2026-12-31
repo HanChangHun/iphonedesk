@@ -46,6 +46,7 @@ Press `F1` to see the version. Use a test account and screens without personal i
 | Open **⋯ → Settings → AI**. Sign out of one CLI and click **Check again**. | The account, plan and default model match what each CLI shows. The signed-out one tells you how to sign in. |
 | Send two messages and stop the task before the AI reads them. | Both return to the message box, and the AI does nothing more. |
 | Choose **Allow reading and writing** for a test folder and ask for a new note about what's on the iPhone screen. Switch to **Allow reading only** and ask for a change. | The first request creates the note and shows a saved message. After the switch, the AI can read the note but not change it. |
+| Ask the AI to look up today's weather on the web. Turn on **Web search** under **⋯ → Settings → AI** and ask again. Ask once more and click **Stop task** during the search. Try both Codex and Claude Code. | While it's off, the AI explains how to turn it on. Once on, it searches without asking and answers with source addresses. Stopping also ends the search at once. |
 
 ## Connection and controls
 
@@ -57,6 +58,7 @@ If you use both USB and Wi-Fi, check each one.
 | In **Find by IP address…**, save the address of a registered iPhone. Unplug USB and press `F5`. | The IP address appears and you can click **Use Wi-Fi**. |
 | Open the same menu and click **Cancel**. Open it again, clear the field and click **Delete address**. | Canceling keeps the address. Deleting removes only the address. |
 | Pair again, connect over Wi-Fi twice, then remove the iPhone from the Wi-Fi list. | The same iPhone appears both times. Removing it deletes only that phone’s app-specific Wi-Fi key, name and address. |
+| Install a new version, start it for the first time, then find a registered iPhone and connect over Wi-Fi. | No Windows firewall prompt appears. |
 | Switch the menu language and reopen the app. | The choice sticks and also changes the sidebar tooltips and tray menu. |
 | Hide the sidebar, restart the app and connect. Bring it back from the bottom bar. | It stays hidden after the restart. The window keeps its size and position. |
 | Connect in **View only** and try a Calculator digit. | The number doesn't change. Screenshots, recording and Stop sharing still work. |

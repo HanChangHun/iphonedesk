@@ -4,8 +4,6 @@ import asyncio
 import contextlib
 import ipaddress
 import socket
-import struct
-from collections import defaultdict
 from dataclasses import dataclass
 from functools import partial
 
@@ -19,7 +17,7 @@ from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.remote.siphash import validate_auth_tag
 from pymobiledevice3.remote.tunnel_service import PEER_ALT_IRK_KEY
 
-from iphonedesk.device import profile, wifi_address, wifi_trust
+from iphonedesk.device import mdns, profile, wifi_address, wifi_trust
 from iphonedesk.device.link import (
     TARGET,
     DisplayService,
@@ -48,7 +46,7 @@ NO_ROUTE = "iPhone 잠금을 풀고 같은 네트워크에 연결하세요."
 PAIRING_MISSING = wifi_trust.MISSING
 LAN_REQUIRED = "PC를 iPhone과 같은 공유기에 연결하세요."
 WIFI_SCAN_LIMIT = 5.25
-MDNS_PACKET_LIMIT = 512
+MDNS_REPLY_LIMIT = 512
 
 
 def registered():
@@ -254,62 +252,8 @@ def local_route(host, routes):
     return source in routes and peer in routes[source]
 
 
-def _collect_mdns(sources, packet, sender):
-    """Keep split DNS-SD replies together only when they came from the same IP."""
-    if not 12 <= len(packet) <= 9000 or sender[1] != bonjour.MDNS_PORT:
-        return
-    flags, questions, answers, authority, extra = struct.unpack_from("!5H", packet, 2)
-    if flags & 0xFA0F != 0x8000 or questions > 128 or not 0 < answers + authority + extra <= 128:
-        return
-    try:
-        source = str(ipaddress.ip_address(sender[0]))
-        records = bonjour.parse_mdns_message(packet)
-    except (ValueError, IndexError, OSError, OverflowError, struct.error):
-        # One malformed datagram must not discard other phones or stop the search.
-        return
-
-    service = bonjour.REMOTEPAIRING_SERVICE_NAME
-    for record in records:
-        if record["class"] != bonjour.CLASS_IN or not record["ttl"]:
-            continue
-        kind, name = record["type"], record["name"].lower()
-        if kind == bonjour.QTYPE_PTR and name == service:
-            target = record["ptrdname"].lower()
-            if target.endswith("." + service):
-                sources[source].ptr_targets.add(target)
-        elif kind in (bonjour.QTYPE_A, bonjour.QTYPE_AAAA) and record.get("address") == source:
-            sources[source].host_addrs[name] = [bonjour.Address(source, "")]
-        elif name.endswith("." + service):
-            if kind == bonjour.QTYPE_TXT:
-                sources[source].txt_map[name] = record["txt"]
-            elif kind == bonjour.QTYPE_SRV and record.get("port") and record.get("target"):
-                entry = {"port": record["port"], "target": record["target"].lower()}
-                entries = sources[source].srv_map[name]
-                if entry not in entries:
-                    entries.append(entry)
-
-
 async def browse_remotepairing(*, timeout):
-    # The pinned library's public browser discards the UDP source before returning.
-    # Use its transports and instance assembler, with independent state for each source.
-    sources = defaultdict(bonjour._BrowseState)
-    query = bonjour.build_query(bonjour.REMOTEPAIRING_SERVICE_NAME, bonjour.QTYPE_PTR)
-    transports, queue = await bonjour._open_mdns_sockets()
-    try:
-        await bonjour._send_query_all(transports, query)
-        with contextlib.suppress(TimeoutError):
-            async with asyncio.timeout(timeout):
-                # A continuously nonempty queue can return without yielding to the timeout.
-                # Bound retained records and let cancellation run between batches.
-                for i in range(MDNS_PACKET_LIMIT):
-                    if i and not i % 32:
-                        await asyncio.sleep(0)
-                    packet, sender = await queue.get()
-                    _collect_mdns(sources, packet, sender)
-    finally:
-        for transport, _ in transports:
-            transport.close()
-    return [reply for source in sources.values() for reply in bonjour._assemble_instances(source)]
+    return await mdns.browse(bonjour.REMOTEPAIRING_SERVICE_NAME, timeout=timeout, limit=MDNS_REPLY_LIMIT)
 
 
 def authenticated_phones(answer, keys):

@@ -116,7 +116,7 @@ To stop being asked about the same kind of action, click **Allow … in this cha
 
 The AI can also send messages, delete items, pay or enter passwords when you ask it to. **Passwords and payment details you type in a chat are sent to the AI provider and stay in the chat history on this PC.**
 
-iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without using the iPhone screen or the PC folder. That also stops the task. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
+iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider. Access ends when you stop the task or the AI goes five minutes without using the iPhone screen, the PC folder or web search. That also stops the task. Sending a message or clicking **Resume** applies your saved choice again, even after you reopen the app or reconnect the same iPhone. Choose **iPhone access off** to stop granting access.
 
 See the signed-in account, plan and default model under **⋯ → Settings → AI**. Checking them sends no message and uses no AI quota.
 
@@ -146,6 +146,17 @@ The AI can read and update notes on your PC, such as an Obsidian vault, while it
 - Inside the folder, hidden files, folders that start with a dot such as `.obsidian`, and Windows and app settings folders are off limits. The AI can't change notes with content that could run, such as Templater commands.
 
 **With writing allowed, the AI doesn't ask before each save.** What it reads goes to the AI provider. Text on the iPhone screen could trick the AI into changing your notes or, with iPhone control allowed, sending file contents in a message. Choose only the folder you need and turn access off when you're done.
+
+### Web search
+
+The AI can look up things it doesn't know, such as the weather or recent news. Turn on **Web search** under **⋯ → Settings → AI**. It's off by default. Once on, it doesn't ask before each search.
+
+- A search usually takes 20 to 40 seconds and uses more of your AI quota.
+- A separate AI process does the search. It receives only the query and today's date, and can't see the chat, the iPhone screen or the PC folder you allowed. If you have a global `AGENTS.md` for Codex, Codex reads that too. It may not be able to open a web address from your message.
+
+The AI is told to keep private details out of queries, but something from the screen or a note can still end up in one. Your AI provider handles the query and the results. Results can be wrong, so check the sources for anything important.
+
+Text on a web page could also trick the AI into doing something wrong on the iPhone or changing a note. Take extra care if you also use **Allow full access** or **Allow reading and writing** for a folder.
 
 ### Memory and response style
 

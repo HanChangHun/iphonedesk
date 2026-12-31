@@ -6,6 +6,7 @@ from unittest.mock import patch
 from PySide6.QtWidgets import QComboBox, QLabel, QPushButton
 
 from iphonedesk.chat_options import Account, claude_account, codex_account
+from iphonedesk.ui.preferences import Switch
 from tests.fixtures import WindowTestCase
 from tests.test_chat import FakeProcess, isolated
 
@@ -133,3 +134,14 @@ class AccountPageTests(WindowTestCase):
         self.assertEqual(box.currentText(), "바로 끼어들기")
         box.activated.emit(1)
         self.settings.setValue.assert_called_with("chatRunning", "queue")
+
+    def test_web_search_is_off_until_the_user_turns_it_on(self):
+        self.open_ai()
+        [switch] = self.page.ai_page.findChildren(Switch)
+        # Only here, next to the note about the quota and private details.
+        every = [found.text() for found in self.page.findChildren(Switch) if found.window() is self.page]
+        self.assertEqual(every.count("웹 검색"), 1)
+        self.assertEqual((switch.text(), switch.isChecked()), ("웹 검색", False))
+        self.assertTrue(any("AI 사용량이 더 들고" in text for text in self.shown()))
+        switch.click()
+        self.settings.setValue.assert_called_with("chatWeb", "on")

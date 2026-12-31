@@ -1425,6 +1425,7 @@ class Window(QWidget):
         diagnostics.add_actions(self, connection)
         settings.addSeparator()
         settings.running = self._add_running_menu(settings)
+        settings.web = check(settings, ui("웹 검색"), self.web_search, self.set_web_search)
         self._add_language_menu(settings)
         if self.updater is not None:
             self.updater.add_menu(settings)
@@ -1452,6 +1453,16 @@ class Window(QWidget):
         self.settings.setValue("chatRunning", mode)
         if self.chat:
             self.chat.sync_running()
+
+    @property
+    def web_search(self):
+        """Whether the AI chat may search the web. Off until the user turns it on."""
+        return self.settings.value("chatWeb") == "on"
+
+    def set_web_search(self, on):
+        self.settings.setValue("chatWeb", "on" if on else "off")
+        if self.chat:
+            self.chat.sync_web()
 
     def _add_language_menu(self, menu):
         ui = self.ui

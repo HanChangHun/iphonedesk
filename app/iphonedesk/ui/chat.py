@@ -37,6 +37,7 @@ from iphonedesk.chat_options import PROVIDERS, Options
 from iphonedesk.claude import ClaudeChat
 from iphonedesk.commands.chat import LEVELS
 from iphonedesk.commands.files import Folder, Refused
+from iphonedesk.commands.web import Web
 from iphonedesk.ui import taskbar
 from iphonedesk.ui.chat_memory import MemoryDialog
 from iphonedesk.ui.chat_review import InputReview
@@ -63,6 +64,7 @@ ACTIVITY = {
     "pc_read": "PC 파일 읽는 중…",
     "pc_write": "PC 파일 저장 중…",
     "pc_edit": "PC 파일 저장 중…",
+    "web_search": "웹 검색 중…",
 }
 STATUS = {
     "paused": "작업을 일시 정지했습니다.",
@@ -691,6 +693,7 @@ class ChatPanel(QWidget):
         client = cls(self.win.engine, self, options=options)
         client.access.review = self._review_input
         client.folder = self._open_folder(client)
+        client.web = self._open_web(client)
         client.progress.connect(self.set_status)
         client.delivered.connect(self.delivered)
         client.declined.connect(self.declined)
@@ -1311,6 +1314,17 @@ class ChatPanel(QWidget):
         point = anchor.mapToGlobal(anchor.rect().topLeft())
         point.setY(point.y() - menu.sizeHint().height() - 4)
         menu.popup(point)
+
+    def _open_web(self, client):
+        return Web() if client.can_search and self.win.web_search else None
+
+    def sync_web(self):
+        """The switch is in Settings. Turning it off also ends a search that is running."""
+        client = self.client
+        if (client.web is not None) != (client.can_search and self.win.web_search):
+            if client.web:
+                client.web.close()
+            client.web = self._open_web(client)
 
     def _saved_folder(self, provider):
         """The folder kept for this provider, and what the user confirmed for that exact folder."""

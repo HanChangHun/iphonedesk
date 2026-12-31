@@ -137,7 +137,7 @@ class ClaudeTests(unittest.TestCase):
         ):
             self.assertEqual(argv[argv.index(flag) + 1], value)
         self.assertEqual(set(argv[argv.index("--allowedTools") + 1].split(",")), claude.NAMES)
-        self.assertEqual(len(claude.NAMES), 11)
+        self.assertEqual(len(claude.NAMES), 12)
         servers = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]
         self.assertEqual(servers, {"iphonedesk": {"type": "sdk", "name": "iphonedesk"}})
         self.assertTrue(json.loads(argv[argv.index("--settings") + 1])["fastMode"])
@@ -230,7 +230,7 @@ class ClaudeTests(unittest.TestCase):
         self.ask()
         self.list_tools()
         self.assertFalse(any(m["type"] == "user" for m in self.p.sent))
-        self.assertEqual(len(self.reply()["result"]["tools"]), 11)
+        self.assertEqual(len(self.reply()["result"]["tools"]), 12)
         self.initialize(fast_mode_state="on")
         sent = self.p.sent[-1]
         self.assertEqual(sent["type"], "user")

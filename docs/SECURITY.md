@@ -48,6 +48,7 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 - When you can, stop sharing before you enter a password or pay. This also turns off [local command access](COMMANDS.md).
 - [Unlock with passcode](USAGE.md#unlock-with-passcode) is off until you allow it for an iPhone. The passcode is sent once to that iPhone and isn't stored or logged. AI chat and local commands can't use it. Other software running on your PC may still read what you type, so allow it only on a PC you trust.
 - [PC folder access](USAGE.md#pc-folder) for AI chat is off until you choose a folder. The AI can read and edit text files only inside that folder and can't delete or move them. Text on the iPhone screen could trick it into changing notes or sending their contents. What it reads goes to the AI provider, so don't choose a folder with passwords or personal information.
+- [Web search](USAGE.md#web-search) for AI chat is off until you turn it on. A separate AI process does the search without the chat, the iPhone screen or the PC folder. Text on the screen or in a note could still trick the chat into putting private details in a query, and text on a web page could trick it into acting on the iPhone or changing a note.
 - **[Diagnostic ZIPs](USAGE.md#recording-and-diagnostics) contain video of your screen.** Don't post them publicly, and read a [connection report](USAGE.md#troubleshooting) before you share it.
 
 [Revoke PC access](USAGE.md#uninstall-and-revoke-access) · [Privacy](USAGE.md#privacy) · [Usage statistics](CONNECTION_STATS.md)
@@ -104,6 +105,7 @@ Before installing, the app checks the update's version, URL, size and SHA-256 ag
 - 앱 비밀번호를 입력하거나 결제하기 전에 되도록 화면 공유를 끝내세요. [로컬 명령 권한](COMMANDS.ko.md)도 함께 해제됩니다.
 - [암호로 잠금 해제](USAGE.ko.md#암호로-잠금-해제)는 iPhone마다 허용해야 켜집니다. 암호는 그 iPhone에 한 번만 보내고 저장하거나 기록하지 않습니다. AI 대화와 로컬 명령은 이 기능을 쓸 수 없습니다. PC에서 실행 중인 다른 프로그램이 입력 내용을 읽을 수도 있으니 믿을 수 있는 PC에서만 허용하세요.
 - AI 대화의 [PC 폴더](USAGE.ko.md#pc-폴더) 접근은 폴더를 골라야 켜집니다. AI는 그 폴더 안의 텍스트 파일만 읽거나 고칠 수 있고, 파일을 지우거나 옮기지는 못합니다. iPhone 화면의 글에 속아 노트를 잘못 고치거나 내용을 메시지로 보낼 수도 있습니다. 읽은 내용은 AI 제공자에게 전송되니 비밀번호나 개인 정보가 든 폴더는 고르지 마세요.
+- AI 대화의 [웹 검색](USAGE.ko.md#웹-검색)은 직접 켜야 쓸 수 있습니다. 검색은 대화와 iPhone 화면, PC 폴더를 볼 수 없는 별도의 AI가 맡습니다. 그래도 대화 중인 AI가 화면이나 노트의 글에 속아 개인 정보를 검색어에 넣거나, 웹 페이지의 글에 속아 iPhone을 조작하고 노트를 고칠 수 있습니다.
 - **[진단 ZIP](USAGE.ko.md#녹화와-진단)에는 실제 화면 영상이 들어 있습니다.** 공개된 곳에 올리지 마세요. [연결 진단 요약](USAGE.ko.md#문제-해결)도 읽어 본 뒤에 공유하세요.
 
 [PC 권한 해제](USAGE.ko.md#앱-삭제와-pc-권한-해제) · [개인정보](USAGE.ko.md#개인정보) · [사용 통계](CONNECTION_STATS.ko.md)

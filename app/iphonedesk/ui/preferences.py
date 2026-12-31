@@ -353,7 +353,8 @@ class Preferences(Sheet):
             [
                 a
                 for a in model.actions()
-                if a not in model.input_actions and (not a.menu() or a.text() == ui("언어 / Language"))
+                if a not in (*model.input_actions, model.web)
+                and (not a.menu() or a.text() == ui("언어 / Language"))
             ],
         )
         if updates := groups.get(ui("업데이트")):
@@ -378,8 +379,17 @@ class Preferences(Sheet):
             self.group(self.page(ui("입력")), model.input_actions)
         ai = self.page("AI")
         self.ai_page = self.tabs.widget(self.tabs.count() - 1)
+        self.group(ai, [model.running, model.web], ui("AI 대화"))
+        note = QLabel(
+            ui(
+                "AI가 최신 정보를 웹에서 찾습니다. 검색할 때마다 AI 사용량이 더 들고, "
+                "화면이나 노트의 내용이 검색어에 섞일 수 있습니다."
+            )
+        )
+        note.setObjectName("description")
+        note.setWordWrap(True)
+        ai.addWidget(note)
         ai.addWidget(AccountCards(self.accounts, ui))
-        self.group(ai, [model.running], ui("AI 대화"))
         if self.tabs.tabBar().sizeHint().width() > self.width() - 2:
             for index, title in ((1, ui("캡처")), (2, ui("연결"))):
                 self.tabs.setTabToolTip(index, self.tabs.tabText(index))

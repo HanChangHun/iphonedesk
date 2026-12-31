@@ -66,7 +66,7 @@ def _response(request_id, body):
 
 class ClaudeChat(Conversation):
     provider = "claude"
-    can_steer = can_use_files = True
+    can_steer = can_use_files = can_search = True
 
     @property
     def steerable(self):

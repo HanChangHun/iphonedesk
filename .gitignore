@@ -58,12 +58,14 @@
 !/app/iphonedesk/commands/files.py
 !/app/iphonedesk/commands/local_pipe.py
 !/app/iphonedesk/commands/schema.py
+!/app/iphonedesk/commands/web.py
 
 !/app/iphonedesk/device/
 /app/iphonedesk/device/*
 !/app/iphonedesk/device/__init__.py
 !/app/iphonedesk/device/clipboard.py
 !/app/iphonedesk/device/link.py
+!/app/iphonedesk/device/mdns.py
 !/app/iphonedesk/device/pairing.py
 !/app/iphonedesk/device/picture.py
 !/app/iphonedesk/device/probe.py
@@ -119,6 +121,7 @@
 !/tests/test_chat_history.py
 !/tests/test_chat_memory_ui.py
 !/tests/test_chat_ui.py
+!/tests/test_chat_web.py
 !/tests/test_chat_process.py
 !/tests/test_claude.py
 !/tests/test_clipboard.py

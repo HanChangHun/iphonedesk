@@ -15,6 +15,7 @@ from iphonedesk.chat_options import Model, Options
 from iphonedesk.claude import ClaudeChat
 from iphonedesk.commands.control import Commands
 from iphonedesk.commands.files import Folder
+from iphonedesk.commands.web import Web
 from iphonedesk.engine import Engine
 
 
@@ -501,6 +502,62 @@ class ChatTests(unittest.TestCase):
         self.assertFalse(server.sent[-1]["result"]["success"])
         self.assertNotIn("private", repr(server.sent[-1]))
         self.assertNotIn("saved", server.sent[-1]["result"])
+
+    def test_searches_use_the_current_permission_without_fast(self):
+        reply = {"success": True, "contentItems": [{"type": "inputText", "text": "private"}]}
+        server = self.start_turn()
+        self.assertNotIn("Web search is on", server.sent[-1]["params"]["input"][0]["text"])
+        keep_alive = self.chat.access.keep_alive
+        with (
+            patch.object(chat.web, "begin") as begin,
+            patch.object(self.chat.access, "begin") as phone,
+            patch.object(self.chat.access, "keep_alive", side_effect=keep_alive) as alive,
+        ):
+            shown = []
+            self.chat.progress.connect(shown.append)
+            server.tool(tool="web_search", arguments={"query": "서울 날씨"})
+            self.assertIsNone(begin.call_args.args[0])
+            self.assertEqual(shown, [])  # Nothing is searched, so don't say so.
+            self.chat.web = first = Web()
+            server.tool(101, tool="web_search", arguments={"query": "서울 날씨"})
+            phone.assert_not_called()
+            permission, options, arguments, done = begin.call_args.args
+            self.assertEqual(alive.call_count, 1)  # The search may take longer than the access has left.
+            self.assertIs(permission, first)
+            self.assertEqual(options, Options("codex", self.chat.resolved, "low"))
+            self.assertEqual(arguments, {"query": "서울 날씨"})
+            self.assertTrue(self.chat.access.grant("screen"))
+            control = self.chat.access.engine.control
+            control.deadline = time.monotonic() + 1
+            done(dict(reply))
+            self.app.processEvents()
+            self.assertEqual(server.sent[-1], {"id": 101, "result": reply})
+            self.assertGreater(control.deadline, time.monotonic() + 200)
+            server.tool(102, tool="web_search", arguments={"query": "서울 날씨"})
+            begin.call_args.args[3](dict(reply))
+            self.chat.web = None  # Turned off while the answer was on its way.
+            self.app.processEvents()
+        self.assertFalse(server.sent[-1]["result"]["success"])
+        self.assertIn("Web search is off", repr(server.sent[-1]))
+        self.assertNotIn("private", repr(server.sent[-1]))
+
+    def test_search_options_keep_the_model_and_only_use_a_level_it_has(self):
+        self.chat.options = Options("codex", "chosen", "max", True)
+        self.chat.models = {"chosen": Model("Chosen", ("high", "max"), True)}
+        self.assertEqual(self.chat._search_options(), Options("codex", "chosen"))
+        self.chat.models = {"chosen": Model("Chosen", ("low", "max"), True)}
+        self.assertEqual(self.chat._search_options(), Options("codex", "chosen", "low"))
+        self.chat.options = Options("codex")  # The default can come from the user's own Codex settings.
+        self.chat.models = {"": Model("Default", ("low",), id="my-default")}
+        self.assertEqual(self.chat._search_options(), Options("codex", "my-default", "low"))
+
+    def test_stopping_ends_searches_but_keeps_the_choice(self):
+        self.chat.web = first = Web()
+        self.start_turn()
+        self.assertIn("Web search is on. It is 20", self.chat.request)
+        self.chat.stop()
+        self.assertTrue(first.closed)
+        self.assertFalse(self.chat.web.closed)
 
     def test_missing_login_launch_failure_and_timeout_end_the_request(self):
         self.chat.ask("first", [])

@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "3.1.2"
+VERSION = "3.1.3"
 APP_NAME = "iPhoneDesk"
 LAUNCHER = APP_NAME + ".exe"
 LEGACY_LAUNCHER = "iPhone Desk.exe"
@@ -29,9 +29,11 @@ APP_MODULES = (
     "iphonedesk.commands.files",
     "iphonedesk.commands.local_pipe",
     "iphonedesk.commands.schema",
+    "iphonedesk.commands.web",
     "iphonedesk.connection",
     "iphonedesk.device.clipboard",
     "iphonedesk.device.link",
+    "iphonedesk.device.mdns",
     "iphonedesk.device.pairing",
     "iphonedesk.device.picture",
     "iphonedesk.device.probe",

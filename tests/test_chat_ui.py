@@ -928,6 +928,25 @@ class ChatWindowTests(WindowTestCase):
         p.choose_provider("codex")
         self.assertIsNone(p.client.folder)
 
+    def test_the_web_search_switch_applies_to_the_open_chat_at_once(self):
+        values = self.remember()
+        p = self.open_chat()
+        self.assertIsNone(p.client.web)
+        self.w.set_web_search(True)
+        self.assertEqual(values["chatWeb"], "on")
+        first = p.client.web
+        self.assertFalse(first.closed)
+        self.w.set_web_search(True)
+        self.assertIs(p.client.web, first)
+        self.w.set_web_search(False)
+        self.assertTrue(first.closed)  # A search that is still running ends too.
+        self.assertIsNone(p.client.web)
+        self.w.set_web_search(True)
+        p.choose_provider("claude")  # One choice for every AI and every chat.
+        self.assertIsNotNone(p.client.web)
+        p.new_chat()
+        self.assertIsNotNone(p.client.web)
+
     def test_the_folder_dialog_states_the_path_level_and_risks(self):
         self.remember()
         p = self.open_chat()

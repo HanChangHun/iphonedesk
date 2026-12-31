@@ -3,10 +3,12 @@
 import asyncio
 import base64
 import contextlib
+import ctypes
 import ipaddress
 import socket
 import struct
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from pymobiledevice3 import bonjour
 from pymobiledevice3.remote.siphash import compute_auth_tag
 
-from iphonedesk.device import wifi_address, wireless
+from iphonedesk.device import mdns, wifi_address, wireless
 from iphonedesk.device.link import NotReady, device_hash
 from iphonedesk.engine import Engine
 from iphonedesk.ui import window as desk
@@ -50,16 +52,21 @@ def packet(
     txt_name=None,
     conflict=False,
     flags=0x8400,
+    extra=(),
 ):
     name = "sample." + service
     rr = bonjour._build_rr
-    host = ipaddress.ip_address(ip)
-    address_type = bonjour.QTYPE_A if host.version == 4 else bonjour.QTYPE_AAAA
+
+    def address(value):
+        host = ipaddress.ip_address(value)
+        kind = bonjour.QTYPE_A if host.version == 4 else bonjour.QTYPE_AAAA
+        return rr("phone.local.", kind, host.packed, ttl, True)
+
     records = [
         rr(service, bonjour.QTYPE_PTR, bonjour.encode_name(name), ttl, False),
         rr(txt_name or name, bonjour.QTYPE_TXT, bonjour._encode_txt(properties(key)), ttl, True),
         rr(name, bonjour.QTYPE_SRV, bonjour._encode_srv(0, 0, port, target), ttl, True),
-        rr("phone.local.", address_type, host.packed, ttl, True),
+        *(address(value) for value in (ip, *extra)),
     ]
     if conflict:
         records.append(rr(name, bonjour.QTYPE_SRV, bonjour._encode_srv(0, 0, port + 1, target), ttl, True))
@@ -163,88 +170,145 @@ class AddressTests(unittest.TestCase):
                 self.assertIsNone(verify(data))
 
 
+def windows_records(data):
+    """Let Windows parse a raw packet, exactly as its mDNS client does before the callback."""
+    counts = struct.unpack_from("!4H", data, 4)
+    # The function expects the counts of the header in host byte order.
+    message = ctypes.create_string_buffer(data[:4] + struct.pack("=4H", *counts) + data[12:], len(data))
+    records = ctypes.POINTER(mdns._Record)()
+    extract = ctypes.WinDLL("dnsapi").DnsExtractRecordsFromMessage_W
+    extract.argtypes = ctypes.c_void_p, ctypes.c_ushort, ctypes.c_void_p
+    if error := extract(message, len(data), ctypes.byref(records)):
+        raise ValueError(error)
+    return records
+
+
+class WindowsSearch:
+    """Stands in for the search functions. Record lists are real and are really freed."""
+
+    def __init__(self, *packets, error=0):
+        self.packets, self.error = packets, error
+        self.started, self.open, self.unfreed = threading.Event(), None, 0
+
+    def answer(self, data):
+        self.unfreed += 1
+        self.report(windows_records(data))
+
+    def report(self, records=None):
+        result = mdns._Result(version=1, status=0 if records else 1223, records=records)
+        self.open.callback(self.open.context, None, ctypes.byref(result))
+
+    def DnsStartMulticastQuery(self, request, handle):
+        if self.error:
+            return self.error
+        self.open = request._obj
+        worker = threading.Thread(target=lambda: [self.answer(data) for data in self.packets])
+        worker.start()
+        worker.join()
+        self.started.set()
+        return 0
+
+    def DnsStopMulticastQuery(self, handle):
+        self.report()
+        self.stopped, self.open = self.open, None
+        return 0
+
+    def DnsFree(self, records, kind):
+        mdns_free(records, kind)
+        self.unfreed -= 1
+
+
+mdns_free = mdns.API.DnsFree
+
+
 class MulticastTests(unittest.IsolatedAsyncioTestCase):
-    async def collect(self, *packets):
-        transports = [(MagicMock(), MagicMock()), (MagicMock(), MagicMock())]
-        queue = SimpleNamespace(get=AsyncMock(side_effect=[*packets, TimeoutError]))
+    async def collect(self, *packets, timeout=0.05):
+        api = WindowsSearch(*packets)
         with (
-            patch.object(bonjour, "_open_mdns_sockets", return_value=(transports, queue)),
-            patch.object(bonjour, "_send_query_all") as send,
+            patch.object(mdns, "API", api),
             patch.object(wireless, "local_route", return_value=True),
         ):
-            replies = await wireless.browse_remotepairing(timeout=1.2)
+            replies = await wireless.browse_remotepairing(timeout=timeout)
             matches = wireless.bonjour_matches(replies, {PHONE: KEY}, LAN, set())
-        send.assert_awaited_once_with(
-            transports, bonjour.build_query(wifi_address.SERVICE, bonjour.QTYPE_PTR)
-        )
-        for transport, _ in transports:
-            transport.close.assert_called_once_with()
+        self.assertIsNone(api.open)
+        self.assertEqual(api.unfreed, 0)
+        self.assertEqual(mdns._searches, {})
+        self.assertEqual(api.stopped.query + ".", wifi_address.SERVICE)
+        self.assertEqual((api.stopped.type, api.stopped.options), (bonjour.QTYPE_PTR, 0x8))
         return matches
 
-    async def test_cancelling_multicast_closes_all_transports(self):
-        transports = [(MagicMock(), MagicMock()), (MagicMock(), MagicMock())]
-        listening = asyncio.Event()
+    def test_structures_match_the_windows_sdk(self):
+        self.assertEqual(ctypes.sizeof(mdns._Handle), 544)
+        self.assertEqual(ctypes.sizeof(mdns._Request), 64)
+        self.assertEqual(ctypes.sizeof(mdns._Result), 32)
+        self.assertEqual(mdns._Record.data.offset, 32)
+        self.assertEqual(mdns._Result.records.offset, 16)
+        fields = ("query", "type", "options", "interface", "callback", "context")
+        self.assertEqual([getattr(mdns._Request, name).offset for name in fields], [8, 16, 24, 32, 40, 48])
+        self.assertEqual(mdns.FREE_RECORDS, 1)  # DnsFreeRecordList
 
-        async def receive():
-            listening.set()
-            await asyncio.Future()
+    async def test_search_never_listens_on_the_mdns_port_itself(self):
+        # That brings up the Windows firewall prompt after every update.
+        with patch("socket.socket.bind") as listen:
+            self.assertEqual(await self.collect(packet()), [(PHONE, HOST, PORT)])
+        listen.assert_not_called()
 
-        queue = SimpleNamespace(get=receive)
-        with (
-            patch.object(bonjour, "_open_mdns_sockets", return_value=(transports, queue)),
-            patch.object(bonjour, "_send_query_all"),
-        ):
+    async def test_cancelling_the_search_stops_it_in_windows(self):
+        api = WindowsSearch()
+        with patch.object(mdns, "API", api):
             task = asyncio.create_task(wireless.browse_remotepairing(timeout=2.4))
-            await asyncio.wait_for(listening.wait(), 1)
+            while not api.started.is_set():
+                await asyncio.sleep(0)
+            late = api.open
             task.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await task
-        for transport, _ in transports:
-            transport.close.assert_called_once_with()
+            self.assertIsNone(api.open)
+            self.assertEqual(mdns._searches, {})
+            # A reply already on its way is freed and dropped.
+            api.open = late
+            api.answer(packet())
+        self.assertEqual(api.unfreed, 0)
 
-    async def test_bad_multicast_packets_do_not_interrupt_discovery(self):
-        sender = (HOST, bonjour.MDNS_PORT)
-        invalid = [
-            (b"short", sender),
-            (packet()[:-3], sender),
-            (packet()[:14], sender),
-            (packet(flags=0), sender),
-            (packet(ttl=0), sender),
-            (packet(), (HOST, 12345)),
-            (packet() + bytes(9000), sender),
+    async def test_windows_refusing_the_search_is_an_os_error(self):
+        api = WindowsSearch(error=9003)
+        with patch.object(mdns, "API", api), self.assertRaises(OSError):
+            await wireless.browse_remotepairing(timeout=0.01)
+        self.assertEqual(mdns._searches, {})
+
+    async def test_unrelated_and_withdrawn_services_are_ignored(self):
+        ignored = [
+            packet(ttl=0),
+            packet(service="_other._tcp.local."),
+            packet(key=b"B" * 16),
+            packet(txt_name="other." + wifi_address.SERVICE),
+            packet(target="other.local."),
         ]
-        self.assertEqual(await self.collect(*invalid), [])
-        matches = await self.collect(*invalid, (packet(), sender), (packet()[:-2], sender))
-        self.assertEqual(matches, [(PHONE, HOST, PORT)])
+        self.assertEqual(await self.collect(*ignored), [])
+        self.assertEqual(await self.collect(*ignored, packet(), packet()), [(PHONE, HOST, PORT)])
 
-    async def test_busy_multicast_queue_cannot_extend_discovery_indefinitely(self):
-        sender = (HOST, bonjour.MDNS_PORT)
-        with patch.object(wireless, "MDNS_PACKET_LIMIT", 34):
-            matches = await self.collect(*([(packet(), sender)] * 34), (None, None))
+    async def test_busy_network_cannot_extend_discovery_or_flood_it(self):
+        with patch.object(wireless, "MDNS_REPLY_LIMIT", 34):
+            matches = await self.collect(*([packet()] * 34), packet(ip=NEW), timeout=60)
         self.assertEqual(matches, [(PHONE, HOST, PORT)])
+        with patch.object(mdns, "RECORD_LIMIT", 3):  # The address is the fourth record.
+            self.assertEqual(await self.collect(packet()), [])
 
-    async def test_split_multicast_records_must_share_sender_and_match_source_address(self):
+    async def test_records_of_different_replies_are_never_joined(self):
         raw = packet()
         offset = 12
         for _ in range(3):
             _, offset = bonjour.parse_rr(raw, offset)
         service = TX + struct.pack("!5H", 0x8400, 0, 3, 0, 0) + raw[12:offset]
         address = TX + struct.pack("!5H", 0x8400, 0, 1, 0, 0) + raw[offset:]
-        sender, other = (HOST, bonjour.MDNS_PORT), (NEW, bonjour.MDNS_PORT)
-        self.assertEqual(await self.collect((raw, other)), [])
-        self.assertEqual(await self.collect((service, other), (address, sender)), [])
-        self.assertEqual(await self.collect((address, sender), (service, sender)), [(PHONE, HOST, PORT)])
+        self.assertEqual(await self.collect(service, address), [])
+        self.assertEqual(await self.collect(address, service, raw), [(PHONE, HOST, PORT)])
 
-    async def test_multicast_prefers_numeric_ipv4_then_ipv6_and_rejects_other_aaaa_targets(self):
-        def ipv6(source, address):
-            return packet(ip=address), (source, bonjour.MDNS_PORT, 0, 0)
-
+    async def test_ipv4_comes_first_and_ipv6_is_used_only_without_it(self):
+        both = packet(ip="fd00::3", extra=(HOST,))
+        self.assertEqual(await self.collect(both), [(PHONE, HOST, PORT)])
         matches = await self.collect(
-            ipv6("fd00::1", "fd00::3"),
-            ipv6("fd00::10", "fd00::10"),
-            ipv6("fd00::5", "fd00::5"),
-            (packet(), (HOST, bonjour.MDNS_PORT)),
-            (packet(ip="192.168.22.5"), ("192.168.22.5", bonjour.MDNS_PORT)),
+            packet(ip="fd00::10"), packet(ip="fd00::5"), packet(), packet(ip="192.168.22.5")
         )
         self.assertEqual([ip for _, ip, _ in matches], ["192.168.22.5", HOST, "fd00::5", "fd00::10"])
 

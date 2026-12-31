@@ -138,7 +138,7 @@ class PhoneAccess:
         return True
 
     def keep_alive(self):
-        """Work in the PC folder is part of the same task, so it must not time out phone access."""
+        """Work on PC files or the web is part of the same task, so it must not time out phone access."""
         control, token = self.engine.control, self._token
         if token is not None and control is not None:
             control.extend_chat(token)

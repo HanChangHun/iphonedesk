@@ -280,6 +280,12 @@ ENGLISH = {
     "PC 폴더 검색 중…": "Searching the PC folder…",
     "PC 파일 읽는 중…": "Reading a PC file…",
     "PC 파일 저장 중…": "Saving a PC file…",
+    "웹 검색 중…": "Searching the web…",
+    "웹 검색": "Web search",
+    "AI가 최신 정보를 웹에서 찾습니다. 검색할 때마다 AI 사용량이 더 들고, 화면이나 노트의 내용이 검색어에 섞일 수 있습니다.": (
+        "The AI looks up current information on the web. Each search uses more of your AI quota, "
+        "and details from the screen or your notes can end up in a query."
+    ),
     "PC 폴더 접근": "PC folder access",
     "PC 폴더 접근 꺼짐": "PC folder access off",
     "읽기만 허용": "Allow reading only",
@@ -1039,6 +1045,12 @@ ENGLISH = {
         "See what the AI is doing and for how long. The AI also names each chat."
     ),
     "메시지마다 복사 버튼과 시간이 나옵니다.": ("Each message now has a copy button and its time."),
+    "AI가 웹에서 최신 정보를 찾을 수 있습니다. 설정의 AI 탭에서 웹 검색을 켜세요.": (
+        "The AI can look up current information on the web. Turn on Web search on the AI tab in Settings."
+    ),
+    "업데이트할 때마다 Windows 방화벽 창이 뜨던 문제를 고쳤습니다.": (
+        "The Windows firewall prompt no longer comes back after every update."
+    ),
     "창을 최소화해도 화면 공유와 AI 작업이 계속됩니다. 끝내려면 ×로 창을 닫으세요.": (
         "Sharing and AI tasks now continue when you minimize the window. To end them, close it with ×."
     ),
