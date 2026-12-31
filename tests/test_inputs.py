@@ -9,7 +9,15 @@ from unittest.mock import AsyncMock, Mock, patch
 from iphonedesk.device.link import TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE, LinkLost, Mirror, hid
 from iphonedesk.device.profile import NotReady
 from iphonedesk.engine import Engine
-from iphonedesk.inputs import AUTO_RECOVER_COOLDOWN, MAX_PENDING, STALE_FRAME, UNLOCK_PRIME_DELAY, InputQueue
+from iphonedesk.inputs import (
+    AUTO_RECOVER_COOLDOWN,
+    MAX_PENDING,
+    RESET_OK,
+    SILENT_DROP_GAP,
+    STALE_FRAME,
+    UNLOCK_PRIME_DELAY,
+    InputQueue,
+)
 from tests.fixtures import app_screen, service_context, stop_task
 
 
@@ -20,6 +28,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m = NS(
             point=None,
             need_refresh=False,
+            input_connected=AsyncMock(return_value=True),
             prepare_input=AsyncMock(),
             touch=AsyncMock(),
             key=AsyncMock(),
@@ -107,6 +116,8 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
     def touch_sequence(self):
         clock = self.enterContext(patch("iphonedesk.inputs.time"))
         self.enterContext(patch("iphonedesk.inputs.asyncio", wraps=asyncio, sleep=AsyncMock()))
+        self.e.loop = Mock()
+        self.timer = self.e.loop.call_later
         start = time.monotonic()
         resets = []
 
@@ -128,6 +139,121 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
 
         return tap, resets
 
+    def picture(self, *, different):
+        video = Mock()
+        video.render.motion.different = different
+        self.e._publish_frame(self.e.generation, "27", video, object(), self.m.cover.revision, 0)
+
+    async def check_click(self):
+        delay, callback = self.timer.call_args.args
+        self.assertEqual(delay, SILENT_DROP_GAP)
+        callback()
+        await self.drain()
+
+    async def test_missing_input_service_reconnects_after_one_click_without_replaying(self):
+        tap, _ = self.touch_sequence()
+        self.m.input_connected.return_value = False
+        result = Mock()
+        self.e.input_result.connect(result)
+        await tap(0)
+        await self.check_click()
+        self.m.input_connected.assert_awaited_once()
+        self.m.reset_input.assert_awaited_once()
+        result.assert_called_once_with(self.e.generation, "reset", True, RESET_OK)
+        self.assertEqual(self.m.touch.await_count, 2)
+
+    async def test_identical_frames_do_not_hide_silent_clicks_or_require_a_third_press(self):
+        self.e.loop = asyncio.get_running_loop()
+        m = self.lock_screen()
+        m.cover = app_screen()
+        m.cover.slept = False
+        m.s._kb_service_id = None
+        checked, reset = asyncio.Event(), asyncio.Event()
+
+        async def connected():
+            checked.set()
+            return {"connectedServices": [{"_ServiceID": m.s._touch_service_id}]}
+
+        m.s._uhs.list_connected_services = connected
+        m.reset_input.side_effect = reset.set
+        self.addAsyncCleanup(stop_task, asyncio.create_task(self.queue.run()))
+        for done in (checked, reset):
+            self.enqueue("down", (10, 20))
+            self.enqueue("up", (10, 20))
+            await asyncio.sleep(0.1)
+            self.picture(different=False)
+            await asyncio.wait_for(done.wait(), 2)
+        m.reset_input.assert_awaited_once()
+        self.assertEqual(m.s._uhs.send_touchscreen.await_count, 4)
+        self.assertFalse(m.need_refresh)
+
+    async def test_sustained_fast_clicks_recover_once_then_observe_cooldown(self):
+        tap, _ = self.touch_sequence()
+        for offset in (0, 0.2, 0.4, 0.6):
+            await tap(offset)
+        await self.check_click()
+        self.m.reset_input.assert_awaited_once()
+        self.timer.reset_mock()
+        await tap(1.2)
+        await tap(1.8)
+        self.timer.assert_not_called()
+
+    async def test_single_blank_click_only_checks_input_and_motion_cancels_recovery(self):
+        tap, _ = self.touch_sequence()
+        await tap(0)
+        await self.check_click()
+        self.m.input_connected.assert_awaited_once()
+        self.m.reset_input.assert_not_awaited()
+        await tap(0.6)
+        self.picture(different=True)
+        self.timer.return_value.cancel.assert_called_once()
+        await self.check_click()
+        self.m.reset_input.assert_not_awaited()
+
+    async def test_late_service_check_cannot_reset_after_the_screen_or_share_changes(self):
+        tap, _ = self.touch_sequence()
+        for change in ("motion", "rotation", "lock", "stale", "pause", "view_only", "disconnect"):
+            with self.subTest(change=change):
+                self.e.running = self.e.enabled = True
+                self.e.view_only = self.e.paused = False
+                self.e.frame_time = self.e.input_cutoff = 0
+                self.m.cover = app_screen()
+                self.m.cover.slept = False
+                self.e.frame_revision = self.m.cover.revision
+
+                def missing(change=change):
+                    if change == "motion":
+                        self.picture(different=True)
+                    elif change == "rotation":
+                        self.m.s._display_rotation = 90
+                    elif change == "lock":
+                        self.m.cover.update({"lockScreenVisible": True})
+                    elif change == "stale":
+                        self.e.frame_time = time.monotonic() - 3
+                    elif change == "pause":
+                        self.e.pause_video(self.e.generation)
+                    elif change == "view_only":
+                        self.e.view_only = True
+                    else:
+                        self.e.change(False)
+                    return False
+
+                self.m.input_connected = AsyncMock(side_effect=missing)
+                await tap(1)
+                await self.check_click()
+                self.m.input_connected.assert_awaited_once()
+                self.m.reset_input.assert_not_awaited()
+
+    async def test_drag_does_not_schedule_a_click_check(self):
+        tap, _ = self.touch_sequence()
+        await tap(0)
+        stamp = time.monotonic()
+        await self.queue._manual("down", ((10, 20),), stamp)
+        await self.queue._manual("up", ((4000, 20),), stamp)
+        self.timer.assert_called_once()
+        self.timer.return_value.cancel.assert_called_once()
+        self.assertIsNone(self.queue._touch_handle)
+
     async def test_silent_touches_refresh_before_third_tap_and_respect_cooldown(self):
         tap, resets = self.touch_sequence()
         for offset in (0, 0.5, 1, 1.5, 2, 3):
@@ -137,13 +263,13 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resets, [1, 1 + AUTO_RECOVER_COOLDOWN])
         self.assertEqual(self.m.touch.await_count, 14)
 
-    async def test_rapid_taps_new_frames_and_long_gaps_do_not_trigger_refresh(self):
+    async def test_rapid_taps_screen_changes_and_long_gaps_do_not_trigger_refresh(self):
         tap, resets = self.touch_sequence()
         for offset in (0, 0.1, 0.2, 0.3, 1):
             await tap(offset)
         self.assertEqual(self.queue._unresponsive_touches, 1)
         for offset in (2, 3, 4):
-            self.e.received += 1
+            self.picture(different=True)
             await tap(offset)
             self.assertEqual(self.queue._unresponsive_touches, 0)
         for offset in (5, 16, 17):

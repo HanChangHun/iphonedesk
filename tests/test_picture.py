@@ -91,8 +91,22 @@ class QualityTests(unittest.TestCase):
         m = Motion()
         self.assertFalse(m.changed(raw_frame(62)))
         self.assertFalse(m.changed(raw_frame(67)))
+        self.assertFalse(m.different)
         self.assertTrue(m.changed(raw_frame(180)))
+        self.assertTrue(m.different)
         self.assertFalse(m.changed(raw_frame(180)))
+        self.assertFalse(m.different)
+
+    def test_small_button_feedback_counts_for_input_without_refreshing_video(self):
+        motion = Motion()
+        motion.changed(raw_frame())
+        highlighted = raw_frame()
+        plane = highlighted.planes[0]
+        for row in range(40):
+            start = row * plane.line_size
+            memoryview(plane)[start : start + 40] = b"\xc0" * 40
+        self.assertFalse(motion.changed(highlighted))
+        self.assertTrue(motion.different)
 
     def test_no_extra_requests_during_motion_and_one_when_it_stops(self):
         policy = DetailRefresh()

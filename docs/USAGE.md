@@ -205,7 +205,7 @@ To unpair it, open **Settings → Privacy & Security → Safety Check → Manage
 | Wi-Fi won't connect. | Guest networks and some company networks block devices from reaching each other. Use USB there. |
 | The first connection gets stuck. | End other screen sharing and check your internet connection. |
 | The app can't confirm that the last session ended. | Select the same iPhone and click **Check sharing**. |
-| Clicks do nothing. | If the title bar says **View only**, clear the checkbox and reconnect. Otherwise press `F5`. Some apps don't accept input from the PC. |
+| Clicks do nothing. | If **View only** is on, clear the checkbox and reconnect. If the unlocked screen repeatedly ignores clicks, iPhoneDesk reconnects touch and keyboard automatically. It never repeats a click. If needed, press `F5`. Some apps don't accept input from the PC. |
 | Text doesn't go in. | Close Notification Center. If that doesn't help, copy some plain text on the iPhone and try again. |
 | The screen is black or shows the Lock Screen. | Press `Ctrl + Shift + H` to wake a sleeping display. On the [Lock Screen](#lock-screen), click **Unlock with passcode**, or press `Ctrl + H` to swipe up and use Face ID. |
 | The camera or microphone won't work. | Press `Ctrl + Shift + C` to [pause sharing](#camera-and-microphone). |

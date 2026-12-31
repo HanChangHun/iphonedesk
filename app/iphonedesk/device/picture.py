@@ -98,8 +98,11 @@ class Motion:
 
     def __init__(self):
         self.previous = None
+        self.different = False
 
     def changed(self, source):
+        # Without comparable samples, don't assume the phone ignored a click.
+        self.different = True
         plane = source.planes[0]
         if source.format.bits_per_pixel > 12 or min(source.width, source.height) < 32:
             self.previous = None
@@ -119,6 +122,8 @@ class Motion:
                 count += 1
                 if count >= 24:
                     return True
+        # A button highlight can be too small to warrant a video refresh.
+        self.different = count >= 2
         return False
 
 

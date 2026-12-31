@@ -49,13 +49,19 @@ class InputQueue:
         self.passcode_screen = self._passcode_watch = self._before_swipe = None
         # The cover on which it is open, as far as we know. Any new swipe may close it.
         self.passcode_revision = None
-        self._last_touch_frame = -1
+        self._touch_handle = None
         self._last_auto_recover = float("-inf")
         self.clear_touch_history()
 
+    def _cancel_touch_check(self):
+        if self._touch_handle is not None:
+            self._touch_handle.cancel()
+            self._touch_handle = None
+
     def clear_touch_history(self):
-        self._gesture_start_frame = None
-        self._last_touch_end = 0.0
+        self._cancel_touch_check()
+        self._touch_screen = None
+        self._burst_start = None
         self._unresponsive_touches = 0
 
     def _unlocked(self):
@@ -106,7 +112,7 @@ class InputQueue:
         self.pending.append(("prime", (), time.monotonic()))
         self.available.set()
 
-    async def _prime(self, stamp):
+    async def _prime(self, stamp, *, notify=False):
         self.clear_touch_history()
         if not self.engine.can_control(self.generation, stamp):
             return
@@ -126,6 +132,8 @@ class InputQueue:
         if self.pending and self.pending[0][0] == "reset":
             # F5 arrived during the same reset, with no intervening input.
             self.pending.popleft()
+            notify = True
+        if notify:
             self.result("reset", True, RESET_OK)
 
     def submit(self, job):
@@ -251,14 +259,57 @@ class InputQueue:
             return False
         return True
 
-    def _check_touch_response(self, stamp):
-        if self._last_touch_end <= 0:
+    def _same_screen(self):
+        m = self.mirror
+        return self._unlocked() and self._touch_screen == (m.cover.revision, m.s._display_rotation)
+
+    def _watch_click(self):
+        now = time.monotonic()
+        # Count a double-click once. A longer run of fast clicks must still
+        # get a chance to recover even if no two presses are far apart.
+        if self._burst_start is None:
+            self._burst_start = now
+        if self.engine.loop is not None and now - self._last_auto_recover >= AUTO_RECOVER_COOLDOWN:
+            self._touch_handle = self.engine.loop.call_later(SILENT_DROP_GAP, self._enqueue_touch_check)
+
+    def _enqueue_touch_check(self):
+        self._touch_handle = None
+        if self.active() and not self.busy and self._same_screen():
+            self.pending.append(("check_touch", (), self._burst_start))
+            self.available.set()
+
+    async def _check_touch(self, stamp):
+        """Check an unanswered click on the same worker as all other HID operations."""
+
+        def current():
+            return (
+                self.active()
+                and self._burst_start == stamp
+                and self._same_screen()
+                and self.engine.can_control(self.generation, stamp)
+            )
+
+        if not current() or self.pending:
             return
-        elapsed = stamp - self._last_touch_end
-        self._last_touch_end = 0.0
-        if self.engine.received > self._last_touch_frame or elapsed > SILENT_DROP_WINDOW:
-            self._unresponsive_touches = 0
-        elif elapsed >= SILENT_DROP_GAP and self.engine.picture_current():
+        # A single click on empty space is normal. After repeated misses even
+        # a registered service may be silently dropping reports.
+        repeated = self._unresponsive_touches + 1 >= SILENT_DROP_THRESHOLD
+        if not repeated and await self.mirror.input_connected():
+            return
+        if current():
+            self._last_auto_recover = time.monotonic()
+            await self._prime(stamp, notify=True)
+
+    def _check_touch_response(self, stamp):
+        # A new press may reach the worker before the idle check gets to run.
+        self._cancel_touch_check()
+        if self._burst_start is None:
+            return
+        elapsed = stamp - self._burst_start
+        if not self._same_screen() or elapsed > SILENT_DROP_WINDOW:
+            self.clear_touch_history()
+        elif elapsed >= SILENT_DROP_GAP:
+            self._burst_start = None
             self._unresponsive_touches += 1
             if (
                 self._unresponsive_touches >= SILENT_DROP_THRESHOLD
@@ -275,6 +326,7 @@ class InputQueue:
         m = self.mirror
         if action == "down" and m.point is not None:
             # A lost Windows mouse-up must not turn the next tap into a drag.
+            self.clear_touch_history()
             await m.touch(m.point, False)
             if not self.active():
                 raise NotReady(RESET_QUEUE)
@@ -344,10 +396,8 @@ class InputQueue:
 
     async def _touch(self, action, args, stamp, late):
         m = self.mirror
-        if action == "release":
-            self.clear_touch_history()
         if action == "down":
-            self._gesture_start_frame = self.engine.received if self._unlocked() else None
+            self._touch_screen = (m.cover.revision, m.s._display_rotation) if self._unlocked() else None
             await m.touch(*args)
             self.down_at = time.monotonic()
             self.contact_origin = m.point
@@ -360,10 +410,16 @@ class InputQueue:
             release_at = max(self.down_at + 0.055, self.move_after)
             await asyncio.sleep(max(0, release_at - time.monotonic()))
             await m.touch(m.point, False)
-            if action == "up" and self._gesture_start_frame is not None and self._unlocked():
-                self._last_touch_end = time.monotonic()
-                self._last_touch_frame = self._gesture_start_frame
-            self._gesture_start_frame = None
+            if (
+                action == "up"
+                and not late
+                and self.contact_origin is not None
+                and self._same_screen()
+                and self.engine.can_control(self.generation, stamp)
+            ):
+                self._watch_click()
+            else:
+                self.clear_touch_history()
 
     async def _send(self, action, args, stamp, late):
         from iphonedesk.device.link import COVER_BUTTONS, SIDE_BUTTONS
@@ -498,6 +554,7 @@ class InputQueue:
                     if action == "down" and self.pull is not None:
                         m.input_revision = None  # valid() decides for the rest of this drag.
         except NotReady as exc:
+            self.clear_touch_history()
             if action in ("up", "move", "down") and m.point is not None:
                 try:
                     await asyncio.wait_for(m.touch(m.point, False), 0.5)
@@ -550,8 +607,12 @@ class InputQueue:
                 action, args, stamp = self.pending.popleft()
                 self.processing = True
                 try:
+                    if action not in ("down", "move", "up", "check_touch"):
+                        self.clear_touch_history()
                     if action == "prime":
                         await self._prime(stamp)
+                    elif action == "check_touch":
+                        await self._check_touch(stamp)
                     elif action == "command":
                         job = args[0]
                         if self.engine.control is job.session:

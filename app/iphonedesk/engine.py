@@ -498,6 +498,9 @@ class Engine(QObject):
                 self.input_cutoff = self.frame_time
                 self.paused = False
             video.delivered(self.frame_time)
+            # A periodic keyframe can be identical to the picture before the click.
+            if self.inputs is not None and video.render.motion.different:
+                self.inputs.clear_touch_history()
             if self.control is not None:
                 self.control.observe(frame, video.render.moving, revision)
             skipped = bool(self.frames)

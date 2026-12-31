@@ -1119,6 +1119,13 @@ ENGLISH = {
         "See what the AI is doing and for how long. The AI also names each chat."
     ),
     "메시지마다 복사 버튼과 시간이 나옵니다.": ("Each message now has a copy button and its time."),
+    "클릭해도 화면이 그대로면 입력 연결을 확인합니다. 계속 반응이 없으면 터치와 키보드를 자동으로 다시 연결합니다.": (
+        "If the screen stays the same after a click, iPhoneDesk checks the input connection. "
+        "If clicks still have no effect, it reconnects touch and keyboard automatically."
+    ),
+    "중복 입력을 막기 위해 이전 클릭은 다시 보내지 않습니다.": (
+        "To avoid duplicate actions, iPhoneDesk never resends a click."
+    ),
     "AI 답변에 제목, 목록, 표 같은 서식이 적용되고 링크도 누를 수 있습니다.": (
         "AI replies now show headings, lists and tables, and their links open with a click."
     ),

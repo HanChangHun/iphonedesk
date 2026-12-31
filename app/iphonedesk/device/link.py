@@ -859,6 +859,18 @@ class Mirror:
         ):
             self.cover.slept = False
 
+    async def input_connected(self):
+        """Touch reports have no acknowledgement. Check both registered HID services."""
+        s = self.s
+        if s._uhs is None or s._touch_service_id is None:
+            return False
+        try:
+            reply = await asyncio.wait_for(s._uhs.list_connected_services(), 0.65)
+            ids = {service.get("_ServiceID") for service in reply.get("connectedServices", [])}
+            return s._touch_service_id in ids and (s._kb_service_id is None or s._kb_service_id in ids)
+        except Exception:  # noqa: BLE001 - an unreadable HID reply must not end screen sharing
+            return False
+
     async def prepare_input(self, action="down"):
         s = self.s
         now = asyncio.get_running_loop().time()
@@ -866,16 +878,7 @@ class Mirror:
             self.need_refresh = True
             self.cover.slept = False
         if not self.need_refresh and now - self.last_input > 12 and s._uhs is not None:
-            try:
-                # Touch reports have no acknowledgement. Check the service
-                # itself after idle time, before sending the next gesture.
-                reply = await asyncio.wait_for(s._uhs.list_connected_services(), 0.65)
-                ids = {service.get("_ServiceID") for service in reply.get("connectedServices", [])}
-                self.need_refresh = s._touch_service_id not in ids or (
-                    s._kb_service_id is not None and s._kb_service_id not in ids
-                )
-            except (PyMobileDevice3Exception, OSError, asyncio.IncompleteReadError, KeyError, ValueError):
-                self.need_refresh = True
+            self.need_refresh = not await self.input_connected()
         self.ensure_session()
         if self.need_refresh or s._uhs is None or s._touch_service_id is None:
             await self.reset_input()
