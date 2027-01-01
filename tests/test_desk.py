@@ -278,7 +278,7 @@ class GuiTests(InputWindowTestCase):
                 self.assertEqual(self.events, [])
 
     def test_compact_menus_and_picker_layout(self):
-        for width, height in ((322, 442), (364, 652), (607, 445), (1100, 900)):
+        for width, height in ((260, 442), (275, 595), (322, 442), (364, 652), (607, 445), (1100, 900)):
             self.window.resize(width, height)
             phones = [
                 wireless.Phone(device_hash(str(i)), "Test " * 20, True, True, "192.168.0." + str(i))
@@ -881,15 +881,53 @@ class GuiTests(InputWindowTestCase):
         self.assertFalse(self.events)
         menu.deleteLater()
 
+    def test_narrow_window_keeps_phone_proportions_and_reachable_controls(self):
+        self.live()
+        w = self.window
+        w.resize(100, 100)
+        self.assertEqual(w.size().toTuple(), (260, 442))
+        buttons = (w.bell_btn, w.control_center_btn, w.home_btn, w.switch_btn, w.text_btn)
+        for width, height in ((260, 442), (270, 595), (275, 595), (322, 595), (446, 969)):
+            with self.subTest(width=width):
+                w.resize(width, height)
+                view, frame, _, taps = self.video_geometry()
+                self.assertEqual(w.size().toTuple(), (width, height))
+                self.assertLessEqual(w.minimumSizeHint().width(), width)
+                self.assertEqual(view.width(), width - w.sidebar.width())
+                self.assertAlmostEqual(frame.width() / frame.height(), 402 / 874)
+                self.assertAlmostEqual(frame.width(), min(view.width(), view.height() * 402 / 874))
+                self.assertEqual(taps[1], hid(0.5, 0.5, 0))
+                self.assertLess(w.brand.geometry().right(), w.dot.x())
+                self.assertLess(w.dot.geometry().right(), w.pin.x())
+                self.assertGreaterEqual(w.brand.width(), w.brand.sizeHint().width())
+                sidebar = (
+                    w.capture_btn, w.record_btn, *w.phone_buttons, w.stop_btn, w.ai_btn, w.hide_sidebar_btn
+                )
+                for group in (w.caption_buttons, buttons, sidebar):
+                    for control in group:
+                        self.assertTrue(control.isVisible() and control.isEnabled())
+                        self.assertTrue(control.parentWidget().rect().contains(control.geometry()))
+                        self.assertIs(w.childAt(control.mapTo(w, control.rect().center())), control)
+                    for left, right in pairwise(group):
+                        self.assertFalse(left.geometry().intersects(right.geometry()))
+                for control in buttons:
+                    self.assertGreaterEqual(control.width(), 36)
+                    if width >= 322:
+                        self.assertEqual(control.width(), 48)
+
     def test_native_window_resizes_and_can_snap(self):
         if self.app.platformName() != "windows":
             self.skipTest("Requires a Win32 window")
         import ctypes
+        from ctypes import wintypes
 
         hwnd = ctypes.c_void_p(int(self.window.winId()))
         style = ctypes.windll.user32.GetWindowLongW(hwnd, -16)
         self.assertTrue(style & 0x40000)  # WS_THICKFRAME starts the native size loop.
         self.assertTrue(style & 0x30000)  # A min/max box also makes the popup eligible for FancyZones.
+        bounds = (wintypes.POINT * 5)()  # MINMAXINFO.ptMinTrackSize is the fourth POINT.
+        ctypes.windll.user32.SendMessageW(hwnd, 0x24, 0, ctypes.byref(bounds))  # WM_GETMINMAXINFO
+        self.assertAlmostEqual(bounds[3].x, 260 * self.window.devicePixelRatioF(), delta=1)
 
     def test_bell_control(self):
         kb = self.pc_focus()

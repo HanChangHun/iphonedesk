@@ -182,7 +182,7 @@ class MediaMenuTests(InputWindowTestCase):
         w, e = self.window, self.engine
         cover = app_screen()
         e.inputs = InputQueue(e, NS(cover=cover), self.gen)
-        w.resize(322, 442)
+        w.resize(260, 442)
         self.app.processEvents()
         slot = w.lock_btn.geometry()
         shortcut = next(s for s in w.shortcuts if s.key().toString() == "Ctrl+Shift+H")
@@ -324,7 +324,7 @@ class MediaMenuTests(InputWindowTestCase):
         def center(button):
             return button.mapTo(w, button.rect().center())
 
-        for width, height in ((322, 442), (446, 969), (1100, 520)):
+        for width, height in ((260, 442), (270, 595), (322, 442), (446, 969), (1100, 520)):
             with self.subTest(width=width):
                 w.resize(width, height)
                 self.app.processEvents()

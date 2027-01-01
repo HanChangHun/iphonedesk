@@ -1119,6 +1119,12 @@ ENGLISH = {
         "See what the AI is doing and for how long. The AI also names each chat."
     ),
     "메시지마다 복사 버튼과 시간이 나옵니다.": ("Each message now has a copy button and its time."),
+    "창 너비를 260픽셀까지 줄일 수 있습니다. 좁은 창에서도 도구와 하단 버튼을 쓸 수 있습니다.": (
+        "The window can now shrink to 260 pixels wide while keeping the toolbar and bottom buttons accessible."
+    ),
+    "창을 옮기거나 크기를 바꾸면 위치와 크기를 자동으로 저장하고 다음에 열 때 복원합니다.": (
+        "iPhoneDesk saves the window position and size as you move or resize it and restores them next time."
+    ),
     "앱을 다시 켜고 긴 AI 대화를 이어 가면 처음 요청과 결정 사항, 질문에 관련된 예전 문답을 골라 함께 보냅니다.": (
         "When you resume a long AI chat after restarting, iPhoneDesk includes selected earlier messages "
         "such as your first request, decisions and exchanges related to your question."

@@ -597,6 +597,7 @@ class UpdateBanner(QWidget):
         row.setSpacing(6)
         self.version = QLabel()
         self.version.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.version.setWordWrap(True)
         self.install = QPushButton()
         self.install.setObjectName("installUpdate")
         self.install.clicked.connect(controller.install)

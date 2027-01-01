@@ -612,7 +612,7 @@ class WaitControlTests(WaitTestCase):
 class WaitLayoutTests(WaitTestCase):
     def test_every_state_fits_the_smallest_window_in_both_languages(self):
         w = self.window
-        w.resize(322, 442)
+        w.resize(260, 442)
         self.live("wifi", view_only=True)
         self.busy()
         for code in ("ko", "en"):
@@ -625,7 +625,7 @@ class WaitLayoutTests(WaitTestCase):
                         w._show_wait(kind, detail)
                         self.app.processEvents()
                         with self.subTest(code=code, hidden=hidden, kind=kind, detail=bool(detail)):
-                            self.assertEqual((w.width(), w.height()), (322, 442))
+                            self.assertEqual((w.width(), w.height()), (260, 442))
                             self.assert_fits()
 
     def assert_fits(self):
@@ -637,6 +637,7 @@ class WaitLayoutTests(WaitTestCase):
             self.assertGreater(label.y(), bottom)
             bottom = label.geometry().bottom()
         self.assertGreaterEqual(wait.title.width(), wait.title.sizeHint().width())
+        self.assertGreaterEqual(wait.title.height(), wait.title.heightForWidth(wait.title.width()))
         self.assertGreaterEqual(wait.status.height(), wait.status.heightForWidth(wait.status.width()))
         buttons = wait.findChildren(QPushButton)
         self.assertEqual(len(buttons), 2)

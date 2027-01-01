@@ -97,7 +97,7 @@ class UnlockUITests(WindowTestCase):
         self.engine.unlock_changed.emit(attempt, stage)
 
     def test_offer_appears_only_while_asleep_or_locked_without_moving_anything(self):
-        for size in ((446, 940), (322, 442)):
+        for size in ((446, 940), (322, 442), (260, 442), (275, 595)):
             self.window.resize(*size)
             self.lock("app")
             before = self.window.geometry(), self.window.view.geometry()
@@ -184,7 +184,7 @@ class UnlockUITests(WindowTestCase):
             ("back", "hidden", "hidden", "hidden", "hidden"),
         )
         self.lock()
-        for width in (322, 446, 900):
+        for width in (260, 270, 322, 446, 900):
             for language in ("ko", "en"):
                 w.set_language(language)
                 for order in layouts:

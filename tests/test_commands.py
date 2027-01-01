@@ -815,7 +815,7 @@ class ControlMenuTests(unittest.TestCase):
                 self.assertIn("MCP", w.brand.text())
                 active_menu = w.make_menu()
                 revoke = next(a for a in active_menu.actions() if a.text() == "로컬 명령 끄기 · MCP")
-                w.resize(322, 540)
+                w.resize(260, 540)
                 e.control.permission = NS(control=True)
                 for language in ("en", "ko"):
                     w.ui = desk.Language(language)
@@ -823,7 +823,7 @@ class ControlMenuTests(unittest.TestCase):
                         e.control.activity = (op, time.monotonic() + 2)
                         w.update_brand()
                         self.app.processEvents()
-                        self.assertEqual(w.width(), 322)
+                        self.assertEqual(w.width(), 260)
                         self.assertLessEqual(
                             w.brand.fontMetrics().horizontalAdvance(w.brand.text()),
                             w.brand.contentsRect().width(),

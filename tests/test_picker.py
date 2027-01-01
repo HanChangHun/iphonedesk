@@ -2,11 +2,13 @@
 
 import unittest
 import warnings
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QByteArray, QPoint, QRect, QSettings, QSize, Qt
 from PySide6.QtGui import QWheelEvent
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QScrollArea
 
 from iphonedesk import engine
@@ -90,6 +92,85 @@ class FirstWindowTests(WindowTestCase):
         self.assertEqual(win.geometry(), restored)
 
 
+class PlacementTests(WindowTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ini = str(Path(self.enterContext(TemporaryDirectory())) / "window.ini")
+        self.open_window()
+        self.window.settings = QSettings(self.ini, QSettings.Format.IniFormat)
+
+    def reopen(self):
+        saved = QSettings(self.ini, QSettings.Format.IniFormat)
+        with patch.object(desk, "QSettings", return_value=saved):
+            restored = Window(Engine())
+        self.addCleanup(restored.deleteLater)
+        return restored
+
+    def test_move_and_resize_survive_restart_without_quitting(self):
+        w = self.window
+        area = w.screen().availableGeometry()
+        target = QRect(area.left(), area.bottom() + 1 - 596, 274, 596)
+        w.setGeometry(target.adjusted(10, 0, 45, 0))
+        w.move(target.topLeft())
+        w.resize(target.size())
+        self.assertTrue(w.placement_timer.isActive())
+        self.assertFalse(w.settings.contains("normalGeometry"))
+        self.assertTrue(QSignalSpy(w.placement_timer.timeout).wait(2000))
+        self.assertTrue(Path(self.ini).is_file())
+        self.assertIsInstance(w.settings.value("geometry"), QByteArray)
+        self.assertEqual(self.reopen().geometry(), target)
+
+    def test_moving_alone_then_closing_to_tray_flushes_before_the_timer(self):
+        w = self.window
+        w.setGeometry(8, 8, 274, 596)
+        w._save_placement()
+        w.move(28, 3)
+        w.toggle_sidebar()
+        self.send_to_tray()
+        self.assertFalse(w.placement_timer.isActive())
+        restored = self.reopen()
+        self.assertEqual(restored.geometry(), QRect(28, 3, 274, 596))
+        self.assertTrue(restored.sidebar.isHidden())
+
+    def test_temporary_states_keep_the_pending_normal_rectangle(self):
+        w = self.window
+        for n, change in enumerate((w.showMinimized, w.showMaximized, w.showFullScreen)):
+            w.showNormal()
+            rect = QRect(n + 12, 2, 274, 596)
+            w.setGeometry(rect)
+            change()
+            self.app.processEvents()
+            w._save_placement()
+            self.assertEqual(w.settings.value("normalGeometry"), rect)
+            self.assert_offscreen(w)
+
+    def test_monitor_reordered_moved_resized_and_unplugged(self):
+        primary, portrait = Mock(), Mock()
+        primary.serialNumber.return_value = "desktop"
+        primary.availableGeometry.return_value = QRect(0, 0, 1920, 1040)
+        portrait.serialNumber.return_value = "portrait"
+        old = QRect(-1080, -420, 1080, 1880)
+        portrait.availableGeometry.return_value = old
+        rect = QRect(-1080, 864, 274, 596)
+        screens = [portrait, primary]
+        with (
+            patch.object(desk.QApplication, "screens", return_value=screens),
+            patch.object(desk.QApplication, "primaryScreen", return_value=primary),
+            patch.object(desk.QApplication, "screenAt", return_value=portrait) as at,
+        ):
+            self.window.setGeometry(rect)
+            self.window._save_placement()
+            screens.reverse()
+            self.assertEqual(self.reopen().geometry(), rect)
+            portrait.availableGeometry.return_value = QRect(1920, 0, 1080, 1880)
+            self.assertEqual(self.reopen().geometry(), QRect(1920, 1284, 274, 596))
+            portrait.availableGeometry.return_value = QRect(1920, 0, 960, 1000)
+            self.assertEqual(self.reopen().geometry(), QRect(1920, 404, 274, 596))
+            screens.remove(portrait)
+            at.return_value = None
+            self.assertEqual(self.reopen().geometry(), QRect(0, 444, 274, 596))
+
+
 class PickerTests(InputWindowTestCase):
     def test_hidden_sidebar_survives_connecting_and_stopping_in_both_modes(self):
         w, e = self.window, self.engine
@@ -128,7 +209,7 @@ class PickerTests(InputWindowTestCase):
 
     def test_picker_reserves_the_sidebar_and_video_area_throughout_a_share(self):
         w, e = self.window, self.engine
-        for width, height in ((522, 898), (322, 442)):
+        for width, height in ((522, 898), (322, 442), (270, 595), (260, 442)):
             for preview in (False, True):
                 with self.subTest(width=width, preview=preview):
                     w.resize(width, height)
@@ -208,7 +289,7 @@ class PickerTests(InputWindowTestCase):
         self.assertFalse(self.engine.enabled)
 
     def test_trust_prompt_highlights_usb_and_fits_the_smallest_window(self):
-        self.window.resize(322, 442)
+        self.window.resize(260, 442)
         picker = self.window.picker
         for lang in ("ko", "en"):
             self.window.set_language(lang)
@@ -433,6 +514,30 @@ class PickerTests(InputWindowTestCase):
         self.window.settings.setValue.assert_not_called()
         self.window.picker.cache_name(tag, "Updated")
         self.window.settings.setValue.assert_called_once_with("phones/" + tag, "Updated")
+
+    def test_narrow_picker_reflows_both_connections_and_options(self):
+        w, picker = self.window, self.window.picker
+        phone = wireless.Phone(device_hash("phone"), "Example", True, True, "192.168.1.5")
+        picker.show_phones(0, [phone], "")
+        for language in ("ko", "en"):
+            w.set_language(language)
+            for width in (260, 275, 322, 446):
+                w.resize(width, 595)
+                self.app.processEvents()
+                self.app.processEvents()  # The resized picker has changed its child layouts.
+                with self.subTest(width=width, language=language):
+                    self.assertEqual(w.width(), width)
+                    self.assertEqual(picker.selected_phone(), phone)
+                    self.assertLessEqual(w.minimumSizeHint().width(), width)
+                    controls = (picker.connect_btn, picker.wifi_btn, picker.view_check, picker.check_btn)
+                    for item in (picker.title, picker.scan_btn, *controls):
+                        self.assertTrue(item.isVisible())
+                        self.assertGreaterEqual(item.width(), item.sizeHint().width())
+                        self.assertTrue(picker.rect().contains(item.mapTo(picker, item.rect().bottomRight())))
+                    for item in controls:
+                        self.assertIs(w.childAt(item.mapTo(w, item.rect().center())), item)
+                    self.assertEqual(picker.connect_btn.y() == picker.wifi_btn.y(), width >= 322)
+        self.assertFalse(self.engine.enabled)
 
     def test_english_picker_preserves_names_selection_and_fits_small_window(self):
         phone = wireless.Phone(device_hash("first"), "보기 전용", True, True)

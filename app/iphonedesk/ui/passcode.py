@@ -267,12 +267,16 @@ class PasscodeUnlock(QObject):
             free = w.navigation.isEnabled() and not place.intersects(space.adjusted(-4, 0, 4, 0))
             control.setVisible(not shown or free)
         text = UNLOCK if self.offer != "blocked" else BLOCKED
+        compact = width < 92
+        padding = "padding:0 2px;font-size:11px;" if compact else ""
+        if self.unlock_btn.styleSheet() != padding:
+            self.unlock_btn.setStyleSheet(padding)
         self.unlock_btn.setIcon(self.icon)
         self.unlock_btn.setText(" " + w.ui(text))
         # The full text only with room to spare, or the button looks bigger than Home.
         if self.unlock_btn.sizeHint().width() + 40 > width:
             self.unlock_btn.setText(w.ui(SHORT[text]))
-            if text == BLOCKED:
+            if text == BLOCKED or compact:
                 self.unlock_btn.setIcon(QIcon())
         height = UNLOCK_HEIGHT + 6 * self.unlock_btn.text().count("\n")
         spot = QRect(0, 0, min(width, self.unlock_btn.sizeHint().width()), height)

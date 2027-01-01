@@ -4,6 +4,8 @@
 
 For installation and your first connection, see [Get started](../README.md#get-started).
 
+You can make the window as narrow as 260 pixels. iPhoneDesk saves its position and size when you move or resize it. If the previous monitor is disconnected, the window reopens on an available display.
+
 Choose **⋯ → Settings** or press `Ctrl+,` (comma). You can leave the settings window open while you use your iPhone. To change the menu language, choose **Language / 언어** on the **General** tab. Choose **Release notes** on the **General** tab to view changes by release and choose whether the window appears automatically after updates. The **Input** tab appears only when you can control the iPhone.
 
 In **Settings → Bottom bar**, choose up to five buttons from left to right. Use the arrows to reorder them or choose **Hidden** to leave a button out. Choosing a button already on the bar swaps the two positions. Changes apply immediately and persist after you restart the app. Select **Restore default layout** to start over.

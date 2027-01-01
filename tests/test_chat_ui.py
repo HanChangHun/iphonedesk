@@ -325,6 +325,16 @@ class ChatWindowTests(WindowTestCase):
         p.submit()
         self.assertIsNone(p.client.process)
 
+    def test_docked_chat_never_overwrites_pending_phone_placement(self):
+        w = self.w
+        rect = QRect(20, 10, 274, 596)
+        w.setGeometry(rect)
+        self.open_chat()
+        self.assertGreater(w.width(), rect.width())
+        self.send_to_tray()
+        self.settings.setValue.assert_any_call("normalGeometry", rect)
+        self.assertFalse(w.placement_timer.isActive())
+
     def test_close_while_maximized_preserves_original_width(self):
         width = self.w.width()
         p = self.open_chat()

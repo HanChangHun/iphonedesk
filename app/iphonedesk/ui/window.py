@@ -6,7 +6,7 @@ import time
 from contextlib import suppress
 from ctypes import wintypes
 
-from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QEvent, QRect, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QActionGroup, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -42,6 +42,8 @@ from iphonedesk.ui.widgets import DeskDialog, TitleBar, border_hit, button, row
 from support import APP_NAME, STATE, VERSION
 
 FRAME_POLL_MS = 8
+PLACEMENT_DELAY_MS = 300
+COMPACT_CAPTION_WIDTH = 322
 ROUTE_LABEL_WIDTH = 364
 FORMAT_REFUSED = "PC로 가져올 수 없는 형식입니다. ("
 COPY_REFUSALS = {
@@ -53,6 +55,26 @@ COPY_REFUSALS = {
     "busy": "PC 클립보드가 사용 중입니다. iPhone에서 다시 복사하세요.",
     "newer": "PC에서 새로 복사한 내용이 있어 iPhone에서 복사한 내용은 가져오지 않았습니다.",
 }
+
+
+def screen_id(screen):
+    return screen.serialNumber() or screen.name()
+
+
+def visible_placement(rect, screen_name, old_area, minimum):
+    """Keep desktop coordinates, including negative ones, unless the display layout changed."""
+    matches = [s for s in QApplication.screens() if screen_name and screen_id(s) == screen_name]
+    screen = matches[0] if len(matches) == 1 else None
+    if screen is not None and isinstance(old_area, QRect) and old_area.isValid():
+        rect = rect.translated(screen.availableGeometry().topLeft() - old_area.topLeft())
+    if screen is None:
+        # A missing monitor may have been renamed or replaced at the same desktop coordinates.
+        screen = QApplication.screenAt(rect.center()) or QApplication.primaryScreen()
+    area = screen.availableGeometry()
+    size = rect.size().expandedTo(minimum).boundedTo(area.size())
+    x = max(area.left(), min(rect.x(), area.right() + 1 - size.width()))
+    y = max(area.top(), min(rect.y(), area.bottom() + 1 - size.height()))
+    return QRect(x, y, size.width(), size.height())
 
 
 class SaveNotice(QDialog):
@@ -95,7 +117,7 @@ class Window(QWidget):
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icon("logo"))
         self.setObjectName("Desk")
-        self.setMinimumSize(322, 442)
+        self.setMinimumSize(260, 442)
         self.offset = 0
         self.state = "pause"
         # The (transport, target, view only) to reconnect. Kept in memory and set only while waiting.
@@ -129,7 +151,12 @@ class Window(QWidget):
         self.build()
         self.media_ui = MediaControls(self)
         self.passcode = PasscodeUnlock(self)
+        self.placement_timer = QTimer(self)
+        self.placement_timer.setSingleShot(True)
+        self.placement_timer.timeout.connect(self._save_placement)
+        self._pending_placement = None
         self._restore_geometry()
+        self._last_geometry = self.geometry()
         self._connect_engine()
         self._start_timers()
         self._register_shortcuts()
@@ -138,6 +165,13 @@ class Window(QWidget):
         self.activity = diagnostics.Activity(self, local_stats_port)
 
     def _restore_geometry(self):
+        rect = self.settings.value("normalGeometry")
+        if isinstance(rect, QRect) and rect.isValid():
+            name = self.settings.value("geometryScreen")
+            area = self.settings.value("geometryArea")
+            self.setGeometry(visible_placement(rect, name, area, self.minimumSize()))
+            return
+        # Keep reading the original Qt blob when there is no explicit desktop rectangle.
         saved = self.settings.value("geometry") if self.settings.contains("geometry") else None
         if isinstance(saved, QByteArray) and self.restoreGeometry(saved):
             return
@@ -152,6 +186,37 @@ class Window(QWidget):
             max(available.left(), available.right() - self.width() - 44),
             max(available.top(), available.center().y() - self.height() // 2),
         )
+
+    def _track_placement(self):
+        if (
+            not self.isVisible()
+            or self.closing
+            or self.isMinimized()
+            or self.isMaximized()
+            or self.isFullScreen()
+            or (self.chat and (self.chat.docked or self.chat.expanded))
+        ):
+            return
+        rect = self.geometry()
+        if rect == self._last_geometry:
+            return
+        self._last_geometry = rect
+        screen = QApplication.screenAt(rect.center()) or self.screen()
+        # Snapshot now. The timer can fire after a maximize, minimize or chat expansion.
+        self._pending_placement = rect, screen_id(screen), screen.availableGeometry(), self.saveGeometry()
+        self.placement_timer.start(PLACEMENT_DELAY_MS)
+
+    def _save_placement(self):
+        if self._pending_placement is not None:
+            self.placement_timer.stop()
+            rect, name, area, qt_geometry = self._pending_placement
+            self._pending_placement = None
+            self.settings.setValue("normalGeometry", rect)
+            self.settings.setValue("geometryScreen", name)
+            self.settings.setValue("geometryArea", area)
+            self.settings.setValue("geometry", qt_geometry)
+        # Closing also flushes preferences when the window hasn't moved.
+        self.settings.sync()
 
     def _connect_engine(self):
         self.engine.status.connect(self.engine_status)
@@ -271,12 +336,12 @@ class Window(QWidget):
     def _build_title_bar(self):
         self.head = TitleBar(self)
         bar = row(self.head, (11, 5, 5, 5), 1)
-        mark = QLabel()
-        mark.setFixedSize(24, 24)
-        mark.setPixmap(self.windowIcon().pixmap(QSize(24, 24)))
+        self.mark = QLabel()
+        self.mark.setFixedSize(24, 24)
+        self.mark.setPixmap(self.windowIcon().pixmap(QSize(24, 24)))
         self.brand = QLabel(APP_NAME)
         self.brand.setObjectName("brand")
-        for item in (mark, self.brand):
+        for item in (self.mark, self.brand):
             item.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             bar.addWidget(item)
             bar.addSpacing(5)
@@ -293,7 +358,8 @@ class Window(QWidget):
         self.max_btn = button("maximize", "최대화", self.toggle_maximized, color=SUBTLE)
         self.close_btn = button("close", "닫기  ·  Alt+F4", self.close, color=SUBTLE)
         self.close_btn.setObjectName("close")
-        for b in (self.pin, self.more, self.min_btn, self.max_btn, self.close_btn):
+        self.caption_buttons = (self.pin, self.more, self.min_btn, self.max_btn, self.close_btn)
+        for b in self.caption_buttons:
             if b is self.min_btn:
                 sep = QLabel()
                 sep.setObjectName("divider")
@@ -623,8 +689,20 @@ class Window(QWidget):
             self.engine.set_minimized(True)
             self.picker.stop_timers()
 
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        self._track_placement()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._track_placement()
+        compact = self.width() < COMPACT_CAPTION_WIDTH
+        if self.mark.isHidden() != compact:
+            self.mark.setHidden(compact)
+            self.head.layout().setContentsMargins(4 if compact else 11, 5, 5, 5)
+            self.head.layout().setSpacing(0 if compact else 1)
+            for button in self.caption_buttons:
+                button.setFixedWidth(27 if compact else 32)
         if (event.oldSize().width() >= ROUTE_LABEL_WIDTH) != (self.width() >= ROUTE_LABEL_WIDTH):
             self.sync_connection()
 
@@ -1708,6 +1786,7 @@ class Window(QWidget):
         self.passcode.close()
         generation = self.engine.generation
         self.engine.set_minimized(True)
+        self._save_placement()
         if self.chat:
             if self.chat.isWindow():
                 self.chat.dismiss(stop=True)
@@ -1787,9 +1866,7 @@ class Window(QWidget):
             self.chat.shutdown()
         if self.tray is not None:
             self.tray.hide()
-        if not self.isFullScreen() and not self.isMinimized() and not (self.chat and self.chat.expanded):
-            self.settings.setValue("geometry", self.saveGeometry())
-            self.settings.sync()
+        self._save_placement()
         self.activity.close()
         self.picker.stop_timers()
         if self.wts:

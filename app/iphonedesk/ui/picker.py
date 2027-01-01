@@ -5,6 +5,7 @@ from dataclasses import replace
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -78,13 +79,15 @@ class PhonePicker(QWidget):
         self.description.setTextFormat(Qt.TextFormat.PlainText)
         self.description.setWordWrap(True)
         layout.addWidget(self.description)
-        layout.addLayout(self._connection_buttons())
+        self.choices = self._connection_buttons()
+        layout.addLayout(self.choices)
         self.sharing_note = QLabel()
         self.sharing_note.setObjectName("details")
         self.sharing_note.setTextFormat(Qt.TextFormat.PlainText)
         self.sharing_note.setWordWrap(True)
         layout.addWidget(self.sharing_note)
-        layout.addLayout(self._sharing_options())
+        self.options = self._sharing_options()
+        layout.addLayout(self.options)
         self.session_label = QLabel()
         self.session_label.setObjectName("details")
         self.session_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -98,22 +101,32 @@ class PhonePicker(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # Keep room for the heading and both connection choices beside the sidebar.
+        # Follow the available phone area, including when the chat is docked.
         margin = min(18, max(6, (self.width() - 258) // 2))
         self.layout().setContentsMargins(margin, 8, margin, 8)
+        narrow = self.width() < 270
+        if self.glyph.isHidden() != narrow:
+            self.glyph.setHidden(narrow)
+            self.title.setStyleSheet("font-size:17px;" if narrow else "")
+            direction = QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
+            self.choices.setDirection(direction)
+            self.choices.setSpacing(6 if narrow else 10)
+            self.options.setDirection(direction)
+            self.options.setSpacing(0 if narrow else -1)
         # Wrapped setup steps can share a short window with the update banner and bottom bar.
-        compact = self.height() < 340
+        compact = self.height() < 340 or narrow
         padding = 8 if compact else 14
-        self.intro.layout().setContentsMargins(14, padding, 14, padding)
+        inset = 8 if narrow else 14
+        self.intro.layout().setContentsMargins(inset, padding, inset, padding)
         self.intro.layout().setSpacing(6 if compact else 12)
 
     def _picker_heading(self):
         heading = QHBoxLayout()
         # Leave the English title room between the logo and refresh button at minimum width.
         heading.setSpacing(8)
-        glyph = QLabel()
-        glyph.setPixmap(icon("logo").pixmap(QSize(37, 37)))
-        heading.addWidget(glyph)
+        self.glyph = QLabel()
+        self.glyph.setPixmap(icon("logo").pixmap(QSize(37, 37)))
+        heading.addWidget(self.glyph)
         self.title = QLabel()
         self.title.setObjectName("hero")
         heading.addWidget(self.title, 1)

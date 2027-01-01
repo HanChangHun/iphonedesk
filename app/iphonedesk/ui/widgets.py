@@ -27,8 +27,15 @@ from PySide6.QtWidgets import (
 from iphonedesk.ui.style import FG, icon
 
 
+class NavigationButton(QPushButton):
+    """Center a full-size target in each slot, letting it shrink only when the row is crowded."""
+
+    def sizeHint(self):
+        return QSize(48, 36)
+
+
 def button(symbol, tip, fn, wide=False, color=FG):
-    b = QPushButton()
+    b = NavigationButton() if wide else QPushButton()
     b.setProperty("sourceTip", tip)
     b.setToolTip(tip)
     b.setAccessibleName(tip.split("  ")[0])
@@ -37,7 +44,11 @@ def button(symbol, tip, fn, wide=False, color=FG):
     b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     b.clicked.connect(fn)
-    b.setFixedSize(QSize(48, 36) if wide else QSize(34, 32))
+    if wide:
+        b.setMinimumSize(36, 36)
+        b.setMaximumSize(b.sizeHint())
+    else:
+        b.setFixedSize(34, 32)
     return b
 
 
@@ -508,12 +519,15 @@ class PhoneDelegate(QStyledItemDelegate):
         p.setBrush(QColor("#302449" if selected else "#292237" if hovered else "#211d2c"))
         p.drawRoundedRect(box, 13, 13)
         x, y = int(box.x()), int(box.center().y())
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#4b346d" if selected else "#372b4b"))
-        p.drawRoundedRect(QRectF(x + 13, y - 18, 36, 36), 10, 10)
-        self.phone_icon.paint(p, x + 19, y - 12, 24, 24)
+        inset = 13
+        if box.width() >= 240:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#4b346d" if selected else "#372b4b"))
+            p.drawRoundedRect(QRectF(x + 13, y - 18, 36, 36), 10, 10)
+            self.phone_icon.paint(p, x + 19, y - 12, 24, 24)
+            inset = 60
         font = option.font
-        width = max(1, int(box.width()) - 101)
+        width = max(1, int(box.width()) - inset - 41)
         for text, size, bold, color, top, elide in (
             (title, 14, True, "#faf7ff", y - 22, Qt.TextElideMode.ElideRight),
             (details, 12, False, "#c6bad8", y, Qt.TextElideMode.ElideMiddle),
@@ -523,7 +537,7 @@ class PhoneDelegate(QStyledItemDelegate):
             p.setFont(font)
             p.setPen(QColor(color))
             p.drawText(
-                x + 60,
+                x + inset,
                 top,
                 width,
                 22,

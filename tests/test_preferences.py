@@ -447,13 +447,16 @@ class PreferenceTests(WindowTestCase):
         from iphonedesk.diagnostics import Code
 
         w = self.window
+        w.resize(260, 442)
         u = self.controller()
-        u.complete("1.3.0", True, False, 0)
+        u.complete("1.3.0-rc.2", True, False, 0)
         w.set_language("en")
         w.picker.show_phones(0, [], wireless.USB_HINTS[Code.TRUST])
         for hidden in (False, True, False):
             self.app.processEvents()
             self.assertTrue(u.banner.isVisible() and w.picker.intro.isVisible())
+            version = u.banner.version
+            self.assertGreaterEqual(version.height(), version.heightForWidth(version.width()))
             self.assertEqual(w.sidebar.isHidden(), hidden)
             for label in (*w.picker.intro.steps, w.picker.intro.usb_help, w.picker.description):
                 self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))

@@ -75,6 +75,18 @@ class MediaWait(QWidget):
         body.addLayout(actions)
         body.addStretch(1)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        compact = self.width() < 256
+        if compact == self.title.wordWrap():
+            return
+        margin = 8 if compact else 18
+        self.layout().setContentsMargins(margin, 8, margin, 8)
+        self.title.setWordWrap(compact)
+        alignment = Qt.AlignmentFlag(0) if compact else Qt.AlignmentFlag.AlignHCenter
+        self.layout().setAlignment(self.title, alignment)
+        self.reconnect_btn.setStyleSheet("padding:0 9px;" if compact else "")
+
     def present(self, kind, path, detail=""):
         """Show one state. A detail, such as an error, replaces the connection route."""
         self.kind, self.path, self.detail = kind, path, detail
