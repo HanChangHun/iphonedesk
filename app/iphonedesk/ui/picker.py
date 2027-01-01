@@ -67,7 +67,9 @@ class PhonePicker(QWidget):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
-        layout.addLayout(self._picker_heading())
+        self.narrow = False
+        self.heading = self._picker_heading()
+        layout.addLayout(self.heading)
         self.phones = PhoneList()
         self.phones.itemSelectionChanged.connect(self.select_phone)
         self.phones.hide()
@@ -105,9 +107,12 @@ class PhonePicker(QWidget):
         margin = min(18, max(6, (self.width() - 258) // 2))
         self.layout().setContentsMargins(margin, 8, margin, 8)
         narrow = self.width() < 270
-        if self.glyph.isHidden() != narrow:
-            self.glyph.setHidden(narrow)
-            self.title.setStyleSheet("font-size:17px;" if narrow else "")
+        if self.narrow != narrow:
+            self.narrow = narrow
+            side = 22 if narrow else 37
+            self.heading.setSpacing(5 if narrow else 8)
+            self.glyph.setPixmap(icon("logo").pixmap(QSize(side, side)))
+            self.title.setStyleSheet("font-size:15px;" if narrow else "")
             direction = QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
             self.choices.setDirection(direction)
             self.choices.setSpacing(6 if narrow else 10)

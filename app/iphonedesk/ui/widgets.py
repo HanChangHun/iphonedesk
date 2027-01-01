@@ -519,18 +519,21 @@ class PhoneDelegate(QStyledItemDelegate):
         p.setBrush(QColor("#302449" if selected else "#292237" if hovered else "#211d2c"))
         p.drawRoundedRect(box, 13, 13)
         x, y = int(box.x()), int(box.center().y())
-        inset = 13
-        if box.width() >= 240:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#4b346d" if selected else "#372b4b"))
-            p.drawRoundedRect(QRectF(x + 13, y - 18, 36, 36), 10, 10)
-            self.phone_icon.paint(p, x + 19, y - 12, 24, 24)
-            inset = 60
+        compact = box.width() < 240
+        pad, side, glyph, radius = (7, 24, 18, 7) if compact else (13, 36, 24, 10)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#4b346d" if selected else "#372b4b"))
+        p.drawRoundedRect(QRectF(x + pad, y - side // 2, side, side), radius, radius)
+        self.phone_icon.paint(p, x + pad + (side - glyph) // 2, y - glyph // 2, glyph, glyph)
+        inset = pad + side + (5 if compact else 11)
+        cx = int(box.right()) - (15 if compact else 22)
         font = option.font
-        width = max(1, int(box.width()) - inset - 41)
+        width = max(1, cx - (x + inset) - (14 if compact else 19))
+        if compact:
+            details = " ".join(details.split())
         for text, size, bold, color, top, elide in (
-            (title, 14, True, "#faf7ff", y - 22, Qt.TextElideMode.ElideRight),
-            (details, 12, False, "#c6bad8", y, Qt.TextElideMode.ElideMiddle),
+            (title, 13 if compact else 14, True, "#faf7ff", y - 22, Qt.TextElideMode.ElideRight),
+            (details, 11 if compact else 12, False, "#c6bad8", y, Qt.TextElideMode.ElideMiddle),
         ):
             font.setPixelSize(size)
             font.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
@@ -544,7 +547,6 @@ class PhoneDelegate(QStyledItemDelegate):
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                 p.fontMetrics().elidedText(text, elide, width),
             )
-        cx = int(box.right()) - 22
         p.setPen(QPen(QColor("#ceadff" if selected else "#716682"), 1.3))
         p.setBrush(QColor("#cca7ff") if selected else Qt.BrushStyle.NoBrush)
         p.drawEllipse(QPointF(cx, y), 8, 8)

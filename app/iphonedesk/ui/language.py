@@ -1122,6 +1122,9 @@ ENGLISH = {
     "창 너비를 260픽셀까지 줄일 수 있습니다. 좁은 창에서도 도구와 하단 버튼을 쓸 수 있습니다.": (
         "The window can now shrink to 260 pixels wide while keeping the toolbar and bottom buttons accessible."
     ),
+    "좁은 창에서도 제목 표시줄과 기기 선택 화면에 앱 로고와 iPhone 아이콘이 표시됩니다.": (
+        "The app logo and iPhone icons stay visible in the title bar and device picker in narrow windows."
+    ),
     "창을 옮기거나 크기를 바꾸면 위치와 크기를 자동으로 저장하고 다음에 열 때 복원합니다.": (
         "iPhoneDesk saves the window position and size as you move or resize it and restores them next time."
     ),

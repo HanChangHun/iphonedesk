@@ -335,6 +335,7 @@ class Window(QWidget):
 
     def _build_title_bar(self):
         self.head = TitleBar(self)
+        self.compact_caption = False
         bar = row(self.head, (11, 5, 5, 5), 1)
         self.mark = QLabel()
         self.mark.setFixedSize(24, 24)
@@ -697,12 +698,17 @@ class Window(QWidget):
         super().resizeEvent(event)
         self._track_placement()
         compact = self.width() < COMPACT_CAPTION_WIDTH
-        if self.mark.isHidden() != compact:
-            self.mark.setHidden(compact)
+        if self.compact_caption != compact:
+            self.compact_caption = compact
+            side = 20 if compact else 24
+            self.mark.setFixedSize(side, side)
+            self.mark.setPixmap(self.windowIcon().pixmap(self.mark.size()))
+            # Status colors on the label can change while the window is narrow.
+            self.head.setStyleSheet("QLabel#brand {font-size:12px;}" if compact else "")
             self.head.layout().setContentsMargins(4 if compact else 11, 5, 5, 5)
             self.head.layout().setSpacing(0 if compact else 1)
             for button in self.caption_buttons:
-                button.setFixedWidth(27 if compact else 32)
+                button.setFixedWidth(26 if compact else 32)
         if (event.oldSize().width() >= ROUTE_LABEL_WIDTH) != (self.width() >= ROUTE_LABEL_WIDTH):
             self.sync_connection()
 

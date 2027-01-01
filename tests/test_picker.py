@@ -521,7 +521,7 @@ class PickerTests(InputWindowTestCase):
         picker.show_phones(0, [phone], "")
         for language in ("ko", "en"):
             w.set_language(language)
-            for width in (260, 275, 322, 446):
+            for width in (260, 274, 275, 322, 446):
                 w.resize(width, 595)
                 self.app.processEvents()
                 self.app.processEvents()  # The resized picker has changed its child layouts.
@@ -530,7 +530,12 @@ class PickerTests(InputWindowTestCase):
                     self.assertEqual(picker.selected_phone(), phone)
                     self.assertLessEqual(w.minimumSizeHint().width(), width)
                     controls = (picker.connect_btn, picker.wifi_btn, picker.view_check, picker.check_btn)
-                    for item in (picker.title, picker.scan_btn, *controls):
+                    self.assertFalse(picker.glyph.pixmap().isNull())
+                    self.assertLess(picker.glyph.geometry().right(), picker.title.x())
+                    with patch.object(picker.phones.itemDelegate(), "phone_icon") as phone_icon:
+                        picker.phones.viewport().grab()
+                        phone_icon.paint.assert_called()
+                    for item in (picker.glyph, picker.title, picker.scan_btn, *controls):
                         self.assertTrue(item.isVisible())
                         self.assertGreaterEqual(item.width(), item.sizeHint().width())
                         self.assertTrue(picker.rect().contains(item.mapTo(picker, item.rect().bottomRight())))

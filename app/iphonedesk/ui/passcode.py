@@ -276,7 +276,7 @@ class PasscodeUnlock(QObject):
         # The full text only with room to spare, or the button looks bigger than Home.
         if self.unlock_btn.sizeHint().width() + 40 > width:
             self.unlock_btn.setText(w.ui(SHORT[text]))
-            if text == BLOCKED or compact:
+            if text == BLOCKED or self.unlock_btn.sizeHint().width() > width:
                 self.unlock_btn.setIcon(QIcon())
         height = UNLOCK_HEIGHT + 6 * self.unlock_btn.text().count("\n")
         spot = QRect(0, 0, min(width, self.unlock_btn.sizeHint().width()), height)

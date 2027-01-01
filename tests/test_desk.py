@@ -887,7 +887,7 @@ class GuiTests(InputWindowTestCase):
         w.resize(100, 100)
         self.assertEqual(w.size().toTuple(), (260, 442))
         buttons = (w.bell_btn, w.control_center_btn, w.home_btn, w.switch_btn, w.text_btn)
-        for width, height in ((260, 442), (270, 595), (275, 595), (322, 595), (446, 969)):
+        for width, height in ((260, 442), (274, 596), (275, 595), (322, 595), (446, 969), (260, 442)):
             with self.subTest(width=width):
                 w.resize(width, height)
                 view, frame, _, taps = self.video_geometry()
@@ -897,6 +897,9 @@ class GuiTests(InputWindowTestCase):
                 self.assertAlmostEqual(frame.width() / frame.height(), 402 / 874)
                 self.assertAlmostEqual(frame.width(), min(view.width(), view.height() * 402 / 874))
                 self.assertEqual(taps[1], hid(0.5, 0.5, 0))
+                self.assertTrue(w.mark.isVisible())
+                self.assertFalse(w.mark.pixmap().isNull())
+                self.assertLess(w.mark.geometry().right(), w.brand.x())
                 self.assertLess(w.brand.geometry().right(), w.dot.x())
                 self.assertLess(w.dot.geometry().right(), w.pin.x())
                 self.assertGreaterEqual(w.brand.width(), w.brand.sizeHint().width())
