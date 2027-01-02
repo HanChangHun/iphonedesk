@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QLabel, QMenu, QPushButton, QSizePolicy, QWidget
 
 from iphonedesk.chat_options import PROVIDERS, Model, Options
 from iphonedesk.chat_process import installed_providers
+from iphonedesk.commands.reader import select_model
 from iphonedesk.ui.style import ACCENT, SUBTLE, icon
 from iphonedesk.ui.widgets import row
 from support import APP_NAME
@@ -82,6 +83,37 @@ class ChatSettings(QWidget):
     @property
     def selected(self):
         return self.catalogs.get(self.options.provider, {}).get(self.options.model, Model(""))
+
+    @property
+    def reader_key(self):
+        return f"chatReader/{self.options.provider}"
+
+    @property
+    def reader_options(self):
+        choice = self.panel.win.settings.value(self.reader_key)
+        return select_model(self.options, self.catalogs.get(self.options.provider, {}), choice)
+
+    def _reader_menu(self, menu, models):
+        ui = self.panel.ui
+        options = self.options
+        settings, key = self.panel.win.settings, self.reader_key
+        choice = settings.value(key) or "off"
+        sub = menu.addMenu(ui("반복 탭 보조 모델"))
+        sub.setEnabled(not self.panel.client.busy)
+        auto = select_model(options, models, "auto")
+        label = ui("자동 선택")
+        if auto:
+            label += "  ·  " + models[auto.model].name
+        entries = [("off", ui("사용 안 함")), ("auto", label)]
+        entries.extend((k, m.name) for k, m in models.items() if select_model(options, models, k))
+        for value, name in entries:
+            item = _choice(sub, name, value == choice, lambda v=value: settings.setValue(key, v))
+            if value == "auto":
+                item.setEnabled(bool(auto))
+        sub.addSeparator()
+        if choice != "off" and not self.reader_options:
+            sub.addAction(ui("현재 모델에서 선택한 보조 모델을 사용할 수 없습니다.")).setEnabled(False)
+        sub.addAction(ui("승인한 화면 영역만 보내며 AI 사용량이 발생합니다.")).setEnabled(False)
 
     @property
     def fast_running(self):
@@ -336,6 +368,8 @@ class ChatSettings(QWidget):
             for key, model in models.items():
                 if key:
                     _choice(menu, model.name, key == options.model, lambda value=key: self._model(value))
+            menu.addSeparator()
+            self._reader_menu(menu, models)
             if current.check_fast and not options.fast and not busy:
                 menu.addSeparator()
                 menu.addAction(ui("Fast 지원 확인"), lambda: self._discover(check_fast=True))

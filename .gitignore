@@ -61,6 +61,8 @@
 !/app/iphonedesk/commands/control.py
 !/app/iphonedesk/commands/files.py
 !/app/iphonedesk/commands/local_pipe.py
+!/app/iphonedesk/commands/reader.py
+!/app/iphonedesk/commands/repeat.py
 !/app/iphonedesk/commands/schema.py
 !/app/iphonedesk/commands/web.py
 
@@ -131,6 +133,7 @@
 !/tests/test_chat_ui.py
 !/tests/test_chat_web.py
 !/tests/test_chat_process.py
+!/tests/test_chat_reader.py
 !/tests/test_chat_text.py
 !/tests/test_claude.py
 !/tests/test_clipboard.py
@@ -214,6 +217,7 @@
 !/tools/activity/admin.test.mjs
 !/tools/activity/integration.test.mjs
 !/tools/bootstrap.py
+!/tools/bench_repeat.py
 !/tools/build_portable.py
 !/tools/build_release.py
 !/tools/connection_stats.py

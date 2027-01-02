@@ -112,6 +112,16 @@ class ChatWindowTests(WindowTestCase):
         p.activity.changed -= 1
         p.activity.refresh()
         self.assertEqual(p.activity.text.text(), p.ui("생각 중…"))
+        with patch.object(p.client.access, "repeat", NS(sent=7, count=20, reading=False)):
+            p.client.progress.emit("iphone_repeat_tap")
+            self.assertEqual(p.activity.text.text(), "반복 탭 중… 7/20")
+            p.client.access.repeat.sent += 1
+            p.activity.refresh()
+            self.assertEqual(p.activity.text.text(), "반복 탭 중… 8/20")
+            p.client.access.repeat.reading = True
+            p.activity.refresh()
+            self.assertEqual(p.activity.text.text(), "보조 모델 판독 중… 8/20")
+            self.assertEqual(composer_top(), top)
         server.notify("item/agentMessage/delta", itemId="text", delta="A reply")
         self.assertEqual(p.activity.text.text(), p.ui("답변 작성 중…"))
         self.assertGreater(p.activity.y(), p.reply.y())
@@ -1463,6 +1473,70 @@ class ChatWindowTests(WindowTestCase):
         scroll = InputReview.create(p, "swipe", {"x": 120, "y": 400, "to_x": 120, "to_y": 200}, portrait)
         self.addCleanup(scroll.deleteLater)
         self.assertEqual(scroll.windowTitle(), "입력 후 화면을 쓸어 넘길까요?")
+
+    def test_repeat_review_shows_target_count_and_interval_without_permanent_approval(self):
+        p = self.open_chat()
+        view = View("a" * 32, 1, 1, 0, 240, 480, time.monotonic() + 45)
+        self.w.view.frame(frame())
+        args = {"x": 120, "y": 360, "count": 50, "interval_ms": 1250}
+        for language, title, accept in (
+            ("ko", "이 위치를 반복해서 탭할까요?", "반복 시작"),
+            ("en", "Tap here repeatedly?", "Start tapping"),
+        ):
+            self.w.set_language(language)
+            dialog = InputReview.create(p, "repeat_tap", args, view)
+            self.addCleanup(dialog.deleteLater)
+            labels = dialog.findChildren(QLabel)
+            self.assertEqual(dialog.windowTitle(), title)
+            self.assertEqual(dialog.approve.text(), accept)
+            self.assertTrue(any("50" in label.text() and "1.25" in label.text() for label in labels))
+            self.assertTrue(any(not label.pixmap().isNull() for label in labels))
+            self.assertFalse(hasattr(dialog, "always"))
+            p.client.access.reader_options = Options("codex", "light", "low")
+            watch = {
+                "x": 20,
+                "y": 40,
+                "width": 80,
+                "height": 40,
+                "every": 10,
+                "kind": "number",
+                "at_least": 8000,
+            }
+            monitored = InputReview.create(p, "repeat_tap", args | {"watch": watch}, view)
+            self.addCleanup(monitored.deleteLater)
+            labels = monitored.findChildren(QLabel)
+            self.assertTrue(any("light" in label.text() and "8000" in label.text() for label in labels))
+            self.assertFalse(hasattr(monitored, "always"))
+
+    def test_secondary_model_is_opt_in_per_provider_and_advertised_after_restart(self):
+        values = self.remember()
+        self.live()
+        p = self.open_chat()
+        with patch.object(DeskDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            p.authorize("control")
+        controls = p.settings
+        old = self.start("처음")
+        self.finish(old, "답")
+        controls._stop_probe()
+        models = {"": Model("Astra", id="gpt-6.3-astra"), "gpt-6-luna": Model("Luna", ("low",))}
+        controls.catalogs["codex"] = models
+        self.assertIsNone(controls.reader_options)
+        with patch.object(QMenu, "popup"):
+            controls.popup("model")
+        menu = next(a.menu() for a in controls.menu.actions() if a.text() == "반복 탭 보조 모델")
+        next(a for a in menu.actions() if a.text().startswith("자동 선택")).trigger()
+        self.assertEqual(values["chatReader/codex"], "auto")
+        self.assertEqual(controls.reader_options, Options("codex", "gpt-6-luna", "low"))
+        server = self.start("작업")
+        self.assertTrue(old.closed)
+        params = next(m["params"] for m in server.sent if m.get("method") == "thread/start")
+        tool = next(t for t in params["dynamicTools"] if t["name"] == "iphone_repeat_tap")
+        self.assertIn("watch", tool["inputSchema"]["properties"])
+        self.finish(server, "완료")
+        values["chatReader/codex"] = "off"
+        server = self.start("다음")
+        self.assertIsNone(p.client.access.reader_options)
+        self.finish(server, "완료")
 
     def test_same_provider_switch_preserves_mode_and_deadline_but_not_old_chat_access(self):
         self.live()

@@ -164,7 +164,7 @@ class InputQueue:
                 self.result(action, False, RESET_QUEUE)
             return
         if self.engine.control is not None:
-            self.engine.control.changed()
+            self.engine.control.changed(manual=True)
         # A new frame may arrive while an earlier action waits for HID. Never let it
         # authorize a press, key or transfer made while the picture was stale.
         needs_picture = action not in ("move", "up", "release", "reset", "keyboard", "wake")

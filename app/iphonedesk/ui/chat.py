@@ -90,6 +90,7 @@ ACTIVITY = {
     "iphone_status": "iPhone 연결 확인 중…",
     "iphone_screen": "화면 확인 중…",
     "iphone_tap": "화면 탭 중…",
+    "iphone_repeat_tap": "반복 탭 중…",
     "iphone_swipe": "화면 쓸기 중…",
     "iphone_type": "텍스트 입력 중…",
     "iphone_button": "버튼 입력 중…",
@@ -473,6 +474,9 @@ class Activity(QWidget):
                 self.text.setText(self.panel.ui(ACTIVITY[self.shown]))
         elif self.shown == "writing" and now - self.changed > self.WRITING:
             self.code = "thinking"
+        if self.shown == "iphone_repeat_tap" and (repeat := self.panel.client.access.repeat):
+            label = "보조 모델 판독 중…" if repeat.reading else ACTIVITY[self.shown]
+            self.text.setText(f"{self.panel.ui(label)} {repeat.sent}/{repeat.count}")
         seconds = int(now - self.began)
         self.time.setText(f"{seconds // 60}:{seconds % 60:02}" if seconds >= 3 else "")
         self.update()
@@ -2127,6 +2131,11 @@ class ChatPanel(QWidget):
         if mode != "off" and not self._grant_access(mode, remember=False):
             return False
         self.settings.cancel()
+        reader = self.settings.reader_options if self.client.access.mode == "control" else None
+        if bool(self.client.access.reader_options) != bool(reader):
+            # A live provider session keeps the tool schema it received at startup.
+            self.client.reset_context()
+        self.client.access.reader_options = reader
         self.pending, self.pending_files, self.turn_files = text, files, list(files)
         if clear:
             self.editor.clear()

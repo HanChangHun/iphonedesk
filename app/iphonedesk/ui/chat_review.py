@@ -3,7 +3,7 @@
 import time
 from math import ceil
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton
 
@@ -45,6 +45,12 @@ def _gesture(screen, view, args):
     ]
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    if watch := args.get("watch"):
+        sx, sy = image.width() / view.width, image.height() / view.height
+        region = QRectF(watch["x"] * sx, watch["y"] * sy, watch["width"] * sx, watch["height"] * sy)
+        for color, width in (("#21162e", 4), ("#41e8ff", 2)):
+            painter.setPen(QPen(QColor(color), width))
+            painter.drawRect(region)
     for color, width in (("#21162e", 5), ("#ffdd68", 2)):
         painter.setPen(QPen(QColor(color), width))
         if start != end:
@@ -85,8 +91,26 @@ class InputReview(DeskDialog):
             title = "iPhone에서 리턴 키를 누를까요?"
             accept = "한 번 누르기"
             tip = "리턴 키를 누르면 메시지가 전송되거나 양식이 제출될 수 있습니다. 입력한 내용을 확인하세요."
-        elif op in ("tap", "swipe"):
-            if op == "swipe" and top_edge_pull(op, args, view):
+        elif op in ("tap", "swipe", "repeat_tap"):
+            if op == "repeat_tap":
+                title = "이 위치를 반복해서 탭할까요?"
+                tip = ui(
+                    "노란 원을 최소 {seconds}초 간격으로 최대 {count}번 탭합니다. "
+                    "메시지가 여러 번 전송될 수 있으니 위치와 횟수를 확인하세요."
+                ).format(seconds=f"{args['interval_ms'] / 1000:g}", count=args["count"])
+                if watch := args.get("watch"):
+                    tip += "\n" + ui(
+                        "{every}회마다, 마지막 탭 후에도 하늘색 영역을 {model}에 보냅니다."
+                    ).format(every=watch["every"], model=panel.client.access.reader_options.model)
+                    if "at_least" in watch:
+                        tip += " " + ui("{value} 이상이면 멈춥니다.").format(value=watch["at_least"])
+                    elif "at_most" in watch:
+                        tip += " " + ui("{value} 이하면 멈춥니다.").format(value=watch["at_most"])
+                    elif watch["kind"] == "state":
+                        tip += " " + ui("광고나 보상 등 다른 상태가 감지되면 멈춥니다.")
+                    else:
+                        tip += " " + ui("숫자는 마지막에 한꺼번에 읽습니다.")
+            elif top_edge_pull(op, args, view):
                 if panel.client.access._typed:
                     title = "입력 후 화면 상단에서 아래로 쓸어 내릴까요?"
                     tip = (
@@ -99,14 +123,15 @@ class InputReview(DeskDialog):
             else:
                 title = "입력 후 이 위치를 탭할까요?" if op == "tap" else "입력 후 화면을 쓸어 넘길까요?"
                 tip = "노란 원에서 동작을 시작합니다. 메시지가 전송될 수 있으니 위치와 내용을 확인하세요."
-            accept = "한 번 허용"
+            accept = "반복 시작" if op == "repeat_tap" else "한 번 허용"
             extra = _gesture(panel.win.view, view, args)
             if extra is None:
                 return None
         else:
             return None
         dialog = cls(panel, title, [tip], accept=accept, decline="작업 중단", extra=extra)
-        dialog._add_always(ui(ALWAYS[review_kind(op, args, view)]))
+        if op != "repeat_tap":
+            dialog._add_always(ui(ALWAYS[review_kind(op, args, view)]))
         if op == "type":
             bar = extra.verticalScrollBar()
 
@@ -141,7 +166,7 @@ class InputReview(DeskDialog):
         self.remaining = QLabel()
         self.remaining.setObjectName("description")
         self.remaining.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.stack.insertWidget(self.stack.count() - 2, self.remaining)
+        self.stack.insertWidget(self.stack.count() - (2 if hasattr(self, "always") else 1), self.remaining)
         if self.refresh():
             self.adjustSize()
             self.open()

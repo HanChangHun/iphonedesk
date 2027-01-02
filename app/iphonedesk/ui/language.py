@@ -179,6 +179,20 @@ ENGLISH = {
     "iPhone 연결 확인 중…": "Checking iPhone connection…",
     "화면 확인 중…": "Reading the screen…",
     "화면 탭 중…": "Tapping…",
+    "반복 탭 중…": "Repeating taps…",
+    "보조 모델 판독 중…": "Reading with secondary model…",
+    "반복 탭 보조 모델": "Secondary model for repeat taps",
+    "자동 선택": "Select automatically",
+    "사용 안 함": "Off",
+    "현재 모델에서 선택한 보조 모델을 사용할 수 없습니다.": "The selected secondary model is unavailable for this model.",
+    "승인한 화면 영역만 보내며 AI 사용량이 발생합니다.": "Only the approved area is sent. AI usage applies.",
+    "{every}회마다, 마지막 탭 후에도 하늘색 영역을 {model}에 보냅니다.": (
+        "Send the cyan area to {model} for every {every} taps and the final tap."
+    ),
+    "{value} 이상이면 멈춥니다.": "Stop at {value} or higher.",
+    "{value} 이하면 멈춥니다.": "Stop at {value} or lower.",
+    "광고나 보상 등 다른 상태가 감지되면 멈춥니다.": "Stop on a change such as an ad or reward.",
+    "숫자는 마지막에 한꺼번에 읽습니다.": "Read all numbers together at the end.",
     "화면 쓸기 중…": "Swiping…",
     "텍스트 입력 중…": "Typing…",
     "버튼 입력 중…": "Pressing a button…",
@@ -201,6 +215,12 @@ ENGLISH = {
     ),
     "한 번 누르기": "Press once",
     "입력 후 이 위치를 탭할까요?": "Tap here after typing?",
+    "이 위치를 반복해서 탭할까요?": "Tap here repeatedly?",
+    "노란 원을 최소 {seconds}초 간격으로 최대 {count}번 탭합니다. 메시지가 여러 번 전송될 수 있으니 위치와 횟수를 확인하세요.": (
+        "Tap the yellow circle up to {count} times, at least {seconds} s apart. "
+        "This could send multiple messages. Check the location and count."
+    ),
+    "반복 시작": "Start tapping",
     "입력 후 화면을 쓸어 넘길까요?": "Swipe after typing?",
     "한 번 허용": "Allow once",
     "이 대화에서 글 입력 계속 허용": "Allow typing in this chat",
@@ -1119,6 +1139,13 @@ ENGLISH = {
         "See what the AI is doing and for how long. The AI also names each chat."
     ),
     "메시지마다 복사 버튼과 시간이 나옵니다.": ("Each message now has a copy button and its time."),
+    "AI 대화에서 같은 버튼을 여러 번 눌러 달라고 요청할 수 있습니다. iPhoneDesk가 PC에서 화면 변화를 확인합니다.": (
+        "Ask AI chat to tap the same button repeatedly. iPhoneDesk checks for screen changes on your PC."
+    ),
+    "모델 메뉴에서 반복 탭 보조 모델을 켜면 승인한 영역의 숫자를 기록하거나 목표에 도달했을 때 멈출 수 있습니다.": (
+        "Choose a secondary model for repeat taps in the model menu to record numbers in an area you approve "
+        "or stop when you reach a target."
+    ),
     "창 너비를 260픽셀까지 줄일 수 있습니다. 좁은 창에서도 도구와 하단 버튼을 쓸 수 있습니다.": (
         "The window can now shrink to 260 pixels wide while keeping the toolbar and bottom buttons accessible."
     ),

@@ -5,9 +5,13 @@ import json
 import time
 import unittest
 from types import SimpleNamespace as NS
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
-from iphonedesk.commands import chat, cli, local_pipe
+import av
+from PIL import Image, ImageDraw
+
+from iphonedesk.chat_options import Options
+from iphonedesk.commands import chat, cli, local_pipe, reader, repeat
 from iphonedesk.commands.control import Commands
 from iphonedesk.engine import Engine
 from iphonedesk.inputs import InputQueue
@@ -41,14 +45,20 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
         (access or self.access).begin(name, args, future.set_result)
         return await asyncio.wait_for(future, 2)
 
-    def test_six_functions_share_the_command_schemas_and_need_no_pipe(self):
+    def test_six_shared_functions_and_one_chat_only_batch_need_no_pipe(self):
         specs = chat.tools()
-        self.assertEqual(len(specs), 6)
-        for tool, original in zip(specs, cli.tools(), strict=True):
+        self.assertEqual(len(specs), 7)
+        for tool, original in zip(specs[:-1], cli.tools(), strict=True):
             self.assertEqual(set(tool), {"type", "name", "description", "inputSchema"})
             self.assertEqual(tool["type"], "function")
             self.assertEqual(tool["name"], original["name"])
             self.assertEqual(tool["inputSchema"], original["inputSchema"])
+        batch = specs[-1]
+        self.assertEqual(batch["name"], "iphone_repeat_tap")
+        self.assertEqual(batch["inputSchema"]["required"], ["view", "x", "y", "count"])
+        self.assertEqual(chat.tools(mcp=True)[-1]["inputSchema"], batch["inputSchema"])
+        with self.assertRaises(ValueError):
+            cli.validate({"operation": "repeat_tap", "args": {"view": "a" * 32, "x": 1, "y": 2, "count": 2}})
         self.assertNotIn("pairing", specs[0]["description"])
         by_name = {tool["name"]: tool["description"].lower() for tool in specs}
         for blocked in ("leave sending", "leave real-money", "leave the final send", "do not enter secrets"):
@@ -160,6 +170,275 @@ class ChatAccessTests(unittest.IsolatedAsyncioTestCase):
         self.access.revoke()
         self.assertFalse(self.c.enabled)
         self.assertTrue(other.grant("screen"))
+
+    def show_button(self, step=0, *, label=True, shift=0, popup=False, banner=False, angle=0, moving=False):
+        image = Image.new("RGB", (240, 480), "white")
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((30, 340, 210, 380), "lightgrey")
+        if label:
+            draw.rectangle((112, 356 + shift, 128, 364 + shift), "black")
+        draw.rectangle((10, 130, 20 + 10 * step, 140), "green")
+        if popup:
+            draw.rectangle((10, 100, 230, 250), "black")
+        if banner:
+            draw.rectangle((10, 12, 230, 50), "black")
+        self.c.observe((av.VideoFrame.from_image(image), *image.size, angle), moving, self.m.cover.revision)
+
+    async def test_repeat_checks_each_update_locally_and_uses_one_review_per_batch(self):
+        self.assertTrue(self.access.grant("control"))
+        reviews = []
+
+        def approve(op, args, view, expires, accept):
+            reviews.append((op, args.copy()))
+            args["count"] = 100
+            accept(remember=True)  # This must never authorize the next batch.
+            accept()
+
+        self.access.review = approve
+        self.show_button()
+        touch = self.m.touch
+        times = []
+
+        async def update(point, down=True):
+            await touch(point, down)
+            if down:
+                times.append(time.monotonic())
+            else:
+                self.show_button(len(times), moving=True, shift=len(times) % 2)
+
+        with (
+            patch.object(self.m, "touch", update),
+            patch.object(self.c, "_screen", wraps=self.c._screen) as read,
+        ):
+            view = metadata(await self.call("iphone_screen"))["view"]
+            args = {"view": view, "x": 120, "y": 360, "count": 3, "interval_ms": 350}
+            result = await self.call("iphone_repeat_tap", **args)
+            self.assertTrue(result["success"], result)
+            self.assertEqual(len(result["contentItems"]), 1)
+            self.assertEqual(metadata(result)["taps_sent"], 3)
+            self.assertEqual(reviews, [("repeat_tap", args)])
+            self.assertEqual(read.await_count, 1)
+            self.assertIsNone(self.c.view)
+            self.assertEqual(len(times), 3)
+            self.assertGreaterEqual(min(times[1] - times[0], times[2] - times[1]), 0.35)
+            self.assertEqual([down for _, down in self.m.trace], [True, False] * 3)
+            self.assertEqual(len({point for point, _ in self.m.trace}), 1)
+            self.assertFalse((await self.call("iphone_repeat_tap", **args))["success"])
+            view = metadata(await self.call("iphone_screen"))["view"]
+            result = await self.call("iphone_repeat_tap", view=view, x=120, y=360, count=2)
+            self.assertTrue(result["success"], result)
+            self.assertEqual(len(reviews), 2)
+            self.assertEqual(reviews[-1][1]["interval_ms"], 500)
+
+    async def test_repeat_rejects_bad_arguments_stale_targets_and_screen_only_access(self):
+        args = {"view": "a" * 32, "x": 120, "y": 360, "count": 3}
+        self.access.review = lambda *_: self.fail("must not ask")
+        self.assertTrue(self.access.grant("screen"))
+        self.assertFalse((await self.call("iphone_repeat_tap", **args))["success"])
+        self.assertTrue(self.access.grant("full"))
+        self.show_button()
+        args["view"] = metadata(await self.call("iphone_screen"))["view"]
+        for bad in (
+            {"count": True},
+            {"count": 1},
+            {"count": 101},
+            {"count": 100, "interval_ms": 5000},
+            {"interval_ms": 349},
+            {"interval_ms": 5001},
+            {"interval_ms": 1.5},
+            {"code": "x"},
+        ):
+            self.assertFalse((await self.call("iphone_repeat_tap", **(args | bad)))["success"])
+        # Too small a change to invalidate a normal view, but right at the proposed target.
+        self.show_button(label=False)
+        self.assertFalse((await self.call("iphone_repeat_tap", **args))["success"])
+        for x in (120, 240):
+            view = metadata(await self.call("iphone_screen"))["view"]
+            self.assertFalse(
+                (await self.call("iphone_repeat_tap", view=view, x=x, y=360, count=3))["success"]
+            )
+        self.assertFalse(self.m.trace)
+
+    async def monitor_setup(self):
+        self.assertTrue(self.access.grant("full"))
+        self.show_button()
+        view = metadata(await self.call("iphone_screen"))["view"]
+        watch = {"x": 10, "y": 120, "width": 80, "height": 30, "every": 1, "kind": "number"}
+        touch = self.m.touch
+
+        async def update(point, down=True):
+            await touch(point, down)
+            if not down:
+                self.show_button(len(self.m.trace) // 2, moving=True)
+
+        self.enterContext(patch.object(self.m, "touch", update))
+        self.access.reader_options = Options("codex", "test-model")
+        self.access.review = lambda *args: args[-1]()
+        return {"view": view, "x": 120, "y": 360, "count": 3, "interval_ms": 350, "watch": watch}
+
+    async def test_watch_requires_authorized_crop_and_review_even_with_full_access(self):
+        args = await self.monitor_setup()
+        watch = args["watch"]
+        self.access.reader_options = None
+        self.assertFalse((await self.call("iphone_repeat_tap", **args))["success"])
+        self.access.reader_options = Options("codex", "test-model")
+        for invalid in ({"x": 180}, {"y": 460}, {"width": 200, "height": 200}):
+            self.assertFalse(
+                (await self.call("iphone_repeat_tap", **(args | {"watch": watch | invalid})))["success"]
+            )
+        self.access.review = None
+        self.assertFalse((await self.call("iphone_repeat_tap", **args))["success"])
+        self.assertEqual(self.m.trace, [])
+        self.assertTrue(self.access.grant("screen"))
+        self.assertFalse((await self.call("iphone_repeat_tap", **args))["success"])
+
+    async def test_numeric_record_combines_checkpoints_and_uses_only_reviewed_region(self):
+        args = await self.monitor_setup()
+        args["watch"]["every"] = 2
+
+        def approve(op, reviewed, view, expires, accept):
+            args["watch"]["height"] = 222
+            reviewed["watch"]["width"] = 200
+            accept(remember=True)
+
+        self.access.review = approve
+        with patch.object(reader.Reader, "read", return_value=[14, 29]) as read:
+            result = metadata(await self.call("iphone_repeat_tap", **args))
+        self.assertEqual(result["observations"], [[2, 14], [3, 29]])
+        self.assertEqual(result["visible_updates"], 3)
+        read.assert_awaited_once()
+        self.assertEqual([i.size for i in read.call_args.args[0]], [(80, 30), (80, 30)])
+        self.assertEqual(self.access._checks_left, 4)
+        self.assertEqual(self.access._allowed, set())
+        args["count"] = 5
+        args["watch"].update(every=1, height=30)
+        args["view"] = metadata(await self.call("iphone_screen"))["view"]
+        self.assertIn("limit", metadata(await self.call("iphone_repeat_tap", **args))["error"])
+        self.access.end_turn()
+        self.assertEqual(self.access._checks_left, 6)
+
+    async def test_monitored_stop_at_threshold_state_and_unreadable_result(self):
+        for watch, answers in (
+            ({"at_least": 6000}, [5999, 6000]),
+            ({"at_most": 30}, [29]),
+            ({"kind": "state"}, ["normal", "ad"]),
+            ({"kind": "state"}, ["unknown"]),
+        ):
+            with self.subTest(watch=watch, answers=answers):
+                self.m.trace.clear()
+                self.access.end_turn()
+                args = await self.monitor_setup()
+                args["watch"].update(watch)
+                with patch.object(reader.Reader, "read", side_effect=answers) as read:
+                    result = metadata(await self.call("iphone_repeat_tap", **args))
+                self.assertEqual(read.await_count, len(answers))
+                self.assertEqual(result["taps_sent"], len(answers))
+                self.assertEqual(len(self.m.trace), 2 * len(answers))
+                if answers[-1] == "unknown":
+                    self.assertFalse(result["ok"])
+                else:
+                    self.assertEqual(result["stopped_at"], answers[-1])
+                self.assertIsNone(self.access.repeat)
+
+    async def test_reader_is_cancelled_on_user_input_during_a_checkpoint(self):
+        args = await self.monitor_setup()
+        args["watch"]["kind"] = "state"
+        started, cancelled = asyncio.Event(), asyncio.Event()
+
+        async def block(*_):
+            started.set()
+            try:
+                await asyncio.sleep(20)
+            finally:
+                cancelled.set()
+
+        with (
+            patch.object(reader.Reader, "read", AsyncMock(side_effect=block)),
+            patch.object(reader.Reader, "close") as close,
+        ):
+            task = asyncio.create_task(self.call("iphone_repeat_tap", **args))
+            await asyncio.wait_for(started.wait(), 1.5)
+            self.assertTrue(self.access.repeat.reading)
+            self.c.changed(manual=True)
+            result = metadata(await task)
+            self.assertTrue(cancelled.is_set())
+            close.assert_called_once()
+        self.assertFalse(result["ok"])
+        self.assertEqual(len(self.m.trace), 2)
+        self.assertFalse(self.e.inputs.busy)
+
+    async def test_repeat_checks_the_exact_frame_again_after_input_preparation(self):
+        self.assertTrue(self.access.grant("full"))
+        self.show_button(angle=90)
+        view = metadata(await self.call("iphone_screen"))["view"]
+        prepare = self.m.prepare_input
+
+        async def hide_button(action):
+            await prepare(action)
+            self.show_button(label=False, angle=90)
+
+        with patch.object(self.m, "prepare_input", hide_button):
+            result = await self.call("iphone_repeat_tap", view=view, x=120, y=120, count=2)
+        self.assertFalse(result["success"])
+        self.assertEqual(metadata(result)["taps_sent"], 0)
+        self.assertFalse(self.m.trace)
+
+    async def test_repeat_stops_without_response_on_mismatch_and_on_user_intervention(self):
+        self.assertTrue(self.access.grant("full"))
+        self.access.review = lambda *_: self.fail("full access must not ask")
+        self.enterContext(patch.object(repeat, "RESPONSE_SECONDS", 0.3))
+        for reason in ("none", "label", "popup", "banner", "rotate", "manual", "turn", "lock", "revoke"):
+            with self.subTest(reason=reason):
+                self.show_button()
+                self.m.trace.clear()
+                self.m.contact.clear()
+                view = metadata(await self.call("iphone_screen"))["view"]
+                task = asyncio.create_task(
+                    self.call("iphone_repeat_tap", view=view, x=120, y=360, count=4, interval_ms=350)
+                )
+                await asyncio.wait_for(self.m.contact.wait(), 1)
+                self.assertFalse((await self.call("iphone_screen"))["success"])
+                self.show_button(
+                    0 if reason == "none" else 1,
+                    label=reason != "label",
+                    popup=reason == "popup",
+                    banner=reason == "banner",
+                )
+                if reason == "rotate":
+                    self.show_button(angle=90)
+                    self.show_button(1)
+                elif reason == "manual":
+                    self.e.inputs.enqueue("home", (), time.monotonic())
+                elif reason == "turn":
+                    self.access.end_turn()
+                elif reason == "lock":
+                    self.m.cover.update({"lockScreenVisible": True})
+                    self.m.cover.update({"lockScreenVisible": False})
+                    self.show_button(1)
+                elif reason == "revoke":
+                    self.access.revoke()
+                result = await task
+                self.assertFalse(result["success"], result)
+                if reason != "revoke":
+                    self.assertEqual(metadata(result)["taps_sent"], 1)
+                self.assertEqual([down for _, down in self.m.trace], [True, False])
+                self.assertIsNone(self.c.repeat)
+                self.assertIsNone(self.access.repeat)
+
+    async def test_repeat_timeout_reports_partial_count_and_leaves_no_queued_taps(self):
+        self.assertTrue(self.access.grant("full"))
+        self.show_button()
+        view = metadata(await self.call("iphone_screen"))["view"]
+        with patch.object(chat, "REPEAT_SECONDS", 0.6):
+            result = await self.call("iphone_repeat_tap", view=view, x=120, y=360, count=2, interval_ms=350)
+        self.assertFalse(result["success"])
+        self.assertIn("timed out", metadata(result)["error"])
+        self.assertEqual(metadata(result)["taps_sent"], 1)
+        self.assertFalse(self.e.inputs.busy)
+        self.assertIsNone(self.c.repeat)
+        self.assertIsNone(self.access.repeat)
+        self.assertIsNone(self.c.view)
+        self.assertEqual(len(self.m.trace), 2)
 
     async def test_sensitive_input_requires_a_review_and_only_uses_the_original_arguments_once(self):
         self.assertTrue(self.access.grant("control"))

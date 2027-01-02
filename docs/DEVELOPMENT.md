@@ -20,6 +20,8 @@ Edit package versions and hashes only in `requirements.txt`. Builds ship the lis
 
 [The verifier](../tools/verify.py) uses mock devices and generated video, so you don't need an iPhone. To run one suite, name a module from [tests/](../tests/), as in `.\.venv\Scripts\python.exe -B -m unittest tests.test_picker`.
 
+Run [the repeat tap benchmark](../tools/bench_repeat.py) with `python tools/bench_repeat.py --taps 100` to compare a one-second interval with the default. Use `--live readers` to compare ways to read the same generated counters. The `--live report` and `--live stop` modes each run one Korean request with and without a secondary model, recording a series of scores or stopping at a threshold. **The live modes consume real Codex quota.** Totals include cached input and secondary model tokens. The benchmark automatically accepts the review and uses a simulated phone with no chat history.
+
 `--soak` pauses the video for 2.6 seconds to check that input stops and then recovers. It says nothing about Wi-Fi performance. With `QT_QPA_PLATFORM=offscreen`, tests that need a real Windows window are skipped.
 
 When you add an app module, list it in both [.gitignore](../.gitignore) and [APP_MODULES](../app/support.py). Otherwise it won't ship and the setup tests fail. New tests and docs need an entry in `.gitignore` too.

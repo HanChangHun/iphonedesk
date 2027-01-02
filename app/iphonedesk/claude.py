@@ -244,7 +244,8 @@ class ClaudeChat(Conversation):
         elif method == "ping":
             self._mcp_reply(rpc, {})
         elif method == "tools/list" and self.connected:
-            if self._mcp_reply(rpc, {"tools": tools(mcp=True)}) and not self.listed:
+            specs = tools(mcp=True, monitor=bool(self.access.reader_options))
+            if self._mcp_reply(rpc, {"tools": specs}) and not self.listed:
                 self.listed = True
                 if self.initialized and not self.probing:
                     self._ready()

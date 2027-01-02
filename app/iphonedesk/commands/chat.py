@@ -3,8 +3,10 @@
 import asyncio
 import json
 import time
+from copy import deepcopy
 
-from iphonedesk.commands import schema
+from iphonedesk.commands import reader, schema
+from iphonedesk.commands.repeat import REPEAT_SECONDS, RepeatTap
 
 TIMEOUT = 8.0
 REVIEW_SECONDS = 35
@@ -17,8 +19,8 @@ INTERRUPTED = "Request interrupted. Check the phone before trying again."
 UNCONFIRMED = "Input was not confirmed. Stop and let the user complete the action."
 
 
-def tools(*, mcp=False):
-    specs = schema.tools()
+def tools(*, mcp=False, monitor=False):
+    specs = schema.tools(chat=True)
     for spec in specs:
         if not mcp:
             del spec["annotations"]
@@ -33,6 +35,10 @@ def tools(*, mcp=False):
             )
         elif spec["name"] == "iphone_type":
             spec["description"] += " iPhoneDesk may ask the user to review the exact text before insertion."
+        elif spec["name"] == "iphone_repeat_tap" and not monitor:
+            props = spec["inputSchema"]["properties"].copy()
+            del props["watch"]
+            spec["inputSchema"]["properties"] = props
         elif spec["name"] == "iphone_tap":
             spec["description"] = (
                 "Tap a pixel in a fresh iphone_screen. Use iphone_type for text entry. "
@@ -85,7 +91,7 @@ def review_kind(op, args, view):
         return "pull"
     if op == "button":
         return "return" if args["button"] == "return" else None
-    return {"type": "type", "tap": "touch", "swipe": "touch"}.get(op)
+    return {"type": "type", "tap": "touch", "swipe": "touch", "repeat_tap": "repeat"}.get(op)
 
 
 class PhoneAccess:
@@ -97,12 +103,18 @@ class PhoneAccess:
         self._full = False
         self._allowed = set()  # (phone, kind) pairs. Kept in memory for this open chat only.
         self.review = None
+        self.repeat = None
+        self.reader_options = None
         self.end_turn()
 
     def end_turn(self):
         """Invalidate open decisions even if the next turn keeps the same device grant."""
         self._pending = None
         self._typed = False
+        self._checks_left = schema.MAX_CHECKS
+        if repeat := self.repeat:
+            repeat.stopped = True
+            self.repeat = None
         control, token = self.engine.control, self._token
         if token is not None and control is not None and control.permission is token:
             control.release_copies()
@@ -182,7 +194,7 @@ class PhoneAccess:
         try:
             if not isinstance(name, str) or not name.startswith("iphone_"):
                 raise ValueError
-            op, args = schema.validate({"operation": name[7:], "args": arguments})
+            op, args = schema.validate({"operation": name[7:], "args": arguments}, chat=True)
         except ValueError:
             callback(_error("Invalid command or arguments."))
             return
@@ -199,14 +211,39 @@ class PhoneAccess:
         if self._pending is not None:
             callback(_error(UNCONFIRMED))
             return
-        # All schema values are scalar. Never use a provider's mutable object after a decision.
-        args = args.copy()
+        if self.repeat is not None and op != "status":
+            callback(_error("A series of taps is already in progress. Wait for its result."))
+            return
+        # Never reuse provider-owned objects (including the monitored rectangle) after review.
+        args = deepcopy(args)
         view = control.view
+        watch = args.get("watch")
+        if op == "repeat_tap":
+            args.setdefault("interval_ms", schema.CHAT_FIELDS[op]["interval_ms"]["default"])
+            if (args["count"] - 1) * args["interval_ms"] >= REPEAT_SECONDS * 1000:
+                callback(_error("Too many taps for this interval. Use a smaller batch within 120 seconds."))
+                return
+            if watch:
+                if not self.reader_options or not token.control:
+                    callback(_error("Monitored taps require a screen reader and phone control. Do not tap."))
+                    return
+                if (
+                    not view
+                    or watch["x"] + watch["width"] > view.width
+                    or watch["y"] + watch["height"] > view.height
+                    or watch["width"] * watch["height"] * 4 > view.width * view.height
+                ):
+                    callback(_error("Use a small region inside the latest screen."))
+                    return
+                checks = (args["count"] + watch["every"] - 1) // watch["every"]
+                if checks > self._checks_left:
+                    callback(_error("Screen reader limit reached. Do not continue tapping."))
+                    return
         kind = review_kind(op, args, view)
         if kind == "touch" and not self._typed:
             kind = None
         allowed = self.engine.target, kind
-        if kind is None or not token.control or self._full or allowed in self._allowed:
+        if not watch and (kind is None or not token.control or self._full or allowed in self._allowed):
             if op == "type" and token.control:
                 self._typed = True  # Later touches in this task may still need a review.
             self._run(control, token, loop, op, args, callback)
@@ -234,35 +271,49 @@ class PhoneAccess:
             ):
                 callback(_error(INTERRUPTED))
                 return
-            if remember:
+            if remember and kind != "repeat":
                 self._allowed.add(allowed)
+            if watch:
+                self._checks_left -= checks
             # Keep reviewing contacts after typing, even across status calls and
             # fresh screen requests in this same turn.
             if op == "type":
                 self._typed = True
             self._run(control, token, loop, op, args, callback)
 
-        self.review(op, args.copy(), view, expires, approve)
+        self.review(op, deepcopy(args), view, expires, approve)
 
-    @staticmethod
-    def _run(control, token, loop, op, args, callback):
+    def _run(self, control, token, loop, op, args, callback):
         # The device timeout starts only once the user has made a decision. The engine
         # independently rechecks the one-use view and permission on the input queue.
         body = {"operation": op, "args": args}
-        deadline = loop.time() + TIMEOUT
+        repeat = None
+        if op == "repeat_tap":
+            repeat = self.repeat = RepeatTap(args["count"])
+            if "watch" in args:
+                repeat.assistant = reader.Reader(self.reader_options)
+        deadline = loop.time() + (REPEAT_SECONDS if repeat else TIMEOUT)
 
         async def request():
             if loop.time() >= deadline:
                 raise TimeoutError
             async with asyncio.timeout_at(deadline):
+                if repeat:
+                    return _result(await control.handle(token, body, repeat=repeat))
                 reply = await control.handle(token, body)
                 return _result(reply, screen=op == "screen")
 
         def finish(pending):
+            if repeat and repeat.assistant:
+                repeat.assistant.close()
+            if repeat and self.repeat is repeat:
+                self.repeat = None
             try:
                 result = pending.result()
+            except TimeoutError:
+                result = _result(repeat.result("Tap series timed out.")) if repeat else _error(INTERRUPTED)
             except Exception:  # noqa: BLE001 - never forward exceptions or phone data
-                result = _error(INTERRUPTED)
+                result = _result(repeat.result(INTERRUPTED)) if repeat else _error(INTERRUPTED)
             callback(result if control.permitted(token) else _error(OFF))
 
         coro = request()
@@ -270,6 +321,8 @@ class PhoneAccess:
             pending = asyncio.run_coroutine_threadsafe(coro, loop)
         except RuntimeError:
             coro.close()
+            if repeat:
+                self.repeat = None
             callback(_error(INTERRUPTED))
             return
         pending.add_done_callback(finish)

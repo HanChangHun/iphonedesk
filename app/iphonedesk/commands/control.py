@@ -76,6 +76,7 @@ class View:
     width: int
     height: int
     expires: float
+    frame: tuple | None = field(default=None, repr=False, compare=False)
 
     def point(self, x, y):
         if not (0 <= x < self.width and 0 <= y < self.height):
@@ -114,6 +115,7 @@ class Commands:
         self.revision = None
         self.epoch = 0
         self.view = None
+        self.repeat = None
         self.settle_until = 0.0
         self.acting_until = 0.0
 
@@ -178,6 +180,8 @@ class Commands:
             self.acting_until = 0.0
 
     def _set_permission(self, grant):
+        if repeat := self.repeat:
+            repeat.stopped = True
         self.permission = grant
         self.release_copies()
 
@@ -293,13 +297,18 @@ class Commands:
             and e.can_control(self.generation)
         )
 
-    def changed(self):
+    def changed(self, *, manual=False):
+        if manual and self.repeat is not None:
+            self.repeat.stopped = True
         self.epoch += 1
         self.view = None
 
     def observe(self, frame, moving, revision):
         # Keep one reference to the current decoder result.
-        if moving or self.revision != revision or self.latest is None or self.latest[1:] != frame[1:]:
+        reset = self.revision != revision or self.latest is None or self.latest[1:] != frame[1:]
+        if reset and self.repeat is not None:
+            self.repeat.stopped = True
+        if moving or reset:
             self.changed()
         self.latest = frame
         self.revision = revision
@@ -353,10 +362,10 @@ class Commands:
         except Exception:  # noqa: BLE001 - no device data in IPC errors
             return fail(INTERRUPTED)
 
-    async def handle(self, token, body):
-        op, args = validate(body)
+    async def handle(self, token, body, *, repeat=None):
         if not self.permitted(token):
             return fail(BLOCKED)
+        op, args = validate(body, chat=repeat is not None and token.peer is None)
         e = self.engine
         if op == "status":
             return {
@@ -376,7 +385,7 @@ class Commands:
         queue = e.inputs
         if queue is None or not queue.active():
             return fail(BLOCKED)
-        if queue.busy:
+        if queue.busy or self.repeat is not None:
             return fail(BUSY)
         if op == "screen":
             return await self._screen(token, queue)
@@ -384,6 +393,15 @@ class Commands:
         if not view or not secrets.compare_digest(args["view"], view.token) or not self.current(view):
             return fail(STALE)
         self.view = None
+        if op == "repeat_tap":
+            self.repeat = repeat
+            try:
+                return await repeat.run(self, token, queue, view, args)
+            finally:
+                self.repeat = None
+        return await self.submit(queue, token, view, op, args)
+
+    async def submit(self, queue, token, view, op, args):
         future = asyncio.get_running_loop().create_future()
         job = Input(self, token, view, op, args, future)
         queue.submit(job)
@@ -399,13 +417,13 @@ class Commands:
                 await asyncio.sleep(delay)
             if not self.ready(token) or revision != self.revision:
                 return fail(BLOCKED)
-            if queue.busy:
+            if queue.busy or self.repeat is not None:
                 return fail(BUSY)
             frame, epoch = self.latest, self.epoch
             width, height, png = await asyncio.to_thread(image_data, frame)
             if not self.ready(token) or revision != self.revision:
                 return fail(BLOCKED)
-            if queue.busy:
+            if queue.busy or self.repeat is not None:
                 return fail(BUSY)
             if self.epoch == epoch:
                 break
@@ -425,6 +443,7 @@ class Commands:
                     width,
                     height,
                     min(self.deadline, now + VIEW_SECONDS),
+                    frame if token.peer is None else None,
                 )
                 reply.update(view=self.view.token, expires_in=int(self.view.expires - now))
             return reply
@@ -452,6 +471,10 @@ class Commands:
         def valid():
             return (
                 not job.result.done()
+                and (
+                    self.repeat is None
+                    or (not self.repeat.stopped and (m.point is not None or view.frame is self.latest))
+                )
                 and self.ready(job.permission)
                 and job.permission.control
                 and view.revision == self.revision

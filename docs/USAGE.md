@@ -122,6 +122,24 @@ iPhoneDesk remembers your last choice on this PC for each iPhone and AI provider
 
 See the signed-in account, plan and default model under **⋯ → Settings → AI**. Checking them sends no message and uses no AI quota.
 
+### Repeat taps on one button
+
+If the button stays in place and a counter or result changes after each tap, try “Tap the bottom ‘Collect’ button 20 times, one second apart.” With **Allow screen and control**, check the yellow circle, interval and count, then click **Start tapping**. **Allow full access** starts immediately.
+
+iPhoneDesk checks the screen on your PC after every tap, including the last one. Plain repeats make no additional AI calls during the batch. Each batch runs for up to two minutes and accepts 2–100 taps. The minimum interval defaults to 0.5 seconds. You can specify 0.35–5 seconds. Screen transitions can take longer.
+
+Tapping stops if the button disappears or the screen stops responding. You can take over in iPhoneDesk or click **Stop task** at any time. The progress counter shows taps sent. Similar buttons can look identical, so avoid using this for payments or deletions.
+
+#### Check numbers or status while tapping
+
+Below the message box, open **Model name → Secondary model for repeat taps**. Choose **Select automatically** or another model from the same provider. The default is **Off**. Automatic selection uses GPT-6-Luna when Codex lists it and your main model is GPT-6.3-Astra. Plain repeats still run locally.
+
+- “Tap Collect 8 times. Record the score every 2 taps and report all four scores at the end.” The app sends the cropped numbers together in one request at the end.
+- “Tap up to 20 times. Check gold every 5 taps and stop at 7,000 or more.” The app reads a single integer at each checkpoint and after the final tap. You can pass the target between checks.
+- “Tap up to 5 times. Check the result after each tap and stop on an ad or reward.” Tapping stops on a different state or an unreadable result.
+
+The main model sees the initial screen. Even with **Allow full access**, check the yellow circle, cyan rectangle and model name before each monitored batch. The secondary model only sees images from the rectangle. It can't change the tap location or open files. The rectangle can cover up to a quarter of the screen, with up to six checks per request. These readings count toward AI usage. Decline if the rectangle contains private information. Readings can be wrong, so verify important results yourself.
+
 ### Attach files
 
 Click the paper clip below the message box, drop files on the chat or paste them with `Ctrl + V`. You don't need a connected iPhone.

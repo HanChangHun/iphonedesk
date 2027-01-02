@@ -20,6 +20,8 @@ Windows x64와 Python 3.13이 필요합니다. [app/Setup.cmd](../app/Setup.cmd)
 
 [검사 도구](../tools/verify.py)는 모의 기기와 합성 영상을 쓰므로 iPhone이 필요 없습니다. 일부만 실행하려면 `.\.venv\Scripts\python.exe -B -m unittest tests.test_picker`처럼 [tests/](../tests/)의 모듈을 지정하세요.
 
+[반복 탭 측정 도구](../tools/bench_repeat.py)는 `python tools/bench_repeat.py --taps 100`으로 기존 1초 간격과 기본 간격을 비교합니다. `--live readers`는 합성 화면을 읽는 방법을 비교합니다. `--live report`와 `--live stop`은 각각 숫자 기록과 목표 도달 시 중단을 같은 한국어 요청으로 두 번씩 실행해 보조 모델을 껐을 때와 켰을 때의 시간을 비교합니다. **`--live`는 설치된 Codex의 실제 사용량을 소모합니다.** 토큰 합계에는 캐시된 입력과 보조 모델이 포함됩니다. 확인 창은 자동으로 승인하며 실제 기기나 대화 기록을 사용하지 않습니다.
+
 `--soak`는 영상을 2.6초 멈춰 입력이 막혔다가 복구되는지 확인합니다. 무선 성능은 알 수 없습니다. `QT_QPA_PLATFORM=offscreen`으로 실행하면 실제 Windows 창이 필요한 검사를 건너뜁니다.
 
 앱 모듈을 추가할 때는 [.gitignore](../.gitignore)와 [APP_MODULES](../app/support.py)에 모두 넣으세요. 빠뜨리면 배포판에 들어가지 않고 설치 테스트가 실패합니다. 새 테스트와 문서도 `.gitignore`에서 허용해야 합니다.

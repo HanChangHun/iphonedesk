@@ -1,5 +1,6 @@
 """Private JSON lines over stdio to an installed Windows CLI."""
 
+import asyncio
 import json
 import os
 import platform
@@ -204,6 +205,43 @@ def run_once(command, data, *, timeout, started, last=()):
     finally:
         timer.cancel()
     return lines, late.is_set()
+
+
+class AsyncProcess:
+    """A private CLI job for the phone worker's event loop. No Qt or shared transcript."""
+
+    def __init__(self, command):
+        self._server = _Server()
+        self._messages = asyncio.Queue(maxsize=64)
+        loop = asyncio.get_running_loop()
+
+        def receive(message):
+            if self._messages.full():
+                self.close()
+            else:
+                self._messages.put_nowait(message)
+
+        def deliver(message):
+            with suppress(RuntimeError):
+                loop.call_soon_threadsafe(receive, message)
+
+        threading.Thread(
+            target=self._server.run, args=(deliver, lambda: command), name="Screen reader", daemon=True
+        ).start()
+
+    async def receive(self):
+        message = await self._messages.get()
+        if isinstance(message, str) or self._server.closed:
+            raise RuntimeError("Reader stopped")
+        return message
+
+    def send(self, message):
+        if self._server.closed:
+            raise RuntimeError("Reader stopped")
+        self._server.outbox.put_nowait(json.dumps(message, separators=(",", ":")).encode() + b"\n")
+
+    def close(self):
+        self._server.stop()
 
 
 class ChatProcess(QObject):
